@@ -153,11 +153,13 @@
         return null;
     }
 
-    // File names stay in plain English letters: some browsers drop names
-    // written in other scripts. A Hindi name gives "Birthday-2026-11-27.jpg".
+    // Download name: the name on the card and the day the card is made,
+    // e.g. "सौरव शर्मा 30-11-2026.jpg". Only characters a file name cannot hold are removed.
     function fileBase() {
-        var latin = $('cgName').value.trim().replace(/[^A-Za-z0-9 ]/g, '').trim().replace(/\s+/g, '-');
-        return occasion + '-' + $('cgDate').value + (latin ? '-' + latin : '');
+        var name = $('cgName').value.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '');
+        var d = new Date();
+        var made = String(d.getDate()).padStart(2, '0') + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + d.getFullYear();
+        return (name || occasion) + ' ' + made;
     }
 
     // Records the card (and the contact) on the server before downloading.
