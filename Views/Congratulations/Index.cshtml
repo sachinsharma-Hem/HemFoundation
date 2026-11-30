@@ -37,6 +37,12 @@
         <div class="cg-maker">
             <form id="cgForm" class="cg-form" novalidate autocomplete="off">
                 <input type="hidden" id="cgContactId">
+                <input type="hidden" id="cgWishId">
+                <div class="cg-remake" id="cgRemake" hidden>
+                    <i class="bi bi-arrow-repeat"></i>
+                    <span>Making the card again for <b id="cgRemakeWho"></b>. Correct the details and download – the same card is updated.</span>
+                    <button type="button" class="cg-btn is-sm" id="cgRemakeCancel">Cancel</button>
+                </div>
 
                 <label class="cg-label">Card type</label>
                 <div class="cg-toggle" role="radiogroup" aria-label="Card type">

@@ -13,13 +13,10 @@
         });
     }
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-    function when(iso) {
-        var t = new Date(iso); if (isNaN(t)) return '';
-        return t.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-    }
-    function ago(iso) {
-        var t = new Date(iso); if (isNaN(t)) return '';
-        var m = Math.max(0, Math.round((Date.now() - t.getTime()) / 60000));
+    // Times come from the server already in India time ("30 Nov, 2:10 PM").
+    function ago(minutes) {
+        var m = Number(minutes);
+        if (isNaN(m)) return '';
         if (m < 1) return 'just now';
         if (m < 60) return m + ' min ago';
         var h = Math.round(m / 60); return h + (h === 1 ? ' hour ago' : ' hours ago');
@@ -60,7 +57,7 @@
                 '<h3 id="hslTitle">Another session is active</h3>' +
                 '<p>This account is already logged in on another device. You can be logged in at only one place at a time.</p></div>' +
                 '<div class="hsl-dev"><b>' + esc(info.device || 'Another device') + '</b>' +
-                (info.since ? '<span>Logged in ' + esc(when(info.since)) + (info.lastActive ? ' · last active ' + esc(ago(info.lastActive)) : '') + '</span>' : '') + '</div>' +
+                (info.since ? '<span>Logged in ' + esc(info.since) + (info.idleMinutes != null ? ' · last active ' + esc(ago(info.idleMinutes)) : '') + '</span>' : '') + '</div>' +
                 '<div class="hsl-btns"><button type="button" class="hsl-go">Close previous session &amp; log in here</button>' +
                 '<button type="button" class="hsl-cancel">Cancel</button></div></div>';
             document.body.appendChild(wrap);
