@@ -13,6 +13,7 @@
 --   PART 3  HEM Sampark        - title of the "Celebrations Today" strip
 --   PART 4  Menus + role rights - Academics, My Report Card, My Children
 --   PART 5  Congratulations    - date the prasad was given (after the card)
+--   PART 6  Login              - one login at a time for each account
 --
 -- Only missing tables, a missing column, plain indexes, and missing menu rows
 -- are added. No existing table, column or row is changed or removed.
@@ -142,6 +143,23 @@ WHERE NOT EXISTS (SELECT 1 FROM public."RoleMenuRights" rr WHERE rr."RoleId" = r
 ALTER TABLE public.congratulation_wishes ADD COLUMN IF NOT EXISTS prasad_delivered_on date;
 ALTER TABLE public.congratulation_wishes ADD COLUMN IF NOT EXISTS prasad_saved_by     text;
 
+
+-- #############################################################################
+-- PART 6 - ONE LOGIN AT A TIME
+-- One row per account (admin:<id> or user:<AspNetUsers id>) with the current login.
+-- A new login on another device asks first, then replaces the row; the old browser is
+-- signed out on its next page. Rows are only replaced or removed at logout.
+-- #############################################################################
+CREATE TABLE IF NOT EXISTS public.user_login_sessions
+(
+    user_key       text PRIMARY KEY,
+    session_token  text NOT NULL,
+    device         text,
+    ip             text,
+    started_at     timestamptz NOT NULL DEFAULT now(),
+    last_seen_at   timestamptz NOT NULL DEFAULT now()
+);
+
 COMMIT;
 
 
@@ -160,6 +178,8 @@ SELECT 'HEM Sampark column', CASE WHEN EXISTS (SELECT 1 FROM information_schema.
 UNION ALL
 SELECT 'Prasad delivery date column', CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'congratulation_wishes' AND column_name = 'prasad_delivered_on') THEN 'OK' ELSE 'MISSING' END
+UNION ALL
+SELECT 'One-login table', CASE WHEN to_regclass('public.user_login_sessions') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
 UNION ALL
 SELECT 'Menu ' || u.url || ' (' || u.role_name || ')',
        CASE WHEN NOT EXISTS (SELECT 1 FROM public."Menus" x WHERE lower(x."RouteUrl") = lower(u.url) AND NOT x."IsDeleted") THEN 'MENU MISSING'

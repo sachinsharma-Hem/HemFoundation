@@ -22,13 +22,16 @@
             private readonly UserManager<ApplicationUser> _userManager;
             private readonly ApplicationDbContext _context;
             private readonly IConfiguration _configuration;
+            private readonly HemFoundation.Services.SingleLogin.SingleLoginService _singleLogin;
 
             public AuthApiController(
                 SignInManager<ApplicationUser> signInManager,
                 UserManager<ApplicationUser> userManager,
                 ApplicationDbContext context,
-                IConfiguration configuration)
+                IConfiguration configuration,
+                HemFoundation.Services.SingleLogin.SingleLoginService singleLogin)
             {
+                _singleLogin = singleLogin;
                 _signInManager = signInManager;
                 _userManager = userManager;
                 _context = context;
@@ -54,6 +57,11 @@
                     {
                         return Unauthorized(new { success = false, message = "Invalid username or password." });
                     }
+
+                    // One login at a time: stop here if this account is open on another device.
+                    string adminLoginKey = HemFoundation.Services.SingleLogin.SingleLoginService.AdminKey(adminUser.Id);
+                    var adminBusy = await OtherSessionAsync(adminLoginKey, model);
+                    if (adminBusy != null) return adminBusy;
 
                     // A role picked in User Management → Admin accounts; otherwise "Admin" as before.
                     string primaryRole = "Admin";
@@ -143,6 +151,7 @@
                     HttpContext.Session.SetString("UserRole", primaryRole);
                     HttpContext.Session.SetString("DefaultURL", redirectUrl);
                     HttpContext.Session.SetString("AdminDynamicPath", adminDynamicPath);
+                    await StartSingleLoginAsync(adminLoginKey);
 
                     return Ok(new
                     {
@@ -210,6 +219,11 @@
 
                 if (verificationResult == PasswordVerificationResult.Failed)
                     return Unauthorized(new { success = false, message = "Invalid username or password." });
+
+                // One login at a time: stop here if this account is open on another device.
+                string userLoginKey = HemFoundation.Services.SingleLogin.SingleLoginService.UserKey(user.Id);
+                var userBusy = await OtherSessionAsync(userLoginKey, model);
+                if (userBusy != null) return userBusy;
 
                 // Fetch actual database roles assigned to this user
                 var rolesList = await (from ur in _context.UserRoles
@@ -310,6 +324,7 @@
                 HttpContext.Session.SetInt32("UserID", businessUser?.UserID ?? 0);
                 HttpContext.Session.SetString("AspNetUserID", user.Id);
                 HttpContext.Session.SetString("DefaultURL", dashboardMapping?.RedirectUrl ?? "/Home/Index");
+                await StartSingleLoginAsync(userLoginKey);
 
                 return Ok(new
                 {
@@ -332,10 +347,47 @@
                 });
             }
 
+            /// <summary>
+            /// 409 with code ACTIVE_SESSION when the account is open on another device and the person has not
+            /// chosen to close it (ForceLogout). Logging in again from the same browser is always allowed.
+            /// </summary>
+            private async Task<IActionResult?> OtherSessionAsync(string key, LoginDto model)
+            {
+                if (model.ForceLogout) return null;
+                var active = await _singleLogin.ActiveAsync(key);
+                if (active == null) return null;
+                if (HttpContext.Session.GetString(HemFoundation.Services.SingleLogin.SingleLoginService.SessionKeyName) == key
+                    && HttpContext.Session.GetString(HemFoundation.Services.SingleLogin.SingleLoginService.SessionTokenName) == active.Token)
+                    return null;
+                return StatusCode(409, new
+                {
+                    success = false,
+                    code = "ACTIVE_SESSION",
+                    message = "This account is already logged in on another device.",
+                    device = active.Device,
+                    since = DateTime.SpecifyKind(active.StartedAt, DateTimeKind.Utc).ToString("o"),
+                    lastActive = DateTime.SpecifyKind(active.LastSeenAt, DateTimeKind.Utc).ToString("o")
+                });
+            }
+
+            /// <summary>Makes this login the account's only session (the previous one is signed out).</summary>
+            private async Task StartSingleLoginAsync(string key)
+            {
+                // This browser was logged in to another account: close that account's session record.
+                string? oldKey = HttpContext.Session.GetString(HemFoundation.Services.SingleLogin.SingleLoginService.SessionKeyName);
+                if (!string.IsNullOrEmpty(oldKey) && oldKey != key)
+                    await _singleLogin.EndAsync(oldKey, HttpContext.Session.GetString(HemFoundation.Services.SingleLogin.SingleLoginService.SessionTokenName));
+                string token = await _singleLogin.StartAsync(key, HttpContext);
+                HttpContext.Session.SetString(HemFoundation.Services.SingleLogin.SingleLoginService.SessionKeyName, key);
+                HttpContext.Session.SetString(HemFoundation.Services.SingleLogin.SingleLoginService.SessionTokenName, token);
+            }
+
             [HttpPost("logout")]
             [HttpGet("logout")]
             public async Task<IActionResult> Logout()
             {
+                await _singleLogin.EndAsync(HttpContext.Session.GetString(HemFoundation.Services.SingleLogin.SingleLoginService.SessionKeyName),
+                                            HttpContext.Session.GetString(HemFoundation.Services.SingleLogin.SingleLoginService.SessionTokenName));
                 HttpContext.Session.Clear();
                 await _signInManager.SignOutAsync();
                 return Ok(new { success = true, message = "Logged out successfully from server." });
@@ -526,6 +578,8 @@
             public string? Email { get; set; }
             public string? Password { get; set; }
             public bool RememberMe { get; set; }
+            /// <summary>True when the person chose "Close previous session and log in here".</summary>
+            public bool ForceLogout { get; set; }
         }
 
         public class ForgotPasswordDto

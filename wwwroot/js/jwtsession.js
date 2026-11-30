@@ -16,6 +16,7 @@
             password: $('#loginPassword').val()
         };
 
+        (function doLogin() {
         $.ajax({
             url: '/api/auth/login',
             type: 'POST',
@@ -45,6 +46,14 @@
                 }
             },
             error: function (xhr) {
+                // Account open on another device: ask, then close it and log in here.
+                if (window.HemSingleLogin && HemSingleLogin.isBusy(xhr.status, xhr.responseJSON)) {
+                    HemSingleLogin.ask(xhr.responseJSON).then(function (yes) {
+                        if (yes) { payload.forceLogout = true; doLogin(); }
+                        else $submitBtn.prop('disabled', false).html(originalBtnHtml);
+                    });
+                    return;
+                }
                 $submitBtn.prop('disabled', false).html(originalBtnHtml);
 
                 $('#liveToast').removeClass('bg-success').addClass('bg-danger');
@@ -54,5 +63,6 @@
                 toast.show();
             }
         });
+        })();
     });
 });
