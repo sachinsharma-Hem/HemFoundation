@@ -1,0 +1,1023 @@
+﻿@{
+    ViewData["Title"] = "Futoshiki Master";
+    Layout = "~/Views/Shared/Layouts/_AdminLayout.cshtml";
+}
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+
+<style>
+    .fk-page {
+        padding: 24px;
+        background: #f5f7fb;
+        min-height: calc(100vh - 80px);
+    }
+
+    .fk-header {
+        background: linear-gradient(135deg, #1e3c72, #2a5298);
+        color: #fff;
+        border-radius: 16px;
+        padding: 22px 26px;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        box-shadow: 0 8px 25px rgba(30, 60, 114, .18);
+    }
+
+        .fk-header .icon {
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            background: rgba(255,255,255,.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            flex-shrink: 0;
+        }
+
+        .fk-header h2 {
+            margin: 0;
+            font-size: 23px;
+            font-weight: 700;
+        }
+
+        .fk-header p {
+            margin: 4px 0 0;
+            opacity: .85;
+            font-size: 14px;
+        }
+
+    .fk-tabs .nav-link {
+        border-radius: 10px;
+        font-weight: 600;
+        color: #475569;
+    }
+
+        .fk-tabs .nav-link.active {
+            background: #2a5298;
+            color: #fff;
+        }
+
+    .fk-card {
+        background: #fff;
+        border: 1px solid #e9edf3;
+        border-radius: 16px;
+        box-shadow: 0 5px 20px rgba(0,0,0,.05);
+        padding: 18px;
+    }
+
+    .fk-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+
+        .fk-toolbar .grow {
+            flex: 1 1 220px;
+        }
+
+        .fk-toolbar .form-control, .fk-toolbar .form-select {
+            min-height: 42px;
+            border-radius: 8px;
+        }
+
+        .fk-toolbar .select2-container--bootstrap-5 .select2-selection {
+            min-height: 42px;
+            border-radius: 8px;
+        }
+
+    .btn-brand {
+        background: linear-gradient(135deg, #1e3c72, #2a5298);
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        min-height: 42px;
+        padding: 0 20px;
+        font-weight: 600;
+    }
+
+        .btn-brand:hover {
+            color: #fff;
+            box-shadow: 0 5px 15px rgba(42,82,152,.25);
+            transform: translateY(-1px);
+        }
+
+    .fk-table {
+        margin: 0;
+        font-size: 14px;
+    }
+
+        .fk-table thead th {
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .fk-table td {
+            vertical-align: middle;
+        }
+
+    /* Modal Side-by-Side Horizontal Target & Solution Boxes */
+    .fk-board-panel {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 14px;
+    }
+
+    .fk-board-title {
+        font-size: 15px;
+        font-weight: 600;
+        color: #334155;
+        margin-bottom: 10px;
+    }
+
+    .fk-box-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .fk-box-cell {
+        width: 46px;
+        text-align: center;
+    }
+
+        .fk-box-cell input {
+            width: 46px;
+            height: 46px;
+            padding: 2px;
+            text-align: center;
+            font-weight: 700;
+            border: 1.5px solid #94a3b8;
+            border-radius: 2px;
+            background: #fff;
+        }
+
+            .fk-box-cell input:focus {
+                border-color: #2a5298;
+                box-shadow: 0 0 0 2px rgba(42, 82, 152, .15);
+            }
+
+        .fk-box-cell small {
+            display: block;
+            font-size: 10px;
+            color: #64748b;
+            margin-top: 2px;
+        }
+
+    /* Horizontal Inline Grid View inside Table Cells for Solution & Transaction */
+    .fk-mini-row {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 3px;
+        padding: 4px;
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+    }
+
+    .fk-mini-cell {
+        min-width: 28px;
+        height: 28px;
+        padding: 0 5px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #fff;
+        border: 1px solid #94a3b8;
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        color: #1e3c72;
+    }
+
+    .fk-chip {
+        font-family: ui-monospace, Consolas, monospace;
+        background: #eef4ff;
+        color: #1e3c72;
+        padding: 3px 9px;
+        border-radius: 6px;
+        font-weight: 600;
+        display: inline-block;
+    }
+
+    .btn.locked {
+        opacity: .45;
+        cursor: not-allowed;
+    }
+
+    .fk-empty {
+        padding: 45px 10px;
+        text-align: center;
+        color: #6b7280;
+    }
+
+        .fk-empty i {
+            font-size: 42px;
+            color: #b7c0cc;
+        }
+
+    @@media (max-width: 768px) {
+        .fk-page {
+            padding: 12px;
+        }
+
+        .fk-header {
+            padding: 16px;
+        }
+
+            .fk-header h2 {
+                font-size: 19px;
+            }
+
+        .fk-table thead {
+            display: none;
+        }
+
+        .fk-table, .fk-table tbody, .fk-table tr, .fk-table td {
+            display: block;
+            width: 100%;
+        }
+
+            .fk-table tr {
+                border: 1px solid #e5e7eb;
+                border-radius: 12px;
+                margin-bottom: 12px;
+                padding: 8px 14px;
+                background: #fff;
+            }
+
+            .fk-table td {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 14px;
+                border: 0;
+                padding: 6px 0;
+                text-align: right;
+            }
+
+                .fk-table td::before {
+                    content: attr(data-label);
+                    font-weight: 600;
+                    color: #6b7280;
+                    text-align: left;
+                    flex-shrink: 0;
+                }
+
+        .fk-toolbar > * {
+            flex: 1 1 100%;
+            max-width: none !important;
+        }
+
+        .fk-toolbar .select2-container {
+            width: 100% !important;
+        }
+    }
+</style>
+
+@Html.AntiForgeryToken()
+
+<div class="fk-page">
+    <div class="fk-header">
+        <div class="icon"><i class="bi bi-grid"></i></div>
+        <div>
+            <h2>Futoshiki Master</h2>
+            <p>Manage Futoshiki master puzzles together with Target transactions and Solutions</p>
+        </div>
+    </div>
+
+    <ul class="nav nav-pills fk-tabs mb-3">
+        <li class="nav-item">
+            <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#paneM" type="button">
+                <i class="bi bi-grid-3x3 me-1"></i>Master <span id="mBadge" class="badge text-bg-light ms-1">0</span>
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#paneTr" type="button">
+                <i class="bi bi-arrow-left-right me-1"></i>Transactions <span id="trBadge" class="badge text-bg-light ms-1">0</span>
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#paneSl" type="button">
+                <i class="bi bi-check2-square me-1"></i>Solutions <span id="slBadge" class="badge text-bg-light ms-1">0</span>
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- MASTER -->
+        <div class="tab-pane fade show active" id="paneM">
+            <div class="fk-card">
+                <div class="fk-toolbar">
+                    <input id="mSearch" class="form-control grow" placeholder="Search course, topic, size or difficulty..." />
+                    <select id="mFCourse" class="form-select" style="max-width:220px"></select>
+                    <select id="mFSize" class="form-select" style="max-width:140px">
+                        <option value="">All sizes</option>
+                        <option value="3*3">3*3</option>
+                        <option value="4*4">4*4</option>
+                        <option value="5*5">5*5</option>
+                    </select>
+                    <select id="mFDiff" class="form-select" style="max-width:150px">
+                        <option value="">All levels</option>
+                        <option value="Easy">Easy</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Hard">Hard</option>
+                    </select>
+                    <select id="mFStatus" class="form-select" style="max-width:150px">
+                        <option value="">All status</option>
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
+                    </select>
+                    <button id="btnAddM" class="btn btn-brand"><i class="bi bi-plus-lg me-1"></i>Add Master</button>
+                </div>
+                <table class="table fk-table align-middle">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Course</th>
+                            <th>Topic</th>
+                            <th>Size</th>
+                            <th>Difficulty</th>
+                            <th>Transaction</th>
+                            <th>Solution</th>
+                            <th>Played</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mBody"></tbody>
+                </table>
+                <div id="mEmpty" class="fk-empty d-none"><i class="bi bi-inbox"></i><div class="mt-2">No Futoshiki master entries found</div></div>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+                    <small id="mInfo" class="text-muted"></small>
+                    <ul id="mPager" class="pagination pagination-sm mb-0"></ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- TRANSACTIONS -->
+        <div class="tab-pane fade" id="paneTr">
+            <div class="fk-card">
+                <div class="fk-toolbar">
+                    <input id="trSearch" class="form-control grow" placeholder="Search master ID, course, topic, size, difficulty or target..." />
+                    <select id="trFMaster" class="form-select" style="max-width:300px"></select>
+                    <button id="btnAddTr" class="btn btn-brand"><i class="bi bi-plus-lg me-1"></i>Add Transaction</button>
+                </div>
+                <table class="table fk-table align-middle">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Master ID</th>
+                            <th>Course</th>
+                            <th>Topic</th>
+                            <th>Size &amp; Difficulty</th>
+                            <th>Transaction</th>
+                            <th>Played</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="trBody"></tbody>
+                </table>
+                <div id="trEmpty" class="fk-empty d-none"><i class="bi bi-inbox"></i><div class="mt-2">No transactions found</div></div>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+                    <small id="trInfo" class="text-muted"></small>
+                    <ul id="trPager" class="pagination pagination-sm mb-0"></ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- SOLUTIONS -->
+        <div class="tab-pane fade" id="paneSl">
+            <div class="fk-card">
+                <div class="fk-toolbar">
+                    <input id="slSearch" class="form-control grow" placeholder="Search master ID, course, topic, size, difficulty or solution..." />
+                    <select id="slFMaster" class="form-select" style="max-width:300px"></select>
+                    <button id="btnAddSl" class="btn btn-brand"><i class="bi bi-plus-lg me-1"></i>Add Solution</button>
+                </div>
+                <table class="table fk-table align-middle">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Master ID</th>
+                            <th>Course</th>
+                            <th>Topic</th>
+                            <th>Size &amp; Difficulty</th>
+                            <th>Solution</th>
+                            <th>Played</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="slBody"></tbody>
+                </table>
+                <div id="slEmpty" class="fk-empty d-none"><i class="bi bi-inbox"></i><div class="mt-2">No solutions found</div></div>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+                    <small id="slInfo" class="text-muted"></small>
+                    <ul id="slPager" class="pagination pagination-sm mb-0"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Master Modal (Master + Horizontal Transaction & Horizontal Solution saved together) -->
+<div class="modal fade" id="mModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="mTitle"></h5>
+                <button class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="mError" class="alert alert-danger py-2 d-none"></div>
+                <input type="hidden" id="mId" />
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Course</label>
+                        <select id="mCourse" class="form-select"></select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Topic name <span class="text-danger">*</span></label>
+                        <input id="mTopic" class="form-control" maxlength="50" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Size <span class="text-danger">*</span></label>
+                        <select id="mSize" class="form-select">
+                            <option value="">--Select--</option>
+                            <option value="3*3">3*3</option>
+                            <option value="4*4">4*4</option>
+                            <option value="5*5">5*5</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Difficulty <span class="text-danger">*</span></label>
+                        <select id="mDiff" class="form-select">
+                            <option value="">--Select--</option>
+                            <option value="Easy">Easy</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Hard">Hard</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input id="mActive" class="form-check-input" type="checkbox" checked />
+                            <label class="form-check-label fw-semibold" for="mActive">IsActive</label>
+                        </div>
+                    </div>
+
+                    <!-- Side-by-side Horizontal Transaction & Horizontal Solution -->
+                    <div class="col-md-7">
+                        <div class="fk-board-panel">
+                            <div class="fk-board-title">Transaction (Target):</div>
+                            <div class="fk-box-row">
+                                <div class="fk-box-cell"><input id="mT1" maxlength="50" /><small>T1</small></div>
+                                <div class="fk-box-cell"><input id="mT2" maxlength="50" /><small>T2</small></div>
+                                <div class="fk-box-cell"><input id="mT3" maxlength="50" /><small>T3</small></div>
+                                <div class="fk-box-cell"><input id="mT4" maxlength="50" /><small>T4</small></div>
+                                <div class="fk-box-cell"><input id="mT5" maxlength="50" /><small>T5</small></div>
+                                <div class="fk-box-cell"><input id="mT6" maxlength="50" /><small>T6</small></div>
+                                <div class="fk-box-cell"><input id="mT7" maxlength="50" /><small>T7</small></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-5">
+                        <div class="fk-board-panel">
+                            <div class="fk-board-title">Solution:</div>
+                            <div class="fk-box-row">
+                                <div class="fk-box-cell"><input id="mS1" type="number" /><small>S1</small></div>
+                                <div class="fk-box-cell"><input id="mS2" type="number" /><small>S2</small></div>
+                                <div class="fk-box-cell"><input id="mS3" type="number" /><small>S3</small></div>
+                                <div class="fk-box-cell"><input id="mS4" type="number" /><small>S4</small></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div id="mUsage" class="small text-muted mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                <button id="btnSaveM" class="btn btn-brand js-save">Save Master &amp; Puzzle</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Transaction Modal -->
+<div class="modal fade" id="trModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="trTitle"></h5>
+                <button class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="trError" class="alert alert-danger py-2 d-none"></div>
+                <input type="hidden" id="trId" />
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Master ID / Course / Topic / Size / Difficulty <span class="text-danger">*</span></label>
+                    <select id="trMaster" class="form-select"></select>
+                </div>
+                <div class="fk-board-panel">
+                    <div class="fk-board-title">Transaction (Target):</div>
+                    <div class="fk-box-row">
+                        <div class="fk-box-cell"><input id="trT1" maxlength="50" /><small>T1</small></div>
+                        <div class="fk-box-cell"><input id="trT2" maxlength="50" /><small>T2</small></div>
+                        <div class="fk-box-cell"><input id="trT3" maxlength="50" /><small>T3</small></div>
+                        <div class="fk-box-cell"><input id="trT4" maxlength="50" /><small>T4</small></div>
+                        <div class="fk-box-cell"><input id="trT5" maxlength="50" /><small>T5</small></div>
+                        <div class="fk-box-cell"><input id="trT6" maxlength="50" /><small>T6</small></div>
+                        <div class="fk-box-cell"><input id="trT7" maxlength="50" /><small>T7</small></div>
+                    </div>
+                </div>
+                <div id="trUsage" class="small text-muted mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                <button id="btnSaveTr" class="btn btn-brand js-save">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Solution Modal (Horizontal row same as Transaction) -->
+<div class="modal fade" id="slModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="slTitle"></h5>
+                <button class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="slError" class="alert alert-danger py-2 d-none"></div>
+                <input type="hidden" id="slId" />
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Master ID / Course / Topic / Size / Difficulty <span class="text-danger">*</span></label>
+                    <select id="slMaster" class="form-select"></select>
+                </div>
+                <div class="fk-board-panel">
+                    <div class="fk-board-title">Solution:</div>
+                    <div class="fk-box-row">
+                        <div class="fk-box-cell"><input id="slS1" type="number" /><small>S1</small></div>
+                        <div class="fk-box-cell"><input id="slS2" type="number" /><small>S2</small></div>
+                        <div class="fk-box-cell"><input id="slS3" type="number" /><small>S3</small></div>
+                        <div class="fk-box-cell"><input id="slS4" type="number" /><small>S4</small></div>
+                    </div>
+                </div>
+                <div id="slUsage" class="small text-muted mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                <button id="btnSaveSl" class="btn btn-brand js-save">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confirm Delete -->
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body text-center p-4">
+                <i class="bi bi-exclamation-triangle text-danger" style="font-size:46px"></i>
+                <h5 class="mt-2">Delete this record?</h5>
+                <p id="confirmText" class="text-muted mb-0"></p>
+            </div>
+            <div class="modal-footer justify-content-center border-0 pt-0">
+                <button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button id="confirmYes" class="btn btn-danger">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="toastBox" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:11000"></div>
+
+@section Scripts
+{
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const urls = {
+                courses: '@Url.Action("Courses", "FutoshikiMaster")',
+                masters: '@Url.Action("Masters", "FutoshikiMaster")',
+                saveMaster: '@Url.Action("SaveMaster", "FutoshikiMaster")',
+                deleteMaster: '@Url.Action("DeleteMaster", "FutoshikiMaster")',
+                transactions: '@Url.Action("Transactions", "FutoshikiMaster")',
+                saveTransaction: '@Url.Action("SaveTransaction", "FutoshikiMaster")',
+                deleteTransaction: '@Url.Action("DeleteTransaction", "FutoshikiMaster")',
+                solutions: '@Url.Action("Solutions", "FutoshikiMaster")',
+                saveSolution: '@Url.Action("SaveSolution", "FutoshikiMaster")',
+                deleteSolution: '@Url.Action("DeleteSolution", "FutoshikiMaster")'
+            };
+            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+            const PAGE = 10;
+            const state = { courses: [], masters: [], transactions: [], solutions: [] };
+
+            const $ = id => document.getElementById(id);
+            const jq = window.jQuery;
+            const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const modals = {};
+            const modal = id => (modals[id] ??= new bootstrap.Modal($(id)));
+
+            function makeSearchable(id, modalId) {
+                jq('#' + id).select2({
+                    theme: 'bootstrap-5',
+                    width: modalId ? '100%' : '220px',
+                    minimumResultsForSearch: 0,
+                    dropdownParent: jq(modalId ? '#' + modalId : 'body')
+                });
+            }
+
+            function setOpts(id, html) {
+                $(id).innerHTML = html;
+                jq('#' + id).trigger('change.select2');
+            }
+
+            async function api(url, body) {
+                const opt = body === undefined
+                    ? { headers: { Accept: 'application/json' } }
+                    : {
+                        method: 'POST', body: JSON.stringify(body),
+                        headers: { 'Content-Type': 'application/json', Accept: 'application/json', RequestVerificationToken: token }
+                    };
+                const r = await fetch(url, opt);
+                if (!r.ok) throw new Error('Request failed (' + r.status + ')');
+                return r.json();
+            }
+
+            function toast(msg, type) {
+                const el = document.createElement('div');
+                el.className = 'toast align-items-center text-bg-' + (type || 'primary') + ' border-0';
+                el.innerHTML = '<div class="d-flex"><div class="toast-body">' + esc(msg) +
+                    '</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>';
+                $('toastBox').appendChild(el);
+                el.addEventListener('hidden.bs.toast', () => el.remove());
+                new bootstrap.Toast(el, { delay: 4000 }).show();
+            }
+
+            const statusBadge = on => on ? '<span class="badge text-bg-success">Active</span>' : '<span class="badge text-bg-secondary">Inactive</span>';
+            const diffBadge = d => {
+                const map = { Easy: 'info', Medium: 'warning', Hard: 'danger' };
+                const key = (d || '').charAt(0).toUpperCase() + (d || '').slice(1).toLowerCase();
+                return '<span class="badge text-bg-' + (map[key] || 'secondary') + '">' + esc(d || '—') + '</span>';
+            };
+            const chip = s => s ? '<span class="fk-chip">' + esc(s) + '</span>' : '—';
+            const showErr = (id, msg) => { const e = $(id); e.textContent = msg; e.classList.remove('d-none'); };
+
+            // Horizontal boxes in table rows for Transaction (T1..T7)
+            function renderTransactionRow(tr) {
+                const vals = [tr.fTarget1, tr.fTarget2, tr.fTarget3, tr.fTarget4, tr.fTarget5, tr.fTarget6, tr.fTarget7];
+                const nonEmpty = vals.filter(v => v !== null && v !== undefined && String(v).trim() !== '');
+                if (!nonEmpty.length) return '<span class="text-muted">—</span>';
+                return '<div class="fk-mini-row">' +
+                    nonEmpty.map(v => '<span class="fk-mini-cell">' + esc(v) + '</span>').join('') +
+                    '</div>';
+            }
+
+            // Horizontal boxes in table rows for Solution (S1..S4) — same layout as Transaction
+            function renderSolutionRow(sl) {
+                const vals = [sl.s1, sl.s2, sl.s3, sl.s4];
+                const nonEmpty = vals.filter(v => v !== null && v !== undefined && v !== '');
+                if (!nonEmpty.length) return '<span class="text-muted">—</span>';
+                return '<div class="fk-mini-row">' +
+                    nonEmpty.map(v => '<span class="fk-mini-cell">' + esc(v) + '</span>').join('') +
+                    '</div>';
+            }
+
+            function actions(id, locked) {
+                return '<div class="btn-group btn-group-sm">' +
+                    '<button class="btn btn-outline-secondary" data-act="view" data-id="' + id + '" title="View"><i class="bi bi-eye"></i></button>' +
+                    '<button class="btn btn-outline-primary" data-act="edit" data-id="' + id + '" title="Edit"><i class="bi bi-pencil"></i></button>' +
+                    '<button class="btn btn-outline-danger' + (locked ? ' locked' : '') + '" data-act="delete" data-id="' + id +
+                    '" title="' + (locked ? 'Cannot delete - in use or played' : 'Delete') + '"><i class="bi ' + (locked ? 'bi-lock' : 'bi-trash') + '"></i></button></div>';
+            }
+
+            function options(list, valKey, textFn, first, selected) {
+                return '<option value="">' + first + '</option>' + list.map(x =>
+                    '<option value="' + x[valKey] + '"' + (String(x[valKey]) === String(selected ?? '') ? ' selected' : '') + '>' + esc(textFn(x)) + '</option>').join('');
+            }
+
+            function masterLabel(m) {
+                const course = m.courseName || 'General';
+                return 'Master #' + m.fid + ' — ' + course + ' / ' + (m.fTopicName || '') + ' [' + (m.fSize || '') + ' · ' + (m.fDifficulty || '') + ']';
+            }
+
+            function makeGrid(p, getList, filterFn, rowFn) {
+                const g = { page: 1 };
+                g.render = () => {
+                    const all = getList(), list = all.filter(filterFn);
+                    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+                    g.page = Math.min(Math.max(g.page, 1), pages);
+                    const start = (g.page - 1) * PAGE;
+                    $(p + 'Body').innerHTML = list.slice(start, start + PAGE).map((x, i) => rowFn(x, start + i + 1)).join('');
+                    $(p + 'Empty').classList.toggle('d-none', list.length > 0);
+                    $(p + 'Badge').textContent = all.length;
+                    $(p + 'Info').textContent = list.length ? 'Showing ' + (start + 1) + '–' + Math.min(start + PAGE, list.length) + ' of ' + list.length : '';
+                    const ul = $(p + 'Pager'); ul.innerHTML = '';
+                    if (pages > 1) {
+                        const mk = (label, pg, disabled) => {
+                            const li = document.createElement('li'); li.className = 'page-item' + (disabled ? ' disabled' : '');
+                            const a = document.createElement('a'); a.className = 'page-link'; a.href = '#'; a.textContent = label;
+                            a.onclick = e => { e.preventDefault(); if (!disabled) { g.page = pg; g.render(); } };
+                            li.appendChild(a); return li;
+                        };
+                        ul.appendChild(mk('‹', g.page - 1, g.page === 1));
+                        ul.appendChild(mk(g.page + ' / ' + pages, g.page, true));
+                        ul.appendChild(mk('›', g.page + 1, g.page === pages));
+                    }
+                };
+                return g;
+            }
+
+            const td = (label, html, cls) => '<td data-label="' + label + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + html + '</td>';
+
+            const gM = makeGrid('m', () => state.masters, m => {
+                const q = $('mSearch').value.trim().toLowerCase(),
+                    fc = $('mFCourse').value, fs = $('mFSize').value, fd = $('mFDiff').value, st = $('mFStatus').value;
+                return (!q || ((m.courseName || '') + ' ' + (m.fTopicName || '') + ' ' + (m.fSize || '') + ' ' + (m.fDifficulty || '')).toLowerCase().includes(q)) &&
+                    (!fc || String(m.courseId) === fc) && (!fs || m.fSize === fs) &&
+                    (!fd || (m.fDifficulty || '').toLowerCase() === fd.toLowerCase()) &&
+                    (st === '' || String(m.isActive) === st);
+            }, (m, n) => {
+                const locked = m.transactionCount > 0 || m.solutionCount > 0 || m.playCount > 0;
+                return '<tr>' +
+                    td('#', n) +
+                    td('Course', esc(m.courseName) || '—', 'fw-semibold') +
+                    td('Topic', esc(m.fTopicName)) +
+                    td('Size', chip(m.fSize)) +
+                    td('Difficulty', diffBadge(m.fDifficulty)) +
+                    td('Transaction', renderTransactionRow(m)) +
+                    td('Solution', renderSolutionRow(m)) +
+                    td('Played', m.playCount) +
+                    td('Status', statusBadge(m.isActive)) +
+                    td('Actions', actions(m.fid, locked), 'text-end') + '</tr>';
+            });
+
+            // Sorted by FTID
+            const gTr = makeGrid('tr', () => [...state.transactions].sort((a, b) => a.ftid - b.ftid), tr => {
+                const q = $('trSearch').value.trim().toLowerCase(), fm = $('trFMaster').value;
+                const targets = [tr.fTarget1, tr.fTarget2, tr.fTarget3, tr.fTarget4, tr.fTarget5, tr.fTarget6, tr.fTarget7].filter(Boolean).join(' ');
+                return (!q || (String(tr.fid).includes(q) || String(tr.ftid).includes(q) || ((tr.courseName || '') + ' ' + (tr.fTopicName || '') + ' ' + (tr.fSize || '') + ' ' + (tr.fDifficulty || '') + ' ' + targets).toLowerCase().includes(q))) &&
+                    (!fm || String(tr.fid) === fm);
+            }, (tr, n) =>
+                '<tr>' +
+                td('#', n) +
+                td('Master ID', '<span class="badge text-bg-light border">#' + tr.fid + '</span> <small class="text-muted">(FTID ' + tr.ftid + ')</small>') +
+                td('Course', esc(tr.courseName) || '—', 'fw-semibold') +
+                td('Topic', esc(tr.fTopicName)) +
+                td('Size & Difficulty', chip(tr.fSize) + ' ' + diffBadge(tr.fDifficulty)) +
+                td('Transaction', renderTransactionRow(tr)) +
+                td('Played', tr.playCount) +
+                td('Actions', actions(tr.ftid, tr.playCount > 0), 'text-end') + '</tr>');
+
+            // Sorted by FSID
+            const gSl = makeGrid('sl', () => [...state.solutions].sort((a, b) => a.fsid - b.fsid), sl => {
+                const q = $('slSearch').value.trim().toLowerCase(), fm = $('slFMaster').value;
+                const vals = [sl.s1, sl.s2, sl.s3, sl.s4].filter(v => v !== null && v !== undefined).join(' ');
+                return (!q || (String(sl.fid).includes(q) || String(sl.fsid).includes(q) || ((sl.courseName || '') + ' ' + (sl.fTopicName || '') + ' ' + (sl.fSize || '') + ' ' + (sl.fDifficulty || '') + ' ' + vals).toLowerCase().includes(q))) &&
+                    (!fm || String(sl.fid) === fm);
+            }, (sl, n) =>
+                '<tr>' +
+                td('#', n) +
+                td('Master ID', '<span class="badge text-bg-light border">#' + sl.fid + '</span> <small class="text-muted">(FSID ' + sl.fsid + ')</small>') +
+                td('Course', esc(sl.courseName) || '—', 'fw-semibold') +
+                td('Topic', esc(sl.fTopicName)) +
+                td('Size & Difficulty', chip(sl.fSize) + ' ' + diffBadge(sl.fDifficulty)) +
+                td('Solution', renderSolutionRow(sl)) +
+                td('Played', sl.playCount) +
+                td('Actions', actions(sl.fsid, sl.playCount > 0), 'text-end') + '</tr>');
+
+            [[gM, ['mSearch', 'mFCourse', 'mFSize', 'mFDiff', 'mFStatus']],
+            [gTr, ['trSearch', 'trFMaster']],
+            [gSl, ['slSearch', 'slFMaster']]]
+                .forEach(([g, ids]) => ids.forEach(id => jq('#' + id).on('input change', () => { g.page = 1; g.render(); })));
+
+            function lockForm(modalId, readOnly) {
+                const m = $(modalId);
+                m.querySelectorAll('input:not([type=hidden]):not(.select2-search__field),select,textarea').forEach(e => {
+                    e.disabled = readOnly;
+                    if (e.tagName === 'SELECT') jq(e).trigger('change.select2');
+                });
+                m.querySelector('.js-save').classList.toggle('d-none', readOnly);
+            }
+
+            function fillDropdowns() {
+                const fc = $('mFCourse').value, fmt = $('trFMaster').value, fms = $('slFMaster').value;
+                setOpts('mFCourse', options(state.courses, 'courseId', c => c.courseName, 'All courses', fc));
+                setOpts('trFMaster', options(state.masters, 'fid', masterLabel, 'All masters', fmt));
+                setOpts('slFMaster', options(state.masters, 'fid', masterLabel, 'All masters', fms));
+            }
+
+            function openMaster(mode, m) {
+                $('mTitle').textContent = mode === 'add' ? 'Add Futoshiki Master (with Transaction & Solution)' : mode === 'edit' ? 'Edit Futoshiki Master (with Transaction & Solution)' : 'Futoshiki Master Details';
+                $('mId').value = m ? m.fid : 0;
+                setOpts('mCourse', options(state.courses, 'courseId', c => c.courseName, '--Select--', m ? m.courseId : ''));
+                $('mTopic').value = m ? m.fTopicName || '' : '';
+                $('mSize').value = m ? (m.fSize || '4*4') : '4*4';
+                $('mDiff').value = m ? m.fDifficulty || '' : 'Easy';
+                $('mActive').checked = m ? m.isActive : true;
+
+                const tr = m ? (state.transactions.find(x => x.fid === m.fid) || m) : null;
+                const sl = m ? (state.solutions.find(x => x.fid === m.fid) || m) : null;
+
+                $('mT1').value = tr ? tr.fTarget1 || '' : '';
+                $('mT2').value = tr ? tr.fTarget2 || '' : '';
+                $('mT3').value = tr ? tr.fTarget3 || '' : '';
+                $('mT4').value = tr ? tr.fTarget4 || '' : '';
+                $('mT5').value = tr ? tr.fTarget5 || '' : '';
+                $('mT6').value = tr ? tr.fTarget6 || '' : '';
+                $('mT7').value = tr ? tr.fTarget7 || '' : '';
+
+                $('mS1').value = sl && sl.s1 !== null && sl.s1 !== undefined ? sl.s1 : '';
+                $('mS2').value = sl && sl.s2 !== null && sl.s2 !== undefined ? sl.s2 : '';
+                $('mS3').value = sl && sl.s3 !== null && sl.s3 !== undefined ? sl.s3 : '';
+                $('mS4').value = sl && sl.s4 !== null && sl.s4 !== undefined ? sl.s4 : '';
+
+                $('mUsage').textContent = m
+                    ? 'Master #' + m.fid + ' — ' + m.transactionCount + ' transaction(s), ' + m.solutionCount + ' solution(s), ' + m.playCount + ' user play record(s).'
+                    : 'Master, Transaction and Solution are saved together.';
+                $('mError').classList.add('d-none');
+                lockForm('mModal', mode === 'view');
+                modal('mModal').show();
+            }
+
+            async function saveMaster() {
+                const numOrNull = id => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
+                const body = {
+                    fid: +$('mId').value,
+                    courseId: +$('mCourse').value || null,
+                    fTopicName: $('mTopic').value.trim(),
+                    fSize: $('mSize').value.trim(),
+                    fDifficulty: $('mDiff').value.trim(),
+                    isActive: $('mActive').checked,
+                    fTarget1: $('mT1').value.trim() || null,
+                    fTarget2: $('mT2').value.trim() || null,
+                    fTarget3: $('mT3').value.trim() || null,
+                    fTarget4: $('mT4').value.trim() || null,
+                    fTarget5: $('mT5').value.trim() || null,
+                    fTarget6: $('mT6').value.trim() || null,
+                    fTarget7: $('mT7').value.trim() || null,
+                    s1: numOrNull('mS1'),
+                    s2: numOrNull('mS2'),
+                    s3: numOrNull('mS3'),
+                    s4: numOrNull('mS4')
+                };
+
+                if (!body.fTopicName) return showErr('mError', 'Topic name is required.');
+                if (!['3*3', '4*4', '5*5'].includes(body.fSize)) return showErr('mError', 'Please select a valid grid size: 3*3, 4*4 or 5*5.');
+                if (!['Easy', 'Medium', 'Hard'].includes(body.fDifficulty))
+                    return showErr('mError', 'Please select a valid difficulty level: Easy, Medium or Hard.');
+
+                await submit('btnSaveM', urls.saveMaster, body, 'mError', 'mModal');
+            }
+
+            function openTransaction(mode, tr) {
+                $('trTitle').textContent = mode === 'add' ? 'Add Futoshiki Transaction' : mode === 'edit' ? 'Edit Futoshiki Transaction' : 'Futoshiki Transaction Details';
+                $('trId').value = tr ? tr.ftid : 0;
+                setOpts('trMaster', options(state.masters, 'fid', masterLabel, '--Select--', tr ? tr.fid : ''));
+                $('trT1').value = tr ? tr.fTarget1 || '' : '';
+                $('trT2').value = tr ? tr.fTarget2 || '' : '';
+                $('trT3').value = tr ? tr.fTarget3 || '' : '';
+                $('trT4').value = tr ? tr.fTarget4 || '' : '';
+                $('trT5').value = tr ? tr.fTarget5 || '' : '';
+                $('trT6').value = tr ? tr.fTarget6 || '' : '';
+                $('trT7').value = tr ? tr.fTarget7 || '' : '';
+                $('trUsage').textContent = tr && tr.playCount > 0
+                    ? 'Played ' + tr.playCount + ' time(s) by users, so this transaction cannot be deleted.'
+                    : '';
+                $('trError').classList.add('d-none');
+                lockForm('trModal', mode === 'view');
+                modal('trModal').show();
+            }
+
+            async function saveTransaction() {
+                const body = {
+                    ftid: +$('trId').value,
+                    fid: +$('trMaster').value || 0,
+                    fTarget1: $('trT1').value.trim() || null,
+                    fTarget2: $('trT2').value.trim() || null,
+                    fTarget3: $('trT3').value.trim() || null,
+                    fTarget4: $('trT4').value.trim() || null,
+                    fTarget5: $('trT5').value.trim() || null,
+                    fTarget6: $('trT6').value.trim() || null,
+                    fTarget7: $('trT7').value.trim() || null
+                };
+                if (!body.fid) return showErr('trError', 'Please select a Futoshiki master entry.');
+                await submit('btnSaveTr', urls.saveTransaction, body, 'trError', 'trModal');
+            }
+
+            function openSolution(mode, sl) {
+                $('slTitle').textContent = mode === 'add' ? 'Add Futoshiki Solution' : mode === 'edit' ? 'Edit Futoshiki Solution' : 'Futoshiki Solution Details';
+                $('slId').value = sl ? sl.fsid : 0;
+                setOpts('slMaster', options(state.masters, 'fid', masterLabel, '--Select--', sl ? sl.fid : ''));
+                $('slS1').value = sl && sl.s1 !== null && sl.s1 !== undefined ? sl.s1 : '';
+                $('slS2').value = sl && sl.s2 !== null && sl.s2 !== undefined ? sl.s2 : '';
+                $('slS3').value = sl && sl.s3 !== null && sl.s3 !== undefined ? sl.s3 : '';
+                $('slS4').value = sl && sl.s4 !== null && sl.s4 !== undefined ? sl.s4 : '';
+                $('slUsage').textContent = sl && sl.playCount > 0
+                    ? 'Played ' + sl.playCount + ' time(s) by users, so this solution cannot be deleted.'
+                    : '';
+                $('slError').classList.add('d-none');
+                lockForm('slModal', mode === 'view');
+                modal('slModal').show();
+            }
+
+            async function saveSolution() {
+                const numOrNull = id => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
+                const body = {
+                    fsid: +$('slId').value,
+                    fid: +$('slMaster').value || 0,
+                    s1: numOrNull('slS1'),
+                    s2: numOrNull('slS2'),
+                    s3: numOrNull('slS3'),
+                    s4: numOrNull('slS4')
+                };
+                if (!body.fid) return showErr('slError', 'Please select a Futoshiki master entry.');
+                await submit('btnSaveSl', urls.saveSolution, body, 'slError', 'slModal');
+            }
+
+            async function submit(btnId, url, body, errId, modalId) {
+                const btn = $(btnId); btn.disabled = true;
+                try {
+                    const r = await api(url, body);
+                    if (!r.success) return showErr(errId, r.message);
+                    modal(modalId).hide(); toast(r.message, 'success'); await loadAll();
+                } catch (e) { showErr(errId, e.message); }
+                finally { btn.disabled = false; }
+            }
+
+            function confirmDelete(text, url, id) {
+                $('confirmText').textContent = text;
+                const btn = $('confirmYes');
+                btn.onclick = async () => {
+                    btn.disabled = true;
+                    try {
+                        const r = await api(url, { id });
+                        toast(r.message, r.success ? 'success' : 'danger');
+                        if (r.success) await loadAll();
+                    } catch (e) { toast(e.message, 'danger'); }
+                    finally { btn.disabled = false; modal('confirmModal').hide(); }
+                };
+                modal('confirmModal').show();
+            }
+
+            function wireBody(bodyId, list, idKey, onView, onEdit, lockedMsg, delText, delUrl) {
+                $(bodyId).addEventListener('click', e => {
+                    const b = e.target.closest('button[data-act]'); if (!b) return;
+                    const item = list().find(x => x[idKey] == b.dataset.id); if (!item) return;
+                    if (b.dataset.act === 'view') return onView(item);
+                    if (b.dataset.act === 'edit') return onEdit(item);
+                    const msg = lockedMsg(item);
+                    if (msg) toast(msg, 'warning');
+                    else confirmDelete(delText(item), delUrl, item[idKey]);
+                });
+            }
+
+            wireBody('mBody', () => state.masters, 'fid', m => openMaster('view', m), m => openMaster('edit', m),
+                m => (m.transactionCount > 0 || m.solutionCount > 0 || m.playCount > 0)
+                    ? 'Cannot delete Futoshiki master "' + m.fTopicName + '" because transactions, solutions, or user play entries exist against it.'
+                    : '',
+                m => 'Futoshiki master "' + m.fTopicName + '" (' + (m.courseName || 'General') + ') will be permanently deleted.', urls.deleteMaster);
+
+            wireBody('trBody', () => state.transactions, 'ftid', tr => openTransaction('view', tr), tr => openTransaction('edit', tr),
+                tr => tr.playCount > 0 ? 'Users have played against this Futoshiki puzzle (' + tr.playCount + ' time(s)), so this transaction cannot be deleted.' : '',
+                tr => 'Futoshiki transaction (FTID ' + tr.ftid + ', Master #' + tr.fid + ') will be permanently deleted.', urls.deleteTransaction);
+
+            wireBody('slBody', () => state.solutions, 'fsid', sl => openSolution('view', sl), sl => openSolution('edit', sl),
+                sl => sl.playCount > 0 ? 'Users have played against this Futoshiki puzzle (' + sl.playCount + ' time(s)), so this solution cannot be deleted.' : '',
+                sl => 'Futoshiki solution (FSID ' + sl.fsid + ', Master #' + sl.fid + ') will be permanently deleted.', urls.deleteSolution);
+
+            $('btnAddM').onclick = () => openMaster('add');
+            $('btnAddTr').onclick = () => openTransaction('add');
+            $('btnAddSl').onclick = () => openSolution('add');
+            $('btnSaveM').onclick = saveMaster;
+            $('btnSaveTr').onclick = saveTransaction;
+            $('btnSaveSl').onclick = saveSolution;
+
+            async function loadAll() {
+                try {
+                    const [c, m, tr, sl] = await Promise.all([
+                        api(urls.courses), api(urls.masters), api(urls.transactions), api(urls.solutions)
+                    ]);
+                    if (!c.success || !m.success || !tr.success || !sl.success)
+                        throw new Error(c.message || m.message || tr.message || sl.message);
+                    state.courses = c.data; state.masters = m.data; state.transactions = tr.data; state.solutions = sl.data;
+                    fillDropdowns(); gM.render(); gTr.render(); gSl.render();
+                } catch (e) { toast(e.message || 'Failed to load Futoshiki data.', 'danger'); }
+            }
+
+            ['mFCourse', 'trFMaster', 'slFMaster'].forEach(id => makeSearchable(id));
+            makeSearchable('mCourse', 'mModal');
+            makeSearchable('trMaster', 'trModal');
+            makeSearchable('slMaster', 'slModal');
+
+            loadAll();
+        });
+    </script>
+}
