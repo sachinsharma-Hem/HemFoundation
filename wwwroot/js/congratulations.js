@@ -153,13 +153,18 @@
         return null;
     }
 
-    // Download name: the name on the card and the day the card is made,
-    // e.g. "सौरव शर्मा 30-11-2026.jpg". Only characters a file name cannot hold are removed.
+    // Download name, e.g. "प्रिय_सौरव शर्मा_Birthday_15_09_1993_CreateDate_30_11_2026.jpg":
+    // प्रिय + name on the card, card type, date on the card, and the day the card is made.
+    // Only characters a file name cannot hold are removed.
     function fileBase() {
-        var name = $('cgName').value.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '');
+        var name = $('cgName').value.trim().replace(/^प्रिय\s*/, '')
+            .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '');
+        var two = function (n) { return String(n).padStart(2, '0'); };
+        var v = $('cgDate').value;   // yyyy-MM-dd
+        var cardDate = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.slice(8, 10) + '_' + v.slice(5, 7) + '_' + v.slice(0, 4) : '';
         var d = new Date();
-        var made = String(d.getDate()).padStart(2, '0') + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + d.getFullYear();
-        return (name || occasion) + ' ' + made;
+        var made = two(d.getDate()) + '_' + two(d.getMonth() + 1) + '_' + d.getFullYear();
+        return ['प्रिय', name, occasion, cardDate, 'CreateDate', made].filter(Boolean).join('_');
     }
 
     // Records the card (and the contact) on the server before downloading.
