@@ -149,6 +149,7 @@ ALTER TABLE public.congratulation_wishes ADD COLUMN IF NOT EXISTS prasad_saved_b
 -- One row per account (admin:<id> or user:<AspNetUsers id>) with the current login.
 -- A new login on another device asks first, then replaces the row; the old browser is
 -- signed out on its next page. Rows are only replaced or removed at logout.
+-- Times are India time (IST).
 -- #############################################################################
 CREATE TABLE IF NOT EXISTS public.user_login_sessions
 (
@@ -156,9 +157,24 @@ CREATE TABLE IF NOT EXISTS public.user_login_sessions
     session_token  text NOT NULL,
     device         text,
     ip             text,
-    started_at     timestamptz NOT NULL DEFAULT now(),
-    last_seen_at   timestamptz NOT NULL DEFAULT now()
+    started_at     timestamp without time zone NOT NULL DEFAULT (now() AT TIME ZONE 'Asia/Kolkata'),
+    last_seen_at   timestamp without time zone NOT NULL DEFAULT (now() AT TIME ZONE 'Asia/Kolkata')
 );
+
+-- If the table was made by the first version of this script (times in UTC), show the
+-- same moments in India time. Rows are kept; only how the time is written changes.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'public' AND table_name = 'user_login_sessions'
+                 AND column_name = 'last_seen_at' AND data_type = 'timestamp with time zone') THEN
+        ALTER TABLE public.user_login_sessions
+            ALTER COLUMN started_at   TYPE timestamp without time zone USING (started_at   AT TIME ZONE 'Asia/Kolkata'),
+            ALTER COLUMN last_seen_at TYPE timestamp without time zone USING (last_seen_at AT TIME ZONE 'Asia/Kolkata'),
+            ALTER COLUMN started_at   SET DEFAULT (now() AT TIME ZONE 'Asia/Kolkata'),
+            ALTER COLUMN last_seen_at SET DEFAULT (now() AT TIME ZONE 'Asia/Kolkata');
+    END IF;
+END $$;
 
 COMMIT;
 
@@ -179,7 +195,9 @@ UNION ALL
 SELECT 'Prasad delivery date column', CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'congratulation_wishes' AND column_name = 'prasad_delivered_on') THEN 'OK' ELSE 'MISSING' END
 UNION ALL
-SELECT 'One-login table', CASE WHEN to_regclass('public.user_login_sessions') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
+SELECT 'One-login table (India time)', CASE WHEN to_regclass('public.user_login_sessions') IS NULL THEN 'MISSING'
+        WHEN EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'user_login_sessions'
+                     AND column_name = 'last_seen_at' AND data_type = 'timestamp without time zone') THEN 'OK' ELSE 'TIME NOT IST - run again' END
 UNION ALL
 SELECT 'Menu ' || u.url || ' (' || u.role_name || ')',
        CASE WHEN NOT EXISTS (SELECT 1 FROM public."Menus" x WHERE lower(x."RouteUrl") = lower(u.url) AND NOT x."IsDeleted") THEN 'MENU MISSING'

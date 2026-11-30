@@ -168,7 +168,8 @@
             occasion: occasion,
             date: $('cgDate').value,
             mobile: $('cgMobile').value.trim(),
-            saveContact: $('cgSave').checked
+            saveContact: $('cgSave').checked,
+            wishId: Number($('cgWishId').value) || null
         });
     }
 
@@ -217,7 +218,8 @@
                 }).then(function (pdf) { saveBlob(pdf, fileBase() + '.pdf'); });
             })
             .then(function () {
-                toast('success', 'Card downloaded.');
+                toast('success', $('cgWishId').value ? 'Card made again and downloaded.' : 'Card downloaded.');
+                endRemake();
                 refreshAll();
             })
             .catch(function (e) { showError('cgFormError', e.message); })
@@ -232,7 +234,21 @@
         draw();
     }
 
+    // Make a card in the list again (to correct a mistake): the same record is updated.
+    function remake(wish) {
+        fillMaker({ id: wish.contactId, name: wish.name, occasion: wish.occasion, mobile: '' }, wish.date);
+        $('cgWishId').value = wish.id;
+        $('cgRemakeWho').textContent = wish.name + ' · ' + wish.occasion + ' · ' + wish.dateLabel;
+        $('cgRemake').hidden = false;
+        $('cgName').focus({ preventScroll: true });
+    }
+    function endRemake() {
+        $('cgWishId').value = '';
+        $('cgRemake').hidden = true;
+    }
+
     function fillMaker(c, date) {
+        endRemake();
         $('cgContactId').value = c.id || '';
         $('cgName').value = c.name || '';
         $('cgDate').value = date || c.nextDate || '';
@@ -388,7 +404,10 @@
                     '<button type="button" class="cg-btn is-sm' + (w.photoUrl ? '' : ' is-primary') + '" data-w-photo="' + kind + ':' + i + '"><i class="bi bi-camera"></i> ' +
                     (w.photoUrl ? 'Change photo' : 'Add photo') + '</button>' +
                     '<button type="button" class="cg-btn is-sm' + (w.photoUrl && !w.prasadDate ? ' is-primary' : '') + '" data-w-prasad="' + kind + ':' + i + '"><i class="bi bi-calendar-check"></i> ' +
-                    (w.prasadDate ? 'Change prasad date' : 'Add prasad date') + '</button></div></div></div>';
+                    (w.prasadDate ? 'Change prasad date' : 'Add prasad date') + '</button>' +
+                    '<button type="button" class="cg-btn is-sm" data-w-remake="' + kind + ':' + i + '" title="Make this card again"><i class="bi bi-arrow-repeat"></i> Regenerate</button>' +
+                    '<button type="button" class="cg-btn is-sm is-danger" data-w-delete="' + kind + ':' + i + '" title="Delete this card"><i class="bi bi-trash"></i> Delete</button>' +
+                    '</div></div></div>';
             }).join('') : '<div class="cg-empty">' + (kind === 'given' ? 'No cards given yet.' : 'Every card made has a photo.') + '</div>';
 
             pager(kind === 'given' ? $('cgGivenPager') : $('cgPendingPager'), res, kind, function () { loadWishes(kind); });
@@ -535,7 +554,9 @@
     // Any English still in the name is converted before the card is saved.
     $('cgDownloadJpg').addEventListener('click', function () { var b = this; convertCardName(true).then(function () { download('jpg', b); }); });
     $('cgDownloadPdf').addEventListener('click', function () { var b = this; convertCardName(true).then(function () { download('pdf', b); }); });
+    $('cgRemakeCancel').addEventListener('click', endRemake);
     $('cgClear').addEventListener('click', function () {
+        endRemake();
         $('cgForm').reset();
         $('cgHindi').checked = hindiPreferred();
         $('cgContactId').value = '';
@@ -608,7 +629,25 @@
           .then(function () { button.disabled = false; });
     }
 
+    function deleteWish(w) {
+        var go = function () {
+            api('DELETE', '/wishes/' + w.id).then(function (res) {
+                if (String(w.id) === $('cgWishId').value) endRemake();
+                toast('success', res.message);
+                refreshAll();
+            }).catch(function (err) { toast('error', err.message); });
+        };
+        var text = 'This card' + (w.photoUrl ? ', its photo' : '') + (w.prasadDate ? ' and the prasad date' : '') +
+            ' will be removed. ' + w.name + ' stays in the contact list.';
+        if (window.Swal) Swal.fire({ icon: 'warning', title: 'Delete this card?', text: text, showCancelButton: true, confirmButtonText: 'Delete', confirmButtonColor: '#c7040a' })
+            .then(function (r) { if (r.isConfirmed) go(); });
+        else if (window.confirm('Delete this card? ' + text)) go();
+    }
+
     root.addEventListener('click', function (e) {
+        var r = e.target.closest('[data-w-remake]'), d = e.target.closest('[data-w-delete]');
+        if (r) { var rp = r.getAttribute('data-w-remake').split(':'); remake(wishItems[rp[0]][Number(rp[1])]); return; }
+        if (d) { var dp = d.getAttribute('data-w-delete').split(':'); deleteWish(wishItems[dp[0]][Number(dp[1])]); return; }
         var b = e.target.closest('[data-w-photo]');
         if (!b) return;
         var parts = b.getAttribute('data-w-photo').split(':');
