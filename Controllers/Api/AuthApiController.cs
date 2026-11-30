@@ -365,8 +365,8 @@
                     code = "ACTIVE_SESSION",
                     message = "This account is already logged in on another device.",
                     device = active.Device,
-                    since = DateTime.SpecifyKind(active.StartedAt, DateTimeKind.Utc).ToString("o"),
-                    lastActive = DateTime.SpecifyKind(active.LastSeenAt, DateTimeKind.Utc).ToString("o")
+                    since = active.StartedLabel,          // India time, e.g. "30 Nov, 2:10 PM"
+                    idleMinutes = active.IdleMinutes
                 });
             }
 

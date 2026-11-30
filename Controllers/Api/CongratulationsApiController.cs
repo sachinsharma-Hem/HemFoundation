@@ -689,6 +689,8 @@ namespace HemFoundation.Controllers.Api
             public string? Date { get; set; }         // the occasion date shown on the card (yyyy-MM-dd)
             public string? Mobile { get; set; }
             public bool SaveContact { get; set; } = true;
+            /// <summary>Set when a card already in the list is made again (to correct it).</summary>
+            public int? WishId { get; set; }
         }
 
         /// <summary>
@@ -707,6 +709,34 @@ namespace HemFoundation.Controllers.Api
 
             string name = model.Name!.Trim();
             var today = _clock.Today;
+
+            // Making a card in the list again: correct that same card (name, type, date).
+            if (model.WishId is > 0)
+            {
+                var existing = await _db.CongratulationWishes.FirstOrDefaultAsync(w => w.Id == model.WishId);
+                if (existing == null) return Fail(404, "This card is no longer in the list.");
+
+                if (existing.ContactId != null && await _db.CongratulationWishes.AnyAsync(w =>
+                        w.Id != existing.Id && w.ContactId == existing.ContactId && w.Occasion == occasion && w.WishDate == date))
+                    return Fail(409, "This person already has another card for the same occasion and date. Delete one of them first.");
+
+                existing.NameOnCard = name;
+                existing.Occasion = occasion;
+                existing.WishDate = date;
+                existing.GeneratedAt = _clock.Now;
+                existing.GeneratedBy = CurrentUser;
+                await _db.SaveChangesAsync();
+
+                var linked = existing.ContactId == null ? null
+                    : await _db.CongratulationContacts.AsNoTracking().FirstOrDefaultAsync(c => c.Id == existing.ContactId);
+                return Ok(new
+                {
+                    success = true,
+                    message = "Card made again.",
+                    wish = WishDto(existing),
+                    contact = linked == null ? null : ContactDto(linked, today)
+                });
+            }
 
             // The card is for the next time this date comes round (today included).
             var wishDate = date >= today ? date : NextOccurrence(today, date.Month, date.Day);
@@ -840,6 +870,28 @@ namespace HemFoundation.Controllers.Api
             }
 
             return Ok(new { success = true, message = "Photo saved. Marked as given.", wish = WishDto(wish) });
+        }
+
+        /// <summary>Removes a card made by mistake (and its photo). The contact stays in the list.</summary>
+        [HttpDelete("wishes/{id:int}")]
+        public async Task<IActionResult> DeleteWish(int id)
+        {
+            var wish = await _db.CongratulationWishes.FirstOrDefaultAsync(w => w.Id == id);
+            if (wish == null) return Fail(404, "Card not found.");
+
+            string? photo = wish.PhotoPath;
+            _db.CongratulationWishes.Remove(wish);
+            await _db.SaveChangesAsync();
+            _logger.LogInformation("Congratulations: card {Id} ({Name}, {Occasion} {Date:yyyy-MM-dd}) deleted by {User}",
+                id, wish.NameOnCard, wish.Occasion, wish.WishDate, CurrentUser);
+
+            if (!string.IsNullOrEmpty(photo))
+            {
+                try { System.IO.File.Delete(Path.Combine(PhotoFolder, Path.GetFileName(photo))); }
+                catch (Exception ex) { _logger.LogWarning(ex, "Congratulations: photo of the deleted card not removed"); }
+            }
+
+            return Ok(new { success = true, message = "Card deleted." });
         }
 
         public class PrasadDto { public string? Date { get; set; } }
