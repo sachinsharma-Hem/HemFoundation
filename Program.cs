@@ -126,6 +126,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddScoped<HemFoundation.Services.Academic.AcademicService>();
 builder.Services.AddScoped<HemFoundation.Services.Parent.ParentService>();
 builder.Services.AddScoped<HemFoundation.Services.HemStore.HemStoreBridge>();
+builder.Services.AddSingleton<HemFoundation.Services.SingleLogin.SingleLoginService>();
 // Affiliate incentive: month-wise summaries (batched database access)
 builder.Services.AddScoped<HemFoundation.Services.AffiliateIncentive.AffiliateIncentiveService>();
 
@@ -152,6 +153,8 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseSession();
+// One login at a time: a browser whose login was replaced elsewhere is signed out.
+app.UseMiddleware<HemFoundation.Services.SingleLogin.SingleLoginMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 

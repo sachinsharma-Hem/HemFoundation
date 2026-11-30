@@ -10,6 +10,7 @@
 </div>
 
 <script src="~/lib/jquery/jquery.min.js"></script>
+<script src="~/js/single-login.js" asp-append-version="true"></script>
 <script src="~/lib/bootstrap/js/bootstrap.bundle.min.js"></script>
 @* <script src="~/js/jwtsession.js" asp-append-version="true"></script> *@
 <script src="~/js/site.js" asp-append-version="true"></script>
@@ -137,6 +138,7 @@
                     rememberMe: rememberMe // <-- Backend par rememberMe bhej rahe hain
                 };
 
+                (function doLogin() {
                 $.ajax({
                     url: '/api/auth/login',
                     type: 'POST',
@@ -171,11 +173,20 @@
                         }
                     },
                     error: function(err) {
+                        // Account open on another device: ask, then close it and log in here.
+                        if (window.HemSingleLogin && HemSingleLogin.isBusy(err.status, err.responseJSON)) {
+                            HemSingleLogin.ask(err.responseJSON).then(function (yes) {
+                                if (yes) { payload.forceLogout = true; doLogin(); return; }
+                                $btn.prop('disabled', false); $spinner.addClass('d-none'); $btnText.text('Sign In to Dashboard');
+                            });
+                            return;
+                        }
                         $btn.prop('disabled', false);
                         $spinner.addClass('d-none');$btnText.text('Sign In to Dashboard');
                         showToast(err.responseJSON?.message || 'Invalid credentials or account inactive.', false);
                     }
                 });
+                })();
             }
         });
     });
