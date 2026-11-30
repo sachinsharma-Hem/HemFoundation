@@ -1,0 +1,542 @@
+﻿@{
+    ViewData["Title"] = "Puzzle Master";
+    Layout = "~/Views/Shared/Layouts/_AdminLayout.cshtml";
+}
+
+<style>
+    .pz-page {
+        padding: 24px;
+        background: #f5f7fb;
+        min-height: calc(100vh - 80px);
+    }
+
+    .pz-header {
+        background: linear-gradient(135deg, #1e3c72, #2a5298);
+        color: #fff;
+        border-radius: 16px;
+        padding: 22px 26px;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        box-shadow: 0 8px 25px rgba(30, 60, 114, .18);
+    }
+
+        .pz-header .icon {
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            background: rgba(255,255,255,.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            flex-shrink: 0;
+        }
+
+        .pz-header h2 {
+            margin: 0;
+            font-size: 23px;
+            font-weight: 700;
+        }
+
+        .pz-header p {
+            margin: 4px 0 0;
+            opacity: .85;
+            font-size: 14px;
+        }
+
+    .pz-stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin-bottom: 20px;
+    }
+
+    .pz-stat {
+        background: #fff;
+        border: 1px solid #e9edf3;
+        border-radius: 14px;
+        padding: 16px 18px;
+        box-shadow: 0 4px 18px rgba(0,0,0,.05);
+    }
+
+        .pz-stat small {
+            color: #6b7280;
+            display: block;
+        }
+
+        .pz-stat b {
+            font-size: 24px;
+            color: #1f2937;
+        }
+
+    .pz-card {
+        background: #fff;
+        border: 1px solid #e9edf3;
+        border-radius: 16px;
+        box-shadow: 0 5px 20px rgba(0,0,0,.05);
+        padding: 18px;
+    }
+
+    .pz-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+
+        .pz-toolbar .grow {
+            flex: 1 1 220px;
+        }
+
+        .pz-toolbar .form-control, .pz-toolbar .form-select {
+            min-height: 42px;
+            border-radius: 8px;
+        }
+
+    .btn-brand {
+        background: linear-gradient(135deg, #1e3c72, #2a5298);
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        min-height: 42px;
+        padding: 0 20px;
+        font-weight: 600;
+    }
+
+        .btn-brand:hover {
+            color: #fff;
+            box-shadow: 0 5px 15px rgba(42,82,152,.25);
+            transform: translateY(-1px);
+        }
+
+    .pz-table {
+        margin: 0;
+        font-size: 14px;
+    }
+
+        .pz-table thead th {
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .pz-table td {
+            vertical-align: middle;
+        }
+
+    .diff-easy {
+        background: #e8f7ed;
+        color: #137333;
+    }
+
+    .diff-medium {
+        background: #fff4dd;
+        color: #946200;
+    }
+
+    .diff-hard {
+        background: #fdecec;
+        color: #b42318;
+    }
+
+    .diff-other {
+        background: #eef1f4;
+        color: #59636e;
+    }
+
+    .diff-badge {
+        padding: 4px 10px;
+        border-radius: 20px;
+        font-weight: 600;
+        font-size: 12px;
+    }
+
+    .pz-empty {
+        padding: 45px 10px;
+        text-align: center;
+        color: #6b7280;
+    }
+
+        .pz-empty i {
+            font-size: 42px;
+            color: #b7c0cc;
+        }
+
+    @@media (max-width: 768px) {
+        .pz-page {
+            padding: 12px;
+        }
+
+        .pz-header {
+            padding: 16px;
+        }
+
+            .pz-header h2 {
+                font-size: 19px;
+            }
+
+        .pz-stats {
+            grid-template-columns: 1fr;
+        }
+
+        .pz-table thead {
+            display: none;
+        }
+
+        .pz-table, .pz-table tbody, .pz-table tr, .pz-table td {
+            display: block;
+            width: 100%;
+        }
+
+            .pz-table tr {
+                border: 1px solid #e5e7eb;
+                border-radius: 12px;
+                margin-bottom: 12px;
+                padding: 8px 14px;
+                background: #fff;
+            }
+
+            .pz-table td {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 14px;
+                border: 0;
+                padding: 6px 0;
+                text-align: right;
+            }
+
+                .pz-table td::before {
+                    content: attr(data-label);
+                    font-weight: 600;
+                    color: #6b7280;
+                    text-align: left;
+                    flex-shrink: 0;
+                }
+
+        .pz-toolbar > * {
+            flex: 1 1 100%;
+            max-width: none !important;
+        }
+    }
+</style>
+
+@Html.AntiForgeryToken()
+
+<div class="pz-page">
+    <div class="pz-header">
+        <div class="icon"><i class="bi bi-grid-3x3-gap"></i></div>
+        <div>
+            <h2>Puzzle Master</h2>
+            <p>Add, update and manage puzzles</p>
+        </div>
+    </div>
+
+    <div class="pz-stats">
+        <div class="pz-stat"><small>Total puzzles</small><b id="stTotal">0</b></div>
+        <div class="pz-stat"><small>Active</small><b id="stActive">0</b></div>
+        <div class="pz-stat"><small>Inactive</small><b id="stInactive">0</b></div>
+    </div>
+
+    <div class="pz-card">
+        <div class="pz-toolbar">
+            <input id="fSearch" class="form-control grow" placeholder="Search size or answer..." />
+            <select id="fCourse" class="form-select" style="max-width:220px"></select>
+            <select id="fDiff" class="form-select" style="max-width:160px"></select>
+            <select id="fStatus" class="form-select" style="max-width:150px">
+                <option value="">All status</option>
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+            </select>
+            <button id="btnAdd" class="btn btn-brand"><i class="bi bi-plus-lg me-1"></i>Add Puzzle</button>
+        </div>
+
+        <table class="table pz-table align-middle">
+            <thead>
+                <tr><th>#</th><th>Course</th><th>Size</th><th>Difficulty</th><th>Answer</th><th>Added</th><th>Status</th><th class="text-end">Actions</th></tr>
+            </thead>
+            <tbody id="pzBody"></tbody>
+        </table>
+        <div id="pzEmpty" class="pz-empty d-none"><i class="bi bi-inbox"></i><div class="mt-2">No puzzles found</div></div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+            <small id="pzInfo" class="text-muted"></small>
+            <ul id="pzPager" class="pagination pagination-sm mb-0"></ul>
+        </div>
+    </div>
+</div>
+
+<!-- Add / Edit / View modal -->
+<div class="modal fade" id="pzModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="pzTitle"></h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div id="pzError" class="alert alert-danger py-2 d-none"></div>
+                <input type="hidden" id="pId" />
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Course <span class="text-danger">*</span></label>
+                        <select id="pCourse" class="form-select"></select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Size <span class="text-danger">*</span></label>
+                        <input id="pSize" class="form-control" maxlength="50" placeholder="e.g. 5x5" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Difficulty <span class="text-danger">*</span></label>
+                        <select id="pDiff" class="form-select"></select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Answer <span class="text-danger">*</span></label>
+                        <input id="pAnswer" class="form-control" maxlength="50" />
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input id="pActive" class="form-check-input" type="checkbox" checked />
+                            <label class="form-check-label" for="pActive">Active</label>
+                        </div>
+                    </div>
+                </div>
+                <div id="pzMeta" class="small text-muted mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                <button id="btnSave" class="btn btn-brand">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confirm delete -->
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body text-center p-4">
+                <i class="bi bi-exclamation-triangle text-danger" style="font-size:46px"></i>
+                <h5 class="mt-2">Delete this puzzle?</h5>
+                <p id="confirmText" class="text-muted mb-0"></p>
+            </div>
+            <div class="modal-footer justify-content-center border-0 pt-0">
+                <button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button id="confirmYes" class="btn btn-danger">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="toastBox" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:11000"></div>
+
+@section Scripts
+{
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const urls = {
+                courses: '@Url.Action("Courses", "PuzzleMaster")',
+                list: '@Url.Action("List", "PuzzleMaster")',
+                save: '@Url.Action("Save", "PuzzleMaster")',
+                del: '@Url.Action("Delete", "PuzzleMaster")'
+            };
+            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+            const PAGE = 10;
+            const DEFAULT_DIFF = ['Easy', 'Medium', 'Hard'];
+            const state = { rows: [], courses: [], page: 1 };
+
+            const $ = id => document.getElementById(id);
+            const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const modals = {};
+            const modal = id => (modals[id] ??= new bootstrap.Modal($(id)));
+
+            async function api(url, body) {
+                const opt = body === undefined
+                    ? { headers: { Accept: 'application/json' } }
+                    : {
+                        method: 'POST', body: JSON.stringify(body),
+                        headers: { 'Content-Type': 'application/json', Accept: 'application/json', RequestVerificationToken: token }
+                    };
+                const r = await fetch(url, opt);
+                if (!r.ok) throw new Error('Request failed (' + r.status + ')');
+                return r.json();
+            }
+
+            function toast(msg, type) {
+                const el = document.createElement('div');
+                el.className = 'toast align-items-center text-bg-' + (type || 'primary') + ' border-0';
+                el.innerHTML = '<div class="d-flex"><div class="toast-body">' + esc(msg) +
+                    '</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>';
+                $('toastBox').appendChild(el);
+                el.addEventListener('hidden.bs.toast', () => el.remove());
+                new bootstrap.Toast(el, { delay: 4000 }).show();
+            }
+
+            const showErr = msg => { const e = $('pzError'); e.textContent = msg; e.classList.remove('d-none'); };
+
+            // Difficulty list = defaults + any other value already in the data
+            function difficulties() {
+                const set = new Map(DEFAULT_DIFF.map(d => [d.toLowerCase(), d]));
+                state.rows.forEach(r => {
+                    const v = (r.difficulty || '').trim();
+                    if (v && !set.has(v.toLowerCase())) set.set(v.toLowerCase(), v);
+                });
+                return [...set.values()];
+            }
+
+            function diffBadge(d) {
+                const k = (d || '').toLowerCase();
+                const cls = k === 'easy' ? 'diff-easy' : k === 'medium' ? 'diff-medium' : k === 'hard' ? 'diff-hard' : 'diff-other';
+                return '<span class="diff-badge ' + cls + '">' + esc(d || '—') + '</span>';
+            }
+
+            const statusBadge = on => on ? '<span class="badge text-bg-success">Active</span>' : '<span class="badge text-bg-secondary">Inactive</span>';
+
+            function fmtDate(v) {
+                if (!v) return '—';
+                const d = new Date(v);
+                return isNaN(d) ? '—' : d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+            }
+
+            function options(list, first, selected, valFn, textFn) {
+                return '<option value="">' + first + '</option>' + list.map(x =>
+                    '<option value="' + esc(valFn(x)) + '"' + (String(valFn(x)).toLowerCase() === String(selected ?? '').toLowerCase() ? ' selected' : '') + '>' +
+                    esc(textFn(x)) + '</option>').join('');
+            }
+
+            function fillFilters() {
+                const c = $('fCourse').value, d = $('fDiff').value;
+                $('fCourse').innerHTML = options(state.courses, 'All courses', c, x => x.courseId, x => x.courseName);
+                $('fDiff').innerHTML = options(difficulties(), 'All difficulty', d, x => x, x => x);
+            }
+
+            function render() {
+                const q = $('fSearch').value.trim().toLowerCase();
+                const fc = $('fCourse').value, fd = $('fDiff').value.toLowerCase(), fs = $('fStatus').value;
+
+                const list = state.rows.filter(r =>
+                    (!q || ((r.size || '') + ' ' + (r.answer || '')).toLowerCase().includes(q)) &&
+                    (!fc || String(r.courseId) === fc) &&
+                    (!fd || (r.difficulty || '').toLowerCase() === fd) &&
+                    (fs === '' || String(r.isActive) === fs));
+
+                const pages = Math.max(1, Math.ceil(list.length / PAGE));
+                state.page = Math.min(Math.max(state.page, 1), pages);
+                const items = list.slice((state.page - 1) * PAGE, state.page * PAGE);
+
+                $('pzBody').innerHTML = items.map((r, i) =>
+                    '<tr>' +
+                    '<td data-label="#">' + ((state.page - 1) * PAGE + i + 1) + '</td>' +
+                    '<td data-label="Course">' + esc(r.courseName) + '</td>' +
+                    '<td data-label="Size" class="fw-semibold">' + esc(r.size) + '</td>' +
+                    '<td data-label="Difficulty">' + diffBadge(r.difficulty) + '</td>' +
+                    '<td data-label="Answer">' + esc(r.answer) + '</td>' +
+                    '<td data-label="Added" class="text-muted">' + fmtDate(r.entryDate) + '</td>' +
+                    '<td data-label="Status">' + statusBadge(r.isActive) + '</td>' +
+                    '<td data-label="Actions" class="text-end"><div class="btn-group btn-group-sm">' +
+                    '<button class="btn btn-outline-secondary" data-act="view" data-id="' + r.puzzleId + '" title="View"><i class="bi bi-eye"></i></button>' +
+                    '<button class="btn btn-outline-primary" data-act="edit" data-id="' + r.puzzleId + '" title="Edit"><i class="bi bi-pencil"></i></button>' +
+                    '<button class="btn btn-outline-danger" data-act="delete" data-id="' + r.puzzleId + '" title="Delete"><i class="bi bi-trash"></i></button>' +
+                    '</div></td></tr>').join('');
+
+                $('pzEmpty').classList.toggle('d-none', list.length > 0);
+                $('pzInfo').textContent = list.length
+                    ? 'Showing ' + ((state.page - 1) * PAGE + 1) + '–' + Math.min(state.page * PAGE, list.length) + ' of ' + list.length : '';
+
+                const ul = $('pzPager'); ul.innerHTML = '';
+                if (pages > 1) {
+                    const mk = (label, pg, disabled) => {
+                        const li = document.createElement('li'); li.className = 'page-item' + (disabled ? ' disabled' : '');
+                        const a = document.createElement('a'); a.className = 'page-link'; a.href = '#'; a.textContent = label;
+                        a.onclick = e => { e.preventDefault(); if (!disabled) { state.page = pg; render(); } };
+                        li.appendChild(a); return li;
+                    };
+                    ul.appendChild(mk('‹', state.page - 1, state.page === 1));
+                    ul.appendChild(mk(state.page + ' / ' + pages, state.page, true));
+                    ul.appendChild(mk('›', state.page + 1, state.page === pages));
+                }
+
+                const active = state.rows.filter(r => r.isActive).length;
+                $('stTotal').textContent = state.rows.length;
+                $('stActive').textContent = active;
+                $('stInactive').textContent = state.rows.length - active;
+            }
+
+            function openModal(mode, r) {
+                $('pzTitle').textContent = mode === 'add' ? 'Add Puzzle' : mode === 'edit' ? 'Edit Puzzle' : 'Puzzle Details';
+                $('pId').value = r ? r.puzzleId : 0;
+                $('pCourse').innerHTML = options(state.courses, '-- Select course --', r ? r.courseId : '', x => x.courseId, x => x.courseName);
+                $('pDiff').innerHTML = options(difficulties(), '-- Select difficulty --', r ? r.difficulty : '', x => x, x => x);
+                $('pSize').value = r ? r.size || '' : '';
+                $('pAnswer').value = r ? r.answer || '' : '';
+                $('pActive').checked = r ? r.isActive : true;
+                $('pzMeta').textContent = r ? 'Added on ' + fmtDate(r.entryDate) : '';
+                $('pzError').classList.add('d-none');
+
+                const readOnly = mode === 'view';
+                $('pzModal').querySelectorAll('input:not([type=hidden]),select').forEach(e => e.disabled = readOnly);
+                $('btnSave').classList.toggle('d-none', readOnly);
+                modal('pzModal').show();
+            }
+
+            async function save() {
+                const body = {
+                    puzzleId: +$('pId').value, courseId: +$('pCourse').value || 0,
+                    size: $('pSize').value.trim(), difficulty: $('pDiff').value,
+                    answer: $('pAnswer').value.trim(), isActive: $('pActive').checked
+                };
+                if (!body.courseId) return showErr('Please select a course.');
+                if (!body.size) return showErr('Size is required.');
+                if (!body.difficulty) return showErr('Difficulty is required.');
+                if (!body.answer) return showErr('Answer is required.');
+
+                const btn = $('btnSave'); btn.disabled = true;
+                try {
+                    const r = await api(urls.save, body);
+                    if (!r.success) return showErr(r.message);
+                    modal('pzModal').hide(); toast(r.message, 'success'); await load();
+                } catch (e) { showErr(e.message); }
+                finally { btn.disabled = false; }
+            }
+
+            function confirmDelete(r) {
+                $('confirmText').textContent = 'Puzzle "' + (r.size || '') + ' / ' + (r.answer || '') + '" will be removed from the list.';
+                const btn = $('confirmYes');
+                btn.onclick = async () => {
+                    btn.disabled = true;
+                    try {
+                        const res = await api(urls.del, { id: r.puzzleId });
+                        toast(res.message, res.success ? 'success' : 'danger');
+                        if (res.success) await load();
+                    } catch (e) { toast(e.message, 'danger'); }
+                    finally { btn.disabled = false; modal('confirmModal').hide(); }
+                };
+                modal('confirmModal').show();
+            }
+
+            $('pzBody').addEventListener('click', e => {
+                const b = e.target.closest('button[data-act]'); if (!b) return;
+                const r = state.rows.find(x => x.puzzleId == b.dataset.id); if (!r) return;
+                if (b.dataset.act === 'view') openModal('view', r);
+                else if (b.dataset.act === 'edit') openModal('edit', r);
+                else confirmDelete(r);
+            });
+
+            $('btnAdd').onclick = () => openModal('add');
+            $('btnSave').onclick = save;
+            ['fSearch', 'fCourse', 'fDiff', 'fStatus'].forEach(id =>
+                $(id).addEventListener('input', () => { state.page = 1; render(); }));
+
+            async function load() {
+                try {
+                    const [c, p] = await Promise.all([api(urls.courses), api(urls.list)]);
+                    if (!c.success || !p.success) throw new Error(c.message || p.message);
+                    state.courses = c.data; state.rows = p.data;
+                    fillFilters(); render();
+                } catch (e) { toast(e.message || 'Failed to load data.', 'danger'); }
+            }
+
+            load();
+        });
+    </script>
+}

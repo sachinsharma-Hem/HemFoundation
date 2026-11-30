@@ -1,0 +1,778 @@
+﻿@{
+    ViewData["Title"] = "Game24 Master";
+    Layout = "~/Views/Shared/Layouts/_AdminLayout.cshtml";
+}
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+
+<style>
+    .g24-page {
+        padding: 24px;
+        background: #f5f7fb;
+        min-height: calc(100vh - 80px);
+    }
+
+    .g24-header {
+        background: linear-gradient(135deg, #1e3c72, #2a5298);
+        color: #fff;
+        border-radius: 16px;
+        padding: 22px 26px;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        box-shadow: 0 8px 25px rgba(30, 60, 114, .18);
+    }
+
+        .g24-header .icon {
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            background: rgba(255,255,255,.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            flex-shrink: 0;
+        }
+
+        .g24-header h2 {
+            margin: 0;
+            font-size: 23px;
+            font-weight: 700;
+        }
+
+        .g24-header p {
+            margin: 4px 0 0;
+            opacity: .85;
+            font-size: 14px;
+        }
+
+    .g24-tabs .nav-link {
+        border-radius: 10px;
+        font-weight: 600;
+        color: #475569;
+    }
+
+        .g24-tabs .nav-link.active {
+            background: #2a5298;
+            color: #fff;
+        }
+
+    .g24-card {
+        background: #fff;
+        border: 1px solid #e9edf3;
+        border-radius: 16px;
+        box-shadow: 0 5px 20px rgba(0,0,0,.05);
+        padding: 18px;
+    }
+
+    .g24-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+
+        .g24-toolbar .grow {
+            flex: 1 1 220px;
+        }
+
+        .g24-toolbar .form-control, .g24-toolbar .form-select {
+            min-height: 42px;
+            border-radius: 8px;
+        }
+
+        .g24-toolbar .select2-container--bootstrap-5 .select2-selection {
+            min-height: 42px;
+            border-radius: 8px;
+        }
+
+    .btn-brand {
+        background: linear-gradient(135deg, #1e3c72, #2a5298);
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        min-height: 42px;
+        padding: 0 20px;
+        font-weight: 600;
+    }
+
+        .btn-brand:hover {
+            color: #fff;
+            box-shadow: 0 5px 15px rgba(42,82,152,.25);
+            transform: translateY(-1px);
+        }
+
+    .g24-table {
+        margin: 0;
+        font-size: 14px;
+    }
+
+        .g24-table thead th {
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .g24-table td {
+            vertical-align: middle;
+        }
+
+        .g24-table .desc-text {
+            max-width: 300px;
+        }
+
+    .num-chip {
+        font-family: ui-monospace, Consolas, monospace;
+        letter-spacing: 1px;
+        background: #eef4ff;
+        color: #1e3c72;
+        padding: 3px 9px;
+        border-radius: 6px;
+        font-weight: 600;
+        display: inline-block;
+    }
+
+    .btn.locked {
+        opacity: .45;
+        cursor: not-allowed;
+    }
+
+    .g24-empty {
+        padding: 45px 10px;
+        text-align: center;
+        color: #6b7280;
+    }
+
+        .g24-empty i {
+            font-size: 42px;
+            color: #b7c0cc;
+        }
+
+    @@media (max-width: 768px) {
+        .g24-page {
+            padding: 12px;
+        }
+
+        .g24-header {
+            padding: 16px;
+        }
+
+            .g24-header h2 {
+                font-size: 19px;
+            }
+
+        .g24-table thead {
+            display: none;
+        }
+
+        .g24-table, .g24-table tbody, .g24-table tr, .g24-table td {
+            display: block;
+            width: 100%;
+        }
+
+            .g24-table tr {
+                border: 1px solid #e5e7eb;
+                border-radius: 12px;
+                margin-bottom: 12px;
+                padding: 8px 14px;
+                background: #fff;
+            }
+
+            .g24-table td {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 14px;
+                border: 0;
+                padding: 6px 0;
+                text-align: right;
+            }
+
+                .g24-table td::before {
+                    content: attr(data-label);
+                    font-weight: 600;
+                    color: #6b7280;
+                    text-align: left;
+                    flex-shrink: 0;
+                }
+
+            .g24-table .desc-text {
+                max-width: none;
+            }
+
+        .g24-toolbar > * {
+            flex: 1 1 100%;
+            max-width: none !important;
+        }
+
+        .g24-toolbar .select2-container {
+            width: 100% !important;
+        }
+    }
+</style>
+
+@Html.AntiForgeryToken()
+
+<div class="g24-page">
+    <div class="g24-header">
+        <div class="icon"><i class="bi bi-calculator"></i></div>
+        <div>
+            <h2>Game24 Master</h2>
+            <p>Manage Game24 topics, number puzzles, difficulty levels and courses</p>
+        </div>
+    </div>
+
+    <ul class="nav nav-pills g24-tabs mb-3">
+        <li class="nav-item">
+            <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#paneT" type="button">
+                <i class="bi bi-tags me-1"></i>Topics <span id="tBadge" class="badge text-bg-light ms-1">0</span>
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#paneM" type="button">
+                <i class="bi bi-grid-3x3-gap me-1"></i>Game24 Master <span id="mBadge" class="badge text-bg-light ms-1">0</span>
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- TOPICS -->
+        <div class="tab-pane fade show active" id="paneT">
+            <div class="g24-card">
+                <div class="g24-toolbar">
+                    <input id="tSearch" class="form-control grow" placeholder="Search topic name or description..." />
+                    <select id="tStatus" class="form-select" style="max-width:170px">
+                        <option value="">All status</option>
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
+                    </select>
+                    <button id="btnAddT" class="btn btn-brand"><i class="bi bi-plus-lg me-1"></i>Add Topic</button>
+                </div>
+                <table class="table g24-table align-middle">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Topic</th>
+                            <th>Description</th>
+                            <th>Games</th>
+                            <th>Played</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tBody"></tbody>
+                </table>
+                <div id="tEmpty" class="g24-empty d-none"><i class="bi bi-inbox"></i><div class="mt-2">No topics found</div></div>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+                    <small id="tInfo" class="text-muted"></small>
+                    <ul id="tPager" class="pagination pagination-sm mb-0"></ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- GAME24 MASTER -->
+        <div class="tab-pane fade" id="paneM">
+            <div class="g24-card">
+                <div class="g24-toolbar">
+                    <input id="mSearch" class="form-control grow" placeholder="Search topic, course, level or numbers..." />
+                    <select id="mFTopic" class="form-select" style="max-width:200px"></select>
+                    <select id="mFCourse" class="form-select" style="max-width:200px"></select>
+                    <select id="mFLevel" class="form-select" style="max-width:150px">
+                        <option value="">All levels</option>
+                        <option value="Easy">Easy</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Hard">Hard</option>
+                    </select>
+                    <select id="mFStatus" class="form-select" style="max-width:150px">
+                        <option value="">All status</option>
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
+                    </select>
+                    <button id="btnAddM" class="btn btn-brand"><i class="bi bi-plus-lg me-1"></i>Add Master</button>
+                </div>
+                <table class="table g24-table align-middle">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Topic</th>
+                            <th>Course</th>
+                            <th>Level</th>
+                            <th>Numbers</th>
+                            <th>Target</th>
+                            <th>Played</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mBody"></tbody>
+                </table>
+                <div id="mEmpty" class="g24-empty d-none"><i class="bi bi-inbox"></i><div class="mt-2">No Game24 master entries found</div></div>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+                    <small id="mInfo" class="text-muted"></small>
+                    <ul id="mPager" class="pagination pagination-sm mb-0"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Topic modal -->
+<div class="modal fade" id="tModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="tTitle"></h5>
+                <button class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="tError" class="alert alert-danger py-2 d-none"></div>
+                <input type="hidden" id="tId" />
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Topic name <span class="text-danger">*</span></label>
+                    <input id="tName" class="form-control" maxlength="50" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Description</label>
+                    <textarea id="tDesc" class="form-control" rows="2" maxlength="500"></textarea>
+                </div>
+                <div class="form-check form-switch">
+                    <input id="tActive" class="form-check-input" type="checkbox" checked />
+                    <label class="form-check-label" for="tActive">Active</label>
+                </div>
+                <div id="tUsage" class="small text-muted mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                <button id="btnSaveT" class="btn btn-brand js-save">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Master modal -->
+<div class="modal fade" id="mModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="mTitle"></h5>
+                <button class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="mError" class="alert alert-danger py-2 d-none"></div>
+                <input type="hidden" id="mId" />
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Topic <span class="text-danger">*</span></label>
+                        <select id="mTopic" class="form-select"></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Course</label>
+                        <select id="mCourse" class="form-select"></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Game level <span class="text-danger">*</span></label>
+                        <select id="mLevel" class="form-select">
+                            <option value="">-- Select level --</option>
+                            <option value="Easy">Easy</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Hard">Hard</option>
+                        </select>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Four numbers (0 – 99) <span class="text-danger">*</span></label>
+                        <div class="row g-2">
+                            <div class="col-6 col-sm-3"><input id="mN1" type="number" min="0" max="99" class="form-control text-center fw-semibold" placeholder="Num 1" /></div>
+                            <div class="col-6 col-sm-3"><input id="mN2" type="number" min="0" max="99" class="form-control text-center fw-semibold" placeholder="Num 2" /></div>
+                            <div class="col-6 col-sm-3"><input id="mN3" type="number" min="0" max="99" class="form-control text-center fw-semibold" placeholder="Num 3" /></div>
+                            <div class="col-6 col-sm-3"><input id="mN4" type="number" min="0" max="99" class="form-control text-center fw-semibold" placeholder="Num 4" /></div>
+                        </div>
+                        <div id="mSolveHint" class="form-text">Must be solvable to 24 using +, −, × and ÷. Target answer is always 24.</div>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input id="mActive" class="form-check-input" type="checkbox" checked />
+                            <label class="form-check-label" for="mActive">Active</label>
+                        </div>
+                    </div>
+                </div>
+                <div id="mUsage" class="small text-muted mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                <button id="btnSaveM" class="btn btn-brand js-save">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confirm delete -->
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body text-center p-4">
+                <i class="bi bi-exclamation-triangle text-danger" style="font-size:46px"></i>
+                <h5 class="mt-2">Delete this record?</h5>
+                <p id="confirmText" class="text-muted mb-0"></p>
+            </div>
+            <div class="modal-footer justify-content-center border-0 pt-0">
+                <button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button id="confirmYes" class="btn btn-danger">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="toastBox" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:11000"></div>
+
+@section Scripts
+{
+    @* Select2 needs jQuery. If your layout does not load jQuery before this section, add its script tag here first. *@
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const urls = {
+                courses: '@Url.Action("Courses", "Game24Master")',
+                topics: '@Url.Action("Topics", "Game24Master")',
+                saveTopic: '@Url.Action("SaveTopic", "Game24Master")',
+                deleteTopic: '@Url.Action("DeleteTopic", "Game24Master")',
+                masters: '@Url.Action("Masters", "Game24Master")',
+                saveMaster: '@Url.Action("SaveMaster", "Game24Master")',
+                deleteMaster: '@Url.Action("DeleteMaster", "Game24Master")'
+            };
+            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+            const PAGE = 10;
+            const state = { courses: [], topics: [], masters: [] };
+
+            const $ = id => document.getElementById(id);
+            const jq = window.jQuery;
+            const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const short = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + '…' : s; };
+            const modals = {};
+            const modal = id => (modals[id] ??= new bootstrap.Modal($(id)));
+
+            function makeSearchable(id, modalId) {
+                jq('#' + id).select2({
+                    theme: 'bootstrap-5',
+                    width: modalId ? '100%' : '200px',
+                    minimumResultsForSearch: 0,
+                    dropdownParent: jq(modalId ? '#' + modalId : 'body')
+                });
+            }
+
+            function setOpts(id, html) {
+                $(id).innerHTML = html;
+                jq('#' + id).trigger('change.select2');
+            }
+
+            async function api(url, body) {
+                const opt = body === undefined
+                    ? { headers: { Accept: 'application/json' } }
+                    : {
+                        method: 'POST', body: JSON.stringify(body),
+                        headers: { 'Content-Type': 'application/json', Accept: 'application/json', RequestVerificationToken: token }
+                    };
+                const r = await fetch(url, opt);
+                if (!r.ok) throw new Error('Request failed (' + r.status + ')');
+                return r.json();
+            }
+
+            function toast(msg, type) {
+                const el = document.createElement('div');
+                el.className = 'toast align-items-center text-bg-' + (type || 'primary') + ' border-0';
+                el.innerHTML = '<div class="d-flex"><div class="toast-body">' + esc(msg) +
+                    '</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>';
+                $('toastBox').appendChild(el);
+                el.addEventListener('hidden.bs.toast', () => el.remove());
+                new bootstrap.Toast(el, { delay: 4000 }).show();
+            }
+
+            const statusBadge = on => on ? '<span class="badge text-bg-success">Active</span>' : '<span class="badge text-bg-secondary">Inactive</span>';
+            const levelBadge = lv => {
+                const map = { Easy: 'info', Medium: 'warning', Hard: 'danger' };
+                return '<span class="badge text-bg-' + (map[lv] || 'secondary') + '">' + esc(lv || '—') + '</span>';
+            };
+            const numsChip = m => '<span class="num-chip">' + [m.number1, m.number2, m.number3, m.number4].join(' · ') + '</span>';
+            const showErr = (id, msg) => { const e = $(id); e.textContent = msg; e.classList.remove('d-none'); };
+
+            function actions(id, locked) {
+                return '<div class="btn-group btn-group-sm">' +
+                    '<button class="btn btn-outline-secondary" data-act="view" data-id="' + id + '" title="View"><i class="bi bi-eye"></i></button>' +
+                    '<button class="btn btn-outline-primary" data-act="edit" data-id="' + id + '" title="Edit"><i class="bi bi-pencil"></i></button>' +
+                    '<button class="btn btn-outline-danger' + (locked ? ' locked' : '') + '" data-act="delete" data-id="' + id +
+                    '" title="' + (locked ? 'In use - cannot be deleted' : 'Delete') + '"><i class="bi ' + (locked ? 'bi-lock' : 'bi-trash') + '"></i></button></div>';
+            }
+
+            function options(list, valKey, textFn, first, selected) {
+                return '<option value="">' + first + '</option>' + list.map(x =>
+                    '<option value="' + x[valKey] + '"' + (String(x[valKey]) === String(selected ?? '') ? ' selected' : '') + '>' + esc(textFn(x)) + '</option>').join('');
+            }
+
+            // Client-side solvability check mirroring controller logic (authoritative validation runs on server)
+            function canMake24Client(nums) {
+                const EPS = 1e-6;
+                function dfs(arr) {
+                    if (arr.length === 1) return Math.abs(arr[0] - 24) < EPS;
+                    for (let i = 0; i < arr.length; i++) {
+                        for (let j = i + 1; j < arr.length; j++) {
+                            const a = arr[i], b = arr[j];
+                            const rest = [];
+                            for (let k = 0; k < arr.length; k++) if (k !== i && k !== j) rest.push(arr[k]);
+                            const nexts = [a + b, a - b, b - a, a * b];
+                            if (Math.abs(b) > EPS) nexts.push(a / b);
+                            if (Math.abs(a) > EPS) nexts.push(b / a);
+                            for (const v of nexts) {
+                                rest.push(v);
+                                if (dfs(rest)) return true;
+                                rest.pop();
+                            }
+                        }
+                    }
+                    return false;
+                }
+                return dfs(nums);
+            }
+
+            function checkSolveHint() {
+                const raw = [$('mN1').value, $('mN2').value, $('mN3').value, $('mN4').value];
+                const hint = $('mSolveHint');
+                if (raw.some(v => v === '' || Number.isNaN(+v))) {
+                    hint.textContent = 'Must be solvable to 24 using +, −, × and ÷. Target answer is always 24.';
+                    hint.className = 'form-text';
+                    return;
+                }
+                const nums = raw.map(Number);
+                if (nums.some(n => n < 0 || n > 99 || !Number.isInteger(n))) {
+                    hint.textContent = 'Each number must be an integer between 0 and 99.';
+                    hint.className = 'form-text text-danger';
+                    return;
+                }
+                const ok = canMake24Client(nums);
+                hint.textContent = ok
+                    ? 'Solvable combination for 24.'
+                    : 'This combination cannot make 24 using +, −, × and ÷.';
+                hint.className = 'form-text ' + (ok ? 'text-success' : 'text-danger');
+            }
+
+            // ---------- generic paged grid ----------
+            function makeGrid(p, getList, filterFn, rowFn) {
+                const g = { page: 1 };
+                g.render = () => {
+                    const all = getList(), list = all.filter(filterFn);
+                    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+                    g.page = Math.min(Math.max(g.page, 1), pages);
+                    const start = (g.page - 1) * PAGE;
+                    $(p + 'Body').innerHTML = list.slice(start, start + PAGE).map((x, i) => rowFn(x, start + i + 1)).join('');
+                    $(p + 'Empty').classList.toggle('d-none', list.length > 0);
+                    $(p + 'Badge').textContent = all.length;
+                    $(p + 'Info').textContent = list.length ? 'Showing ' + (start + 1) + '–' + Math.min(start + PAGE, list.length) + ' of ' + list.length : '';
+                    const ul = $(p + 'Pager'); ul.innerHTML = '';
+                    if (pages > 1) {
+                        const mk = (label, pg, disabled) => {
+                            const li = document.createElement('li'); li.className = 'page-item' + (disabled ? ' disabled' : '');
+                            const a = document.createElement('a'); a.className = 'page-link'; a.href = '#'; a.textContent = label;
+                            a.onclick = e => { e.preventDefault(); if (!disabled) { g.page = pg; g.render(); } };
+                            li.appendChild(a); return li;
+                        };
+                        ul.appendChild(mk('‹', g.page - 1, g.page === 1));
+                        ul.appendChild(mk(g.page + ' / ' + pages, g.page, true));
+                        ul.appendChild(mk('›', g.page + 1, g.page === pages));
+                    }
+                };
+                return g;
+            }
+
+            const td = (label, html, cls) => '<td data-label="' + label + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + html + '</td>';
+
+            const gT = makeGrid('t', () => state.topics, t => {
+                const q = $('tSearch').value.trim().toLowerCase(), st = $('tStatus').value;
+                return (!q || ((t.topicName || '') + ' ' + (t.description || '')).toLowerCase().includes(q)) &&
+                    (st === '' || String(t.isActive) === st);
+            }, (t, n) =>
+                '<tr>' + td('#', n) + td('Topic', esc(t.topicName), 'fw-semibold') +
+                td('Description', esc(short(t.description, 90)) || '—', 'desc-text') +
+                td('Games', '<span class="badge text-bg-light border">' + t.gameCount + '</span>') +
+                td('Played', t.playCount) + td('Status', statusBadge(t.isActive)) +
+                td('Actions', actions(t.topicId, t.gameCount > 0 || t.playCount > 0), 'text-end') + '</tr>');
+
+            const gM = makeGrid('m', () => state.masters, m => {
+                const q = $('mSearch').value.trim().toLowerCase(),
+                    ft = $('mFTopic').value, fc = $('mFCourse').value, fl = $('mFLevel').value, st = $('mFStatus').value;
+                const numsStr = [m.number1, m.number2, m.number3, m.number4].join(' ');
+                return (!q || ((m.topicName || '') + ' ' + (m.courseName || '') + ' ' + (m.gameLevel || '') + ' ' + numsStr).toLowerCase().includes(q)) &&
+                    (!ft || String(m.topicId) === ft) && (!fc || String(m.courseId) === fc) &&
+                    (!fl || m.gameLevel === fl) && (st === '' || String(m.isActive) === st);
+            }, (m, n) =>
+                '<tr>' + td('#', n) + td('Topic', esc(m.topicName), 'fw-semibold') +
+                td('Course', esc(m.courseName) || '—') + td('Level', levelBadge(m.gameLevel)) +
+                td('Numbers', numsChip(m)) + td('Target', '<span class="badge text-bg-primary">' + (m.gameAnswer || 24) + '</span>') +
+                td('Played', m.playCount) + td('Status', statusBadge(m.isActive)) +
+                td('Actions', actions(m.masterId, m.playCount > 0), 'text-end') + '</tr>');
+
+            [[gT, ['tSearch', 'tStatus']], [gM, ['mSearch', 'mFTopic', 'mFCourse', 'mFLevel', 'mFStatus']]]
+                .forEach(([g, ids]) => ids.forEach(id => jq('#' + id).on('input change', () => { g.page = 1; g.render(); })));
+
+            function lockForm(modalId, readOnly) {
+                const m = $(modalId);
+                m.querySelectorAll('input:not([type=hidden]):not(.select2-search__field),select,textarea').forEach(e => {
+                    e.disabled = readOnly;
+                    if (e.tagName === 'SELECT') jq(e).trigger('change.select2');
+                });
+                m.querySelector('.js-save').classList.toggle('d-none', readOnly);
+            }
+
+            // ---------- Topics ----------
+            function openTopic(mode, t) {
+                $('tTitle').textContent = mode === 'add' ? 'Add Topic' : mode === 'edit' ? 'Edit Topic' : 'Topic Details';
+                $('tId').value = t ? t.topicId : 0;
+                $('tName').value = t ? t.topicName || '' : '';
+                $('tDesc').value = t ? t.description || '' : '';
+                $('tActive').checked = t ? t.isActive : true;
+                $('tUsage').textContent = t ? t.gameCount + ' Game24 master entr(ies), played ' + t.playCount + ' time(s).' : '';
+                $('tError').classList.add('d-none');
+                lockForm('tModal', mode === 'view');
+                modal('tModal').show();
+            }
+
+            async function saveTopic() {
+                const body = {
+                    topicId: +$('tId').value,
+                    topicName: $('tName').value.trim(),
+                    description: $('tDesc').value.trim() || null,
+                    isActive: $('tActive').checked
+                };
+                if (!body.topicName) return showErr('tError', 'Topic name is required.');
+                if (body.topicName.length > 50) return showErr('tError', 'Topic name must be 50 characters or fewer.');
+                await submit('btnSaveT', urls.saveTopic, body, 'tError', 'tModal');
+            }
+
+            // ---------- Master ----------
+            function fillFilters() {
+                const ft = $('mFTopic').value, fc = $('mFCourse').value;
+                setOpts('mFTopic', options(state.topics, 'topicId', x => x.topicName, 'All topics', ft));
+                setOpts('mFCourse', options(state.courses, 'courseId', x => x.courseName, 'All courses', fc));
+            }
+
+            function openMaster(mode, m) {
+                $('mTitle').textContent = mode === 'add' ? 'Add Game24 Master' : mode === 'edit' ? 'Edit Game24 Master' : 'Game24 Master Details';
+                $('mId').value = m ? m.masterId : 0;
+                setOpts('mTopic', options(state.topics, 'topicId',
+                    t => t.topicName + (t.isActive ? '' : ' (inactive)'), '-- Select topic --', m ? m.topicId : ''));
+                setOpts('mCourse', options(state.courses, 'courseId',
+                    c => c.courseName, '-- No course --', m ? m.courseId : ''));
+                $('mLevel').value = m ? m.gameLevel || '' : '';
+                $('mN1').value = m ? m.number1 : '';
+                $('mN2').value = m ? m.number2 : '';
+                $('mN3').value = m ? m.number3 : '';
+                $('mN4').value = m ? m.number4 : '';
+                $('mActive').checked = m ? m.isActive : true;
+                $('mUsage').textContent = m && m.playCount > 0 ? 'Played ' + m.playCount + ' time(s), so this entry cannot be deleted.' : '';
+                $('mError').classList.add('d-none');
+                lockForm('mModal', mode === 'view');
+                checkSolveHint();
+                modal('mModal').show();
+            }
+
+            ['mN1', 'mN2', 'mN3', 'mN4'].forEach(id => $(id).addEventListener('input', checkSolveHint));
+
+            async function saveMaster() {
+                const body = {
+                    masterId: +$('mId').value,
+                    topicId: +$('mTopic').value || 0,
+                    courseId: +$('mCourse').value || null,
+                    gameLevel: $('mLevel').value.trim(),
+                    number1: +$('mN1').value,
+                    number2: +$('mN2').value,
+                    number3: +$('mN3').value,
+                    number4: +$('mN4').value,
+                    isActive: $('mActive').checked
+                };
+                if (!body.topicId) return showErr('mError', 'Please select a topic.');
+                if (!['Easy', 'Medium', 'Hard'].includes(body.gameLevel))
+                    return showErr('mError', 'Please select a valid game level: Easy, Medium or Hard.');
+                const nums = [body.number1, body.number2, body.number3, body.number4];
+                if (nums.some(n => Number.isNaN(n) || !Number.isInteger(n) || n < 0 || n > 99))
+                    return showErr('mError', 'Each number must be between 0 and 99.');
+                if (!canMake24Client(nums))
+                    return showErr('mError', 'These four numbers cannot make 24 using +, −, × and ÷. Please enter a solvable combination.');
+
+                await submit('btnSaveM', urls.saveMaster, body, 'mError', 'mModal');
+            }
+
+            // ---------- shared save + delete ----------
+            async function submit(btnId, url, body, errId, modalId) {
+                const btn = $(btnId); btn.disabled = true;
+                try {
+                    const r = await api(url, body);
+                    if (!r.success) return showErr(errId, r.message);
+                    modal(modalId).hide(); toast(r.message, 'success'); await loadAll();
+                } catch (e) { showErr(errId, e.message); }
+                finally { btn.disabled = false; }
+            }
+
+            function confirmDelete(text, url, id) {
+                $('confirmText').textContent = text;
+                const btn = $('confirmYes');
+                btn.onclick = async () => {
+                    btn.disabled = true;
+                    try {
+                        const r = await api(url, { id });
+                        toast(r.message, r.success ? 'success' : 'danger');
+                        if (r.success) await loadAll();
+                    } catch (e) { toast(e.message, 'danger'); }
+                    finally { btn.disabled = false; modal('confirmModal').hide(); }
+                };
+                modal('confirmModal').show();
+            }
+
+            function wireBody(bodyId, list, idKey, onView, onEdit, lockedMsg, delText, delUrl) {
+                $(bodyId).addEventListener('click', e => {
+                    const b = e.target.closest('button[data-act]'); if (!b) return;
+                    const item = list().find(x => x[idKey] == b.dataset.id); if (!item) return;
+                    if (b.dataset.act === 'view') return onView(item);
+                    if (b.dataset.act === 'edit') return onEdit(item);
+                    const msg = lockedMsg(item);
+                    if (msg) toast(msg, 'warning');
+                    else confirmDelete(delText(item), delUrl, item[idKey]);
+                });
+            }
+
+            wireBody('tBody', () => state.topics, 'topicId', t => openTopic('view', t), t => openTopic('edit', t),
+                t => t.playCount > 0 ? 'This topic has been played ' + t.playCount + ' time(s) and cannot be deleted. Deactivate it instead.'
+                    : (t.gameCount > 0 ? 'This topic is used by ' + t.gameCount + ' Game24 master entr(ies). Delete those first or deactivate it.' : ''),
+                t => 'Topic "' + t.topicName + '" will be permanently deleted.', urls.deleteTopic);
+
+            wireBody('mBody', () => state.masters, 'masterId', m => openMaster('view', m), m => openMaster('edit', m),
+                m => m.playCount > 0 ? 'This Game24 entry has been played ' + m.playCount + ' time(s) and cannot be deleted. Deactivate it instead.' : '',
+                m => 'Game24 entry (' + [m.number1, m.number2, m.number3, m.number4].join(', ') + ') will be permanently deleted.', urls.deleteMaster);
+
+            $('btnAddT').onclick = () => openTopic('add');
+            $('btnAddM').onclick = () => openMaster('add');
+            $('btnSaveT').onclick = saveTopic;
+            $('btnSaveM').onclick = saveMaster;
+
+            // ---------- load ----------
+            async function loadAll() {
+                try {
+                    const [c, t, m] = await Promise.all([api(urls.courses), api(urls.topics), api(urls.masters)]);
+                    if (!c.success || !t.success || !m.success) throw new Error(c.message || t.message || m.message);
+                    state.courses = c.data; state.topics = t.data; state.masters = m.data;
+                    fillFilters(); gT.render(); gM.render();
+                } catch (e) { toast(e.message || 'Failed to load data.', 'danger'); }
+            }
+
+            // ---------- searchable dropdowns ----------
+            ['mFTopic', 'mFCourse'].forEach(id => makeSearchable(id));
+            makeSearchable('mTopic', 'mModal');
+            makeSearchable('mCourse', 'mModal');
+
+            loadAll();
+        });
+    </script>
+}
