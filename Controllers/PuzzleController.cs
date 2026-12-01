@@ -54,7 +54,7 @@ namespace HemFoundation.Controllers
                 string courseQuery = @"
                     SELECT answer 
                     FROM puzzlemaster 
-                    WHERE courseid = @CourseID 
+                    WHERE courseid = @CourseID and isdeleted='0' and  isactive='1' 
                     AND courseid NOT IN (
                         SELECT courseid FROM puzzletransaction WHERE isresolvedby = @UserId
                     )";

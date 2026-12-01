@@ -1,0 +1,675 @@
+﻿@{
+    ViewData["Title"] = "Anubhuti Master";
+    Layout = "~/Views/Shared/Layouts/_AdminLayout.cshtml";
+}
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+
+<style>
+    .an-page {
+        padding: 24px;
+        background: #f5f7fb;
+        min-height: calc(100vh - 80px);
+    }
+
+    .an-header {
+        background: linear-gradient(135deg, #1e3c72, #2a5298);
+        color: #fff;
+        border-radius: 16px;
+        padding: 22px 26px;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        box-shadow: 0 8px 25px rgba(30, 60, 114, .18);
+    }
+
+        .an-header .icon {
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            background: rgba(255,255,255,.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            flex-shrink: 0;
+        }
+
+        .an-header h2 {
+            margin: 0;
+            font-size: 23px;
+            font-weight: 700;
+        }
+
+        .an-header p {
+            margin: 4px 0 0;
+            opacity: .85;
+            font-size: 14px;
+        }
+
+    .an-stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        margin-bottom: 20px;
+    }
+
+    .an-stat {
+        background: #fff;
+        border: 1px solid #e9edf3;
+        border-radius: 14px;
+        padding: 16px 18px;
+        box-shadow: 0 4px 18px rgba(0,0,0,.05);
+    }
+
+        .an-stat small {
+            color: #6b7280;
+            display: block;
+        }
+
+        .an-stat b {
+            font-size: 24px;
+            color: #1f2937;
+        }
+
+    .an-card {
+        background: #fff;
+        border: 1px solid #e9edf3;
+        border-radius: 16px;
+        box-shadow: 0 5px 20px rgba(0,0,0,.05);
+        padding: 18px;
+    }
+
+    .an-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+
+        .an-toolbar .grow {
+            flex: 1 1 220px;
+        }
+
+        .an-toolbar .form-control, .an-toolbar .form-select {
+            min-height: 42px;
+            border-radius: 8px;
+        }
+
+        .an-toolbar .select2-container--bootstrap-5 .select2-selection {
+            min-height: 42px;
+            border-radius: 8px;
+        }
+
+    .btn-brand {
+        background: linear-gradient(135deg, #1e3c72, #2a5298);
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        min-height: 42px;
+        padding: 0 20px;
+        font-weight: 600;
+    }
+
+        .btn-brand:hover {
+            color: #fff;
+            box-shadow: 0 5px 15px rgba(42,82,152,.25);
+            transform: translateY(-1px);
+        }
+
+    .an-table {
+        margin: 0;
+        font-size: 14px;
+    }
+
+        .an-table thead th {
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .an-table td {
+            vertical-align: middle;
+        }
+
+        .an-table .q-text {
+            max-width: 360px;
+        }
+
+    .btn.locked {
+        opacity: .45;
+        cursor: not-allowed;
+    }
+
+    .type-badge {
+        padding: 4px 10px;
+        border-radius: 20px;
+        font-weight: 600;
+        font-size: 12px;
+    }
+
+    .type-1 {
+        background: #eef4ff;
+        color: #1e3c72;
+    }
+
+    .type-2 {
+        background: #fff4dd;
+        color: #946200;
+    }
+
+    .type-3 {
+        background: #e8f7ed;
+        color: #137333;
+    }
+
+    .img-slot {
+        border: 1.5px dashed #cbd5e1;
+        border-radius: 12px;
+        padding: 12px;
+        text-align: center;
+        background: #fafbfd;
+    }
+
+        .img-slot h6 {
+            font-weight: 700;
+            color: #334155;
+        }
+
+        .img-slot .preview {
+            width: 140px;
+            height: 140px;
+            margin: 8px auto;
+            border-radius: 10px;
+            background: #f1f5f9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            color: #94a3b8;
+            font-size: 34px;
+        }
+
+            .img-slot .preview img {
+                width: 100%;
+                height: 100%;
+                object-fit: contain;
+            }
+
+    .an-empty {
+        padding: 45px 10px;
+        text-align: center;
+        color: #6b7280;
+    }
+
+        .an-empty i {
+            font-size: 42px;
+            color: #b7c0cc;
+        }
+
+    @@media (max-width: 768px) {
+        .an-page {
+            padding: 12px;
+        }
+
+        .an-header {
+            padding: 16px;
+        }
+
+            .an-header h2 {
+                font-size: 19px;
+            }
+
+        .an-stats {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        .an-table thead {
+            display: none;
+        }
+
+        .an-table, .an-table tbody, .an-table tr, .an-table td {
+            display: block;
+            width: 100%;
+        }
+
+            .an-table tr {
+                border: 1px solid #e5e7eb;
+                border-radius: 12px;
+                margin-bottom: 12px;
+                padding: 8px 14px;
+                background: #fff;
+            }
+
+            .an-table td {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 14px;
+                border: 0;
+                padding: 6px 0;
+                text-align: right;
+            }
+
+                .an-table td::before {
+                    content: attr(data-label);
+                    font-weight: 600;
+                    color: #6b7280;
+                    text-align: left;
+                    flex-shrink: 0;
+                }
+
+            .an-table .q-text {
+                max-width: none;
+            }
+
+        .an-toolbar > * {
+            flex: 1 1 100%;
+            max-width: none !important;
+        }
+
+        .an-toolbar .select2-container {
+            width: 100% !important;
+        }
+    }
+</style>
+
+@Html.AntiForgeryToken()
+
+<div class="an-page">
+    <div class="an-header">
+        <div class="icon"><i class="bi bi-emoji-smile"></i></div>
+        <div>
+            <h2>Anubhuti Master</h2>
+            <p>Manage Anubhuti1, Anubhuti2 and Anubhuti3 items, and the images for Anubhuti1</p>
+        </div>
+    </div>
+
+    <div class="an-stats">
+        <div class="an-stat"><small>Total</small><b id="stTotal">0</b></div>
+        <div class="an-stat"><small>Anubhuti1</small><b id="st1">0</b></div>
+        <div class="an-stat"><small>Anubhuti2</small><b id="st2">0</b></div>
+        <div class="an-stat"><small>Anubhuti3</small><b id="st3">0</b></div>
+    </div>
+
+    <div class="an-card">
+        <div class="an-toolbar">
+            <input id="fSearch" class="form-control grow" placeholder="Search question or answer..." />
+            <select id="fCourse" class="form-select" style="max-width:220px"></select>
+            <select id="fType" class="form-select" style="max-width:170px"></select>
+            <button id="btnAdd" class="btn btn-brand"><i class="bi bi-plus-lg me-1"></i>Add Item</button>
+        </div>
+
+        <table class="table an-table align-middle">
+            <thead><tr><th>#</th><th>Course</th><th>Type</th><th>Question</th><th>Answer</th><th>True</th><th>Images</th><th>Played</th><th class="text-end">Actions</th></tr></thead>
+            <tbody id="anBody"></tbody>
+        </table>
+        <div id="anEmpty" class="an-empty d-none"><i class="bi bi-inbox"></i><div class="mt-2">No items found</div></div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+            <small id="anInfo" class="text-muted"></small>
+            <ul id="anPager" class="pagination pagination-sm mb-0"></ul>
+        </div>
+    </div>
+</div>
+
+<!-- Add / Edit / View modal -->
+<div class="modal fade" id="anModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="anTitle"></h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div id="anError" class="alert alert-danger py-2 d-none"></div>
+                <input type="hidden" id="aId" />
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label class="form-label fw-semibold">Course <span class="text-danger">*</span></label>
+                        <select id="aCourse" class="form-select"></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Type <span class="text-danger">*</span></label>
+                        <select id="aType" class="form-select"></select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Question <span class="text-danger">*</span></label>
+                        <textarea id="aQuestion" class="form-control" rows="3"></textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Answer</label>
+                        <textarea id="aAnswer" class="form-control" rows="2"></textarea>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input id="aTrue" class="form-check-input" type="checkbox" />
+                            <label class="form-check-label" for="aTrue">Is true</label>
+                        </div>
+                    </div>
+
+                    <!-- Images: Anubhuti1 only -->
+                    <div id="imgSection" class="col-12 d-none">
+                        <hr class="my-1" />
+                        <div class="row g-3 mt-1">
+                            <div class="col-md-6">
+                                <div class="img-slot">
+                                    <h6><i class="bi bi-emoji-smile me-1"></i>Smile image</h6>
+                                    <div class="preview" id="pvSmile"><i class="bi bi-image"></i></div>
+                                    <input type="file" id="fileSmile" class="form-control form-control-sm js-edit" accept="image/png,image/jpeg,image/gif,image/webp" />
+                                    <div class="form-check mt-2 d-none" id="rmSmileBox">
+                                        <input class="form-check-input js-edit" type="checkbox" id="rmSmile" />
+                                        <label class="form-check-label small" for="rmSmile">Remove current image</label>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="img-slot">
+                                    <h6><i class="bi bi-emoji-frown me-1"></i>Sad image</h6>
+                                    <div class="preview" id="pvSad"><i class="bi bi-image"></i></div>
+                                    <input type="file" id="fileSad" class="form-control form-control-sm js-edit" accept="image/png,image/jpeg,image/gif,image/webp" />
+                                    <div class="form-check mt-2 d-none" id="rmSadBox">
+                                        <input class="form-check-input js-edit" type="checkbox" id="rmSad" />
+                                        <label class="form-check-label small" for="rmSad">Remove current image</label>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12 form-text">PNG, JPG, GIF or WEBP, up to 2 MB each. Leave a box empty to keep the current image.</div>
+                        </div>
+                    </div>
+                </div>
+                <div id="anUsage" class="small text-muted mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                <button id="btnSave" class="btn btn-brand js-save">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confirm delete -->
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body text-center p-4">
+                <i class="bi bi-exclamation-triangle text-danger" style="font-size:46px"></i>
+                <h5 class="mt-2">Delete this item?</h5>
+                <p id="confirmText" class="text-muted mb-0"></p>
+            </div>
+            <div class="modal-footer justify-content-center border-0 pt-0">
+                <button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button id="confirmYes" class="btn btn-danger">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="toastBox" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:11000"></div>
+
+@section Scripts
+{
+    @* Select2 needs jQuery. If your layout does not load jQuery before this section, add its script tag here first. *@
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const urls = {
+                courses: '@Url.Action("Courses", "AnubhutiMaster")',
+                list: '@Url.Action("List", "AnubhutiMaster")',
+                image: '@Url.Action("Image", "AnubhutiMaster")',
+                save: '@Url.Action("Save", "AnubhutiMaster")',
+                del: '@Url.Action("Delete", "AnubhutiMaster")'
+            };
+            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+            const PAGE = 10;
+            const TYPES = ['Anubhuti1', 'Anubhuti2', 'Anubhuti3'];
+            const MAX_BYTES = 2 * 1024 * 1024;
+            const state = { rows: [], courses: [], page: 1, readOnly: false, stamp: Date.now() };
+
+            const $ = id => document.getElementById(id);
+            const jq = window.jQuery;
+            const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const short = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + '…' : s; };
+            const modals = {};
+            const modal = id => (modals[id] ??= new bootstrap.Modal($(id)));
+
+            function makeSearchable(id, modalId) {
+                jq('#' + id).select2({ theme: 'bootstrap-5', width: modalId ? '100%' : '200px', dropdownParent: jq(modalId ? '#' + modalId : 'body') });
+            }
+            function setOpts(id, html) { $(id).innerHTML = html; jq('#' + id).trigger('change.select2'); }
+
+            // JSON for reads and deletes, FormData for the save (it carries the image files)
+            async function api(url, body, isForm) {
+                const opt = body === undefined
+                    ? { headers: { Accept: 'application/json' } }
+                    : isForm
+                        ? { method: 'POST', body, headers: { Accept: 'application/json', RequestVerificationToken: token } }
+                        : {
+                            method: 'POST', body: JSON.stringify(body),
+                            headers: { 'Content-Type': 'application/json', Accept: 'application/json', RequestVerificationToken: token }
+                        };
+                const r = await fetch(url, opt);
+                if (!r.ok) throw new Error('Request failed (' + r.status + ')');
+                return r.json();
+            }
+
+            function toast(msg, type) {
+                const el = document.createElement('div');
+                el.className = 'toast align-items-center text-bg-' + (type || 'primary') + ' border-0';
+                el.innerHTML = '<div class="d-flex"><div class="toast-body">' + esc(msg) +
+                    '</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>';
+                $('toastBox').appendChild(el);
+                el.addEventListener('hidden.bs.toast', () => el.remove());
+                new bootstrap.Toast(el, { delay: 4000 }).show();
+            }
+
+            const showErr = msg => { const e = $('anError'); e.textContent = msg; e.classList.remove('d-none'); };
+
+            const typeBadge = t => {
+                const n = (t || '').slice(-1);
+                return '<span class="type-badge type-' + esc(n) + '">' + esc(t || '—') + '</span>';
+            };
+
+            function imgBadges(r) {
+                if (r.anbType !== 'Anubhuti1') return '<span class="text-muted">—</span>';
+                const b = (ok, label) => '<span class="badge ' + (ok ? 'text-bg-success' : 'text-bg-secondary') + ' me-1">' + label + '</span>';
+                return b(r.hasSmile, 'Smile') + b(r.hasSad, 'Sad');
+            }
+
+            function options(list, first, selected, valFn, textFn) {
+                return '<option value="">' + first + '</option>' + list.map(x =>
+                    '<option value="' + esc(valFn(x)) + '"' + (String(valFn(x)) === String(selected ?? '') ? ' selected' : '') + '>' + esc(textFn(x)) + '</option>').join('');
+            }
+
+            function fillFilters() {
+                const c = $('fCourse').value, t = $('fType').value;
+                setOpts('fCourse', options(state.courses, 'All courses', c, x => x.courseId, x => x.courseName));
+                setOpts('fType', options(TYPES, 'All types', t, x => x, x => x));
+            }
+
+            // ---------- list ----------
+            function render() {
+                const q = $('fSearch').value.trim().toLowerCase();
+                const fc = $('fCourse').value, ft = $('fType').value;
+                const list = state.rows.filter(r =>
+                    (!q || ((r.question || '') + ' ' + (r.answer || '')).toLowerCase().includes(q)) &&
+                    (!fc || String(r.courseId) === fc) && (!ft || r.anbType === ft));
+
+                const pages = Math.max(1, Math.ceil(list.length / PAGE));
+                state.page = Math.min(Math.max(state.page, 1), pages);
+                const start = (state.page - 1) * PAGE;
+
+                $('anBody').innerHTML = list.slice(start, start + PAGE).map((r, i) => {
+                    const locked = r.playCount > 0;
+                    return '<tr>' +
+                        '<td data-label="#">' + (start + i + 1) + '</td>' +
+                        '<td data-label="Course">' + esc(r.courseName) + '</td>' +
+                        '<td data-label="Type">' + typeBadge(r.anbType) + '</td>' +
+                        '<td data-label="Question" class="q-text">' + esc(short(r.question, 120)) + '</td>' +
+                        '<td data-label="Answer">' + (esc(short(r.answer, 60)) || '—') + '</td>' +
+                        '<td data-label="True">' + (r.isTrue ? '<i class="bi bi-check-circle-fill text-success"></i>' : '<i class="bi bi-dash-circle text-muted"></i>') + '</td>' +
+                        '<td data-label="Images">' + imgBadges(r) + '</td>' +
+                        '<td data-label="Played">' + r.playCount + '</td>' +
+                        '<td data-label="Actions" class="text-end"><div class="btn-group btn-group-sm">' +
+                        '<button class="btn btn-outline-secondary" data-act="view" data-id="' + r.anbId + '" title="View"><i class="bi bi-eye"></i></button>' +
+                        '<button class="btn btn-outline-primary" data-act="edit" data-id="' + r.anbId + '" title="Edit"><i class="bi bi-pencil"></i></button>' +
+                        '<button class="btn btn-outline-danger' + (locked ? ' locked' : '') + '" data-act="delete" data-id="' + r.anbId +
+                        '" title="' + (locked ? 'Played - cannot be deleted' : 'Delete') + '"><i class="bi ' + (locked ? 'bi-lock' : 'bi-trash') + '"></i></button>' +
+                        '</div></td></tr>';
+                }).join('');
+
+                $('anEmpty').classList.toggle('d-none', list.length > 0);
+                $('anInfo').textContent = list.length ? 'Showing ' + (start + 1) + '–' + Math.min(start + PAGE, list.length) + ' of ' + list.length : '';
+
+                const ul = $('anPager'); ul.innerHTML = '';
+                if (pages > 1) {
+                    const mk = (label, pg, disabled) => {
+                        const li = document.createElement('li'); li.className = 'page-item' + (disabled ? ' disabled' : '');
+                        const a = document.createElement('a'); a.className = 'page-link'; a.href = '#'; a.textContent = label;
+                        a.onclick = e => { e.preventDefault(); if (!disabled) { state.page = pg; render(); } };
+                        li.appendChild(a); return li;
+                    };
+                    ul.appendChild(mk('‹', state.page - 1, state.page === 1));
+                    ul.appendChild(mk(state.page + ' / ' + pages, state.page, true));
+                    ul.appendChild(mk('›', state.page + 1, state.page === pages));
+                }
+
+                $('stTotal').textContent = state.rows.length;
+                TYPES.forEach((t, i) => $('st' + (i + 1)).textContent = state.rows.filter(r => r.anbType === t).length);
+            }
+
+            // ---------- images ----------
+            function setPreview(boxId, src) {
+                $(boxId).innerHTML = src ? '<img src="' + src + '" alt="">' : '<i class="bi bi-image"></i>';
+            }
+
+            function wireFile(fileId, boxId, rmBoxId, rmId) {
+                $(fileId).addEventListener('change', () => {
+                    const f = $(fileId).files[0];
+                    if (!f) return;
+                    if (f.size > MAX_BYTES) { showErr('Image must be 2 MB or smaller.'); $(fileId).value = ''; return; }
+                    if (!/^image\/(png|jpeg|gif|webp)$/.test(f.type)) { showErr('Choose a PNG, JPG, GIF or WEBP image.'); $(fileId).value = ''; return; }
+                    $('anError').classList.add('d-none');
+                    $(rmId).checked = false;
+                    setPreview(boxId, URL.createObjectURL(f));
+                });
+                $(rmId).addEventListener('change', () => {
+                    if ($(rmId).checked) { $(fileId).value = ''; setPreview(boxId, ''); }
+                });
+            }
+            wireFile('fileSmile', 'pvSmile', 'rmSmileBox', 'rmSmile');
+            wireFile('fileSad', 'pvSad', 'rmSadBox', 'rmSad');
+
+            const toggleImages = () => $('imgSection').classList.toggle('d-none', $('aType').value !== 'Anubhuti1');
+            $('aType').addEventListener('change', toggleImages);
+
+            // ---------- modal ----------
+            function openModal(mode, r) {
+                state.readOnly = mode === 'view';
+                $('anTitle').textContent = mode === 'add' ? 'Add Item' : mode === 'edit' ? 'Edit Item' : 'Item Details';
+                $('aId').value = r ? r.anbId : 0;
+                setOpts('aCourse', options(state.courses, '-- Select course --', r ? r.courseId : '', x => x.courseId, x => x.courseName));
+                $('aType').innerHTML = options(TYPES, '-- Select type --', r ? r.anbType : '', x => x, x => x);
+                $('aQuestion').value = r ? r.question || '' : '';
+                $('aAnswer').value = r ? r.answer || '' : '';
+                $('aTrue').checked = r ? r.isTrue : false;
+                $('anError').classList.add('d-none');
+                $('anUsage').textContent = r && r.playCount > 0
+                    ? 'Played ' + r.playCount + ' time(s) by students, so it cannot be deleted.' : '';
+
+                // images
+                ['fileSmile', 'fileSad'].forEach(id => $(id).value = '');
+                ['rmSmile', 'rmSad'].forEach(id => $(id).checked = false);
+                state.stamp = Date.now();
+                const bust = '&v=' + state.stamp;
+                const hasSmile = !!(r && r.hasSmile), hasSad = !!(r && r.hasSad);
+                setPreview('pvSmile', hasSmile ? urls.image + '?id=' + r.anbId + '&kind=smile' + bust : '');
+                setPreview('pvSad', hasSad ? urls.image + '?id=' + r.anbId + '&kind=sad' + bust : '');
+                $('rmSmileBox').classList.toggle('d-none', !hasSmile || state.readOnly);
+                $('rmSadBox').classList.toggle('d-none', !hasSad || state.readOnly);
+
+                const ro = state.readOnly;
+                ['aCourse', 'aType', 'aQuestion', 'aAnswer', 'aTrue', 'fileSmile', 'fileSad'].forEach(id => $(id).disabled = ro);
+                jq('#aCourse').trigger('change.select2');
+                document.querySelector('#anModal .js-save').classList.toggle('d-none', ro);
+                toggleImages();
+                modal('anModal').show();
+            }
+
+            async function save() {
+                const type = $('aType').value;
+                const courseId = +$('aCourse').value || 0;
+                const question = $('aQuestion').value.trim();
+                if (!courseId) return showErr('Please select a course.');
+                if (!type) return showErr('Please select a type.');
+                if (!question) return showErr('Question is required.');
+
+                const fd = new FormData();
+                fd.append('anbId', $('aId').value);
+                fd.append('courseId', courseId);
+                fd.append('anbType', type);
+                fd.append('question', question);
+                fd.append('answer', $('aAnswer').value.trim());
+                fd.append('isTrue', $('aTrue').checked);
+                if (type === 'Anubhuti1') {
+                    if ($('fileSmile').files[0]) fd.append('smileFile', $('fileSmile').files[0]);
+                    if ($('fileSad').files[0]) fd.append('sadFile', $('fileSad').files[0]);
+                    fd.append('removeSmile', $('rmSmile').checked);
+                    fd.append('removeSad', $('rmSad').checked);
+                }
+
+                const btn = $('btnSave'); btn.disabled = true;
+                try {
+                    const r = await api(urls.save, fd, true);
+                    if (!r.success) return showErr(r.message);
+                    modal('anModal').hide(); toast(r.message, 'success'); await load();
+                } catch (e) { showErr(e.message); }
+                finally { btn.disabled = false; }
+            }
+
+            function confirmDelete(r) {
+                $('confirmText').textContent = 'This ' + r.anbType + ' item' + (r.anbType === 'Anubhuti1' ? ' and its images' : '') + ' will be permanently deleted.';
+                const btn = $('confirmYes');
+                btn.onclick = async () => {
+                    btn.disabled = true;
+                    try {
+                        const res = await api(urls.del, { id: r.anbId });
+                        toast(res.message, res.success ? 'success' : 'danger');
+                        if (res.success) await load();
+                    } catch (e) { toast(e.message, 'danger'); }
+                    finally { btn.disabled = false; modal('confirmModal').hide(); }
+                };
+                modal('confirmModal').show();
+            }
+
+            $('anBody').addEventListener('click', e => {
+                const b = e.target.closest('button[data-act]'); if (!b) return;
+                const r = state.rows.find(x => x.anbId == b.dataset.id); if (!r) return;
+                if (b.dataset.act === 'view') openModal('view', r);
+                else if (b.dataset.act === 'edit') openModal('edit', r);
+                else if (r.playCount > 0) toast('Students have played this item ' + r.playCount + ' time(s), so it cannot be deleted.', 'warning');
+                else confirmDelete(r);
+            });
+
+            $('btnAdd').onclick = () => openModal('add');
+            $('btnSave').onclick = save;
+            ['fSearch', 'fCourse', 'fType'].forEach(id => jq('#' + id).on('input change', () => { state.page = 1; render(); }));
+
+            async function load() {
+                try {
+                    const [c, p] = await Promise.all([api(urls.courses), api(urls.list)]);
+                    if (!c.success || !p.success) throw new Error(c.message || p.message);
+                    state.courses = c.data; state.rows = p.data;
+                    fillFilters(); render();
+                } catch (e) { toast(e.message || 'Failed to load data.', 'danger'); }
+            }
+
+            makeSearchable('fCourse');
+            makeSearchable('fType');
+            makeSearchable('aCourse', 'anModal');
+
+            load();
+        });
+    </script>
+}

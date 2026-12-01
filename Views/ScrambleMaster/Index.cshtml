@@ -354,13 +354,12 @@
                     <div class="col-md-8"><label class="form-label fw-semibold">Question <span class="text-danger">*</span></label><select id="mQuestion" class="form-select"></select></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Topic</label><input id="mTopic" class="form-control" disabled /></div>
                     <div class="col-12">
-                        <label class="form-label fw-semibold">Question's answer (letters you can use)</label>
+                        <label class="form-label fw-semibold">Question's answer</label>
                         <input id="mAnswer" class="form-control" disabled />
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Unscramble word <span class="text-danger">*</span></label>
                         <input id="mUnscramble" class="form-control" maxlength="20" />
-                        <div id="mLetterHint" class="form-text"></div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Scramble word <span class="text-danger">*</span></label>
@@ -438,7 +437,6 @@
             const modal = id => (modals[id] ??= new bootstrap.Modal($(id)));
 
             // ---------- Select2 helpers ----------
-            // Makes a <select> searchable. Pass a modal id so the dropdown opens inside that modal.
             function makeSearchable(id, modalId) {
                 jq('#' + id).select2({
                     theme: 'bootstrap-5',
@@ -448,7 +446,6 @@
                 });
             }
 
-            // Sets the options and refreshes what Select2 shows
             function setOpts(id, html) {
                 $(id).innerHTML = html;
                 jq('#' + id).trigger('change.select2');
@@ -503,14 +500,6 @@
                     if (r.toLowerCase() !== w.toLowerCase()) return r;
                 }
                 return w;
-            }
-
-            // true if every letter of `sub` can be taken from `full` (repeated letters counted)
-            function canBuild(sub, full) {
-                const pool = {};
-                for (const c of (full || '').toLowerCase()) pool[c] = (pool[c] || 0) + 1;
-                for (const c of (sub || '').toLowerCase()) { if (!pool[c]) return false; pool[c]--; }
-                return true;
             }
 
             // ---------- generic paged grid ----------
@@ -631,7 +620,7 @@
                 $('qActive').checked = x ? x.isActive : true;
                 $('qUsage').textContent = x && x.playCount > 0
                     ? 'Played ' + x.playCount + ' time(s) by students, so it cannot be deleted. Changing the answer affects how past attempts relate to it.'
-                    : (x && x.masterCount > 0 ? 'This question has ' + x.masterCount + ' master entr(ies). Their words must stay buildable from the answer.' : '');
+                    : (x && x.masterCount > 0 ? 'This question has ' + x.masterCount + ' master entr(ies).' : '');
                 $('qError').classList.add('d-none');
                 lockForm('qModal', mode === 'view');
                 modal('qModal').show();
@@ -656,15 +645,6 @@
                 ['mI1', 'mI2', 'mI3', 'mI4'].forEach((id, i) => { $(id).disabled = i >= n; if (i >= n) $(id).value = 0; });
             }
 
-            function checkLetters() {
-                const q = state.questions.find(x => x.questionId == $('mQuestion').value);
-                const w = $('mUnscramble').value.trim(), hint = $('mLetterHint');
-                if (!q || !w) { hint.textContent = ''; hint.className = 'form-text'; return; }
-                const ok = canBuild(w, q.answer);
-                hint.textContent = ok ? 'Letters are available in the answer.' : 'Uses letters that are not in the answer.';
-                hint.className = 'form-text ' + (ok ? 'text-success' : 'text-danger');
-            }
-
             function openMaster(mode, m) {
                 $('mTitle').textContent = mode === 'add' ? 'Add Master Entry' : mode === 'edit' ? 'Edit Master Entry' : 'Master Entry Details';
                 $('mId').value = m ? m.masterId : 0;
@@ -683,7 +663,6 @@
                 $('mTopic').disabled = true;
                 $('mAnswer').disabled = true;
                 if (mode !== 'view') syncIdx();
-                checkLetters();
                 modal('mModal').show();
             }
 
@@ -691,9 +670,7 @@
                 const q = state.questions.find(x => x.questionId == $('mQuestion').value);
                 $('mTopic').value = q ? q.topicName || '' : '';
                 $('mAnswer').value = q ? q.answer || '' : '';
-                checkLetters();
             });
-            $('mUnscramble').addEventListener('input', checkLetters);
             $('mShow').addEventListener('input', syncIdx);
             $('btnShuffleQ').onclick = () => { $('qJumbled').value = shuffleWord($('qAnswer').value); };
             $('btnShuffleM').onclick = () => { $('mScramble').value = shuffleWord($('mUnscramble').value); };
@@ -710,10 +687,6 @@
                 if (!body.unscrambleWord) return showErr('mError', 'Unscramble word is required.');
                 if (!body.scrambleWord) return showErr('mError', 'Scramble word is required.');
                 if (body.noOfShowLetter < 0 || body.noOfShowLetter > 4) return showErr('mError', 'Letters shown must be between 0 and 4.');
-
-                const qq = state.questions.find(x => x.questionId == body.questionId);
-                if (qq && !canBuild(body.unscrambleWord, qq.answer))
-                    return showErr('mError', 'Unscramble word can only use letters from the answer "' + qq.answer + '".');
 
                 await submit('btnSaveM', urls.saveMaster, body, 'mError', 'mModal');
             }

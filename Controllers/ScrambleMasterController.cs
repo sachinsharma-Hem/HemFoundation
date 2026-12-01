@@ -88,7 +88,7 @@ namespace HemFoundation.Controllers
         public int PlayCount { get; set; }
     }
 
-    
+   
     [AutoValidateAntiforgeryToken]
     public class ScrambleMasterController : Controller
     {
@@ -117,18 +117,6 @@ namespace HemFoundation.Controllers
 
         // Letters lower-cased and sorted: two words are anagrams if these match
         private static string Letters(string s) => new(s.ToLowerInvariant().OrderBy(c => c).ToArray());
-
-        // True if every letter of `sub` can be taken from `full` (repeated letters are counted)
-        private static bool IsSubsetOf(string sub, string full)
-        {
-            var pool = full.ToLowerInvariant().GroupBy(c => c).ToDictionary(g => g.Key, g => g.Count());
-            foreach (var c in sub.ToLowerInvariant())
-            {
-                if (!pool.TryGetValue(c, out var n) || n == 0) return false;
-                pool[c] = n - 1;
-            }
-            return true;
-        }
 
         private static string Shuffle(string w)
         {
@@ -365,14 +353,6 @@ namespace HemFoundation.Controllers
                     return Result(true, "Question added.");
                 }
 
-                // Existing master words must still be buildable from the new answer
-                var masterWords = await db.QueryAsync<string>(
-                    "SELECT unscrambleword FROM wj_scramblemaster WHERE questionid = @QuestionId",
-                    new { req.QuestionId });
-                var bad = masterWords.FirstOrDefault(w => !string.IsNullOrWhiteSpace(w) && !IsSubsetOf(w.Trim(), answer));
-                if (bad != null)
-                    return Result(false, $"Master word \"{bad}\" uses letters that are not in the new answer. Update or delete that master entry first.");
-
                 var n = await db.ExecuteAsync($@"
                     UPDATE wj_scramblequestion
                        SET topicid = @TopicId, scrambletype = @type, question = @question,
@@ -431,7 +411,7 @@ namespace HemFoundation.Controllers
             }
         }
 
-        // =============== MASTER (many per question, built from letters of the answer) ===============
+        // =============== MASTER (many per question) ===============
         [HttpGet]
         public async Task<IActionResult> Masters()
         {
@@ -486,14 +466,11 @@ namespace HemFoundation.Controllers
             {
                 await using var db = Db();
 
+                // The question is needed for its topic; its answer is no longer compared with the master words
                 var q = await db.QuerySingleOrDefaultAsync<ScrambleQRef>(
                     "SELECT topicid AS TopicId, answer AS Answer FROM wj_scramblequestion WHERE id = @id",
                     new { id = req.QuestionId });
                 if (q == null) return Result(false, "Selected question does not exist.");
-
-                // The master word is built from letters of the question's answer
-                if (string.IsNullOrWhiteSpace(q.Answer) || !IsSubsetOf(unscramble, q.Answer.Trim()))
-                    return Result(false, $"Unscramble word can only use letters from the question's answer \"{q.Answer}\".");
 
                 // A question may have many master entries, but not the same word twice
                 var dup = await db.ExecuteScalarAsync<int>(@"

@@ -1,0 +1,743 @@
+﻿@{
+    ViewData["Title"] = "KenKen Master";
+    Layout = "~/Views/Shared/Layouts/_AdminLayout.cshtml";
+}
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+
+<style>
+    .kk-page {
+        padding: 24px;
+        background: #f5f7fb;
+        min-height: calc(100vh - 80px);
+    }
+
+    .kk-header {
+        background: linear-gradient(135deg, #1e3c72, #2a5298);
+        color: #fff;
+        border-radius: 16px;
+        padding: 22px 26px;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        box-shadow: 0 8px 25px rgba(30, 60, 114, .18);
+    }
+
+        .kk-header .icon {
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            background: rgba(255,255,255,.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            flex-shrink: 0;
+        }
+
+        .kk-header h2 {
+            margin: 0;
+            font-size: 23px;
+            font-weight: 700;
+        }
+
+        .kk-header p {
+            margin: 4px 0 0;
+            opacity: .85;
+            font-size: 14px;
+        }
+
+    .kk-stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin-bottom: 20px;
+    }
+
+    .kk-stat {
+        background: #fff;
+        border: 1px solid #e9edf3;
+        border-radius: 14px;
+        padding: 16px 18px;
+        box-shadow: 0 4px 18px rgba(0,0,0,.05);
+    }
+
+        .kk-stat small {
+            color: #6b7280;
+            display: block;
+        }
+
+        .kk-stat b {
+            font-size: 24px;
+            color: #1f2937;
+        }
+
+    .kk-card {
+        background: #fff;
+        border: 1px solid #e9edf3;
+        border-radius: 16px;
+        box-shadow: 0 5px 20px rgba(0,0,0,.05);
+        padding: 18px;
+    }
+
+    .kk-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+
+        .kk-toolbar .grow {
+            flex: 1 1 220px;
+        }
+
+        .kk-toolbar .form-control, .kk-toolbar .form-select {
+            min-height: 42px;
+            border-radius: 8px;
+        }
+
+        .kk-toolbar .select2-container--bootstrap-5 .select2-selection {
+            min-height: 42px;
+            border-radius: 8px;
+        }
+
+    .btn-brand {
+        background: linear-gradient(135deg, #1e3c72, #2a5298);
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        min-height: 42px;
+        padding: 0 20px;
+        font-weight: 600;
+    }
+
+        .btn-brand:hover {
+            color: #fff;
+            box-shadow: 0 5px 15px rgba(42,82,152,.25);
+            transform: translateY(-1px);
+        }
+
+    .kk-table {
+        margin: 0;
+        font-size: 14px;
+    }
+
+        .kk-table thead th {
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .kk-table td {
+            vertical-align: middle;
+        }
+
+    .btn.locked {
+        opacity: .45;
+        cursor: not-allowed;
+    }
+
+    .diff-easy {
+        background: #e8f7ed;
+        color: #137333;
+    }
+
+    .diff-moderate {
+        background: #fff4dd;
+        color: #946200;
+    }
+
+    .diff-hard {
+        background: #fdecec;
+        color: #b42318;
+    }
+
+    .diff-other {
+        background: #eef1f4;
+        color: #59636e;
+    }
+
+    .diff-badge {
+        padding: 4px 10px;
+        border-radius: 20px;
+        font-weight: 600;
+        font-size: 12px;
+    }
+
+    .size-chip {
+        font-family: ui-monospace, Consolas, monospace;
+        background: #eef4ff;
+        color: #1e3c72;
+        padding: 3px 9px;
+        border-radius: 6px;
+        font-weight: 600;
+    }
+
+    /* grid editors */
+    .kk-grids {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 28px;
+        justify-content: flex-start;
+    }
+
+    .kk-grid-box h6 {
+        font-weight: 700;
+        color: #334155;
+        margin-bottom: 10px;
+    }
+
+    .kk-grid {
+        display: grid;
+        gap: 4px;
+    }
+
+        .kk-grid input {
+            width: 52px;
+            height: 48px;
+            text-align: center;
+            padding: 0;
+            font-weight: 600;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 8px;
+            background: #fff;
+            font-size: 16px;
+        }
+
+            .kk-grid input:focus {
+                outline: 0;
+                border-color: #2a5298;
+                box-shadow: 0 0 0 .2rem rgba(42,82,152,.15);
+            }
+
+            .kk-grid input:disabled {
+                background: #f1f5f9;
+                color: #334155;
+            }
+
+    .kk-warn {
+        font-size: 13px;
+    }
+
+        .kk-warn li {
+            color: #b45309;
+        }
+
+    .kk-empty {
+        padding: 45px 10px;
+        text-align: center;
+        color: #6b7280;
+    }
+
+        .kk-empty i {
+            font-size: 42px;
+            color: #b7c0cc;
+        }
+
+    @@media (max-width: 768px) {
+        .kk-page {
+            padding: 12px;
+        }
+
+        .kk-header {
+            padding: 16px;
+        }
+
+            .kk-header h2 {
+                font-size: 19px;
+            }
+
+        .kk-stats {
+            grid-template-columns: 1fr;
+        }
+
+        .kk-table thead {
+            display: none;
+        }
+
+        .kk-table, .kk-table tbody, .kk-table tr, .kk-table td {
+            display: block;
+            width: 100%;
+        }
+
+            .kk-table tr {
+                border: 1px solid #e5e7eb;
+                border-radius: 12px;
+                margin-bottom: 12px;
+                padding: 8px 14px;
+                background: #fff;
+            }
+
+            .kk-table td {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 14px;
+                border: 0;
+                padding: 6px 0;
+                text-align: right;
+            }
+
+                .kk-table td::before {
+                    content: attr(data-label);
+                    font-weight: 600;
+                    color: #6b7280;
+                    text-align: left;
+                    flex-shrink: 0;
+                }
+
+        .kk-toolbar > * {
+            flex: 1 1 100%;
+            max-width: none !important;
+        }
+
+        .kk-toolbar .select2-container {
+            width: 100% !important;
+        }
+
+        .kk-grids {
+            gap: 20px;
+            justify-content: center;
+        }
+
+        .kk-grid input {
+            width: 44px;
+            height: 42px;
+        }
+    }
+</style>
+
+@Html.AntiForgeryToken()
+
+<div class="kk-page">
+    <div class="kk-header">
+        <div class="icon"><i class="bi bi-grid-3x3"></i></div>
+        <div>
+            <h2>KenKen Master</h2>
+            <p>Add and manage KenKen puzzles with their target, cage and solution grids</p>
+        </div>
+    </div>
+
+    <div class="kk-stats">
+        <div class="kk-stat"><small>Total puzzles</small><b id="stTotal">0</b></div>
+        <div class="kk-stat"><small>Active</small><b id="stActive">0</b></div>
+        <div class="kk-stat"><small>Inactive</small><b id="stInactive">0</b></div>
+    </div>
+
+    <div class="kk-card">
+        <div class="kk-toolbar">
+            <input id="fSearch" class="form-control grow" placeholder="Search course, size, operation or difficulty..." />
+            <select id="fCourse" class="form-select" style="max-width:220px"></select>
+            <select id="fSize" class="form-select" style="max-width:140px"></select>
+            <select id="fDiff" class="form-select" style="max-width:170px"></select>
+            <select id="fStatus" class="form-select" style="max-width:150px">
+                <option value="">All status</option>
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+            </select>
+            <button id="btnAdd" class="btn btn-brand"><i class="bi bi-plus-lg me-1"></i>Add Puzzle</button>
+        </div>
+
+        <table class="table kk-table align-middle">
+            <thead><tr><th>#</th><th>Course</th><th>Size</th><th>Operation</th><th>Difficulty</th><th>Played</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+            <tbody id="kkBody"></tbody>
+        </table>
+        <div id="kkEmpty" class="kk-empty d-none"><i class="bi bi-inbox"></i><div class="mt-2">No puzzles found</div></div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+            <small id="kkInfo" class="text-muted"></small>
+            <ul id="kkPager" class="pagination pagination-sm mb-0"></ul>
+        </div>
+    </div>
+</div>
+
+<!-- Add / Edit / View modal -->
+<div class="modal fade" id="kkModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="kkTitle"></h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div id="kkError" class="alert alert-danger py-2 d-none"></div>
+                <input type="hidden" id="kId" />
+
+                <div class="row g-3 mb-4">
+                    <div class="col-lg-6">
+                        <label class="form-label fw-semibold">Course <span class="text-danger">*</span></label>
+                        <select id="kCourse" class="form-select"></select>
+                    </div>
+                    <div class="col-6 col-lg-2">
+                        <label class="form-label fw-semibold">Size <span class="text-danger">*</span></label>
+                        <select id="kSize" class="form-select"></select>
+                    </div>
+                    <div class="col-6 col-lg-2">
+                        <label class="form-label fw-semibold">Operation <span class="text-danger">*</span></label>
+                        <select id="kOp" class="form-select"></select>
+                    </div>
+                    <div class="col-6 col-lg-2">
+                        <label class="form-label fw-semibold">Difficulty <span class="text-danger">*</span></label>
+                        <select id="kDiff" class="form-select"></select>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input id="kActive" class="form-check-input" type="checkbox" checked />
+                            <label class="form-check-label" for="kActive">Active</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="kk-grids">
+                    <div class="kk-grid-box"><h6>Target</h6><div id="gTarget" class="kk-grid"></div><div class="form-text">First cell of each cage, e.g. 9x, 3+, 1-, 2/</div></div>
+                    <div class="kk-grid-box"><h6>Cage</h6><div id="gCage" class="kk-grid"></div><div class="form-text">Same letter = same cage</div></div>
+                    <div class="kk-grid-box"><h6>Solution</h6><div id="gSol" class="kk-grid"></div><div class="form-text">Each number once per row and column</div></div>
+                </div>
+
+                <ul id="kWarn" class="kk-warn mt-3 mb-0"></ul>
+                <div id="kUsage" class="small text-muted mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                <button id="btnSave" class="btn btn-brand js-save">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confirm delete -->
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body text-center p-4">
+                <i class="bi bi-exclamation-triangle text-danger" style="font-size:46px"></i>
+                <h5 class="mt-2">Delete this puzzle?</h5>
+                <p id="confirmText" class="text-muted mb-0"></p>
+            </div>
+            <div class="modal-footer justify-content-center border-0 pt-0">
+                <button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button id="confirmYes" class="btn btn-danger">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="toastBox" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:11000"></div>
+
+@section Scripts
+{
+    @* Select2 needs jQuery. If your layout does not load jQuery before this section, add its script tag here first. *@
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const urls = {
+                courses: '@Url.Action("Courses", "KenKenMaster")',
+                list: '@Url.Action("List", "KenKenMaster")',
+                detail: '@Url.Action("Detail", "KenKenMaster")',
+                save: '@Url.Action("Save", "KenKenMaster")',
+                del: '@Url.Action("Delete", "KenKenMaster")'
+            };
+            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+            const PAGE = 10;
+            const OPERATIONS = ['+', '+-', '*/', '+-*/'];
+            // DB values: size 3/4/5 = 3x3/4x4/5x5, difficulty 1/2/3 = Easy/Moderate/Hard
+            const SIZES = [3, 4, 5].map(n => ({ v: n, t: n + ' x ' + n }));
+            const DIFFS = [{ v: 1, t: 'Easy' }, { v: 2, t: 'Moderate' }, { v: 3, t: 'Hard' }];
+            const state = { rows: [], courses: [], page: 1, readOnly: false, gridN: 3 };
+
+            const $ = id => document.getElementById(id);
+            const jq = window.jQuery;
+            const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const modals = {};
+            const modal = id => (modals[id] ??= new bootstrap.Modal($(id)));
+
+            function makeSearchable(id, modalId) {
+                jq('#' + id).select2({
+                    theme: 'bootstrap-5', width: modalId ? '100%' : '200px',
+                    dropdownParent: jq(modalId ? '#' + modalId : 'body')
+                });
+            }
+            function setOpts(id, html) { $(id).innerHTML = html; jq('#' + id).trigger('change.select2'); }
+
+            async function api(url, body) {
+                const opt = body === undefined
+                    ? { headers: { Accept: 'application/json' } }
+                    : {
+                        method: 'POST', body: JSON.stringify(body),
+                        headers: { 'Content-Type': 'application/json', Accept: 'application/json', RequestVerificationToken: token }
+                    };
+                const r = await fetch(url, opt);
+                if (!r.ok) throw new Error('Request failed (' + r.status + ')');
+                return r.json();
+            }
+
+            function toast(msg, type) {
+                const el = document.createElement('div');
+                el.className = 'toast align-items-center text-bg-' + (type || 'primary') + ' border-0';
+                el.innerHTML = '<div class="d-flex"><div class="toast-body">' + esc(msg) +
+                    '</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>';
+                $('toastBox').appendChild(el);
+                el.addEventListener('hidden.bs.toast', () => el.remove());
+                new bootstrap.Toast(el, { delay: 4000 }).show();
+            }
+
+            const showErr = msg => { const e = $('kkError'); e.textContent = msg; e.classList.remove('d-none'); };
+            const statusBadge = on => on ? '<span class="badge text-bg-success">Active</span>' : '<span class="badge text-bg-secondary">Inactive</span>';
+
+            function diffBadge(n, label) {
+                const cls = n === 1 ? 'diff-easy' : n === 2 ? 'diff-moderate' : n === 3 ? 'diff-hard' : 'diff-other';
+                return '<span class="diff-badge ' + cls + '">' + esc(label || '—') + '</span>';
+            }
+
+            const sizeNum = v => parseInt(v, 10) || 0;
+
+            function options(list, first, selected, valFn, textFn) {
+                return '<option value="">' + first + '</option>' + list.map(x =>
+                    '<option value="' + esc(valFn(x)) + '"' + (String(valFn(x)) === String(selected ?? '') ? ' selected' : '') + '>' +
+                    esc(textFn(x)) + '</option>').join('');
+            }
+
+            function fillFilters() {
+                const c = $('fCourse').value, s = $('fSize').value, d = $('fDiff').value;
+                setOpts('fCourse', options(state.courses, 'All courses', c, x => x.courseId, x => x.courseName));
+                setOpts('fSize', options(SIZES, 'All sizes', s, x => x.v, x => x.t));
+                setOpts('fDiff', options(DIFFS, 'All difficulty', d, x => x.v, x => x.t));
+            }
+
+            // ---------- list ----------
+            function render() {
+                const q = $('fSearch').value.trim().toLowerCase();
+                const fc = $('fCourse').value, fs = $('fSize').value, fd = $('fDiff').value, st = $('fStatus').value;
+
+                const list = state.rows.filter(r =>
+                    (!q || [r.courseName, r.sizeLabel, r.operation, r.difficultyLabel].join(' ').toLowerCase().includes(q)) &&
+                    (!fc || String(r.courseId) === fc) &&
+                    (!fs || String(r.size) === fs) &&
+                    (!fd || String(r.difficulty) === fd) &&
+                    (st === '' || String(r.isActive) === st));
+
+                const pages = Math.max(1, Math.ceil(list.length / PAGE));
+                state.page = Math.min(Math.max(state.page, 1), pages);
+                const start = (state.page - 1) * PAGE;
+
+                $('kkBody').innerHTML = list.slice(start, start + PAGE).map((r, i) => {
+                    const locked = r.playCount > 0;
+                    return '<tr>' +
+                        '<td data-label="#">' + (start + i + 1) + '</td>' +
+                        '<td data-label="Course">' + esc(r.courseName) + '</td>' +
+                        '<td data-label="Size">' + (r.sizeLabel ? '<span class="size-chip">' + esc(r.sizeLabel) + '</span>' : '—') + '</td>' +
+                        '<td data-label="Operation" class="fw-semibold">' + esc(r.operation) + '</td>' +
+                        '<td data-label="Difficulty">' + diffBadge(r.difficulty, r.difficultyLabel) + '</td>' +
+                        '<td data-label="Played">' + r.playCount + '</td>' +
+                        '<td data-label="Status">' + statusBadge(r.isActive) + '</td>' +
+                        '<td data-label="Actions" class="text-end"><div class="btn-group btn-group-sm">' +
+                        '<button class="btn btn-outline-secondary" data-act="view" data-id="' + r.kenId + '" title="View"><i class="bi bi-eye"></i></button>' +
+                        '<button class="btn btn-outline-primary" data-act="edit" data-id="' + r.kenId + '" title="Edit"><i class="bi bi-pencil"></i></button>' +
+                        '<button class="btn btn-outline-danger' + (locked ? ' locked' : '') + '" data-act="delete" data-id="' + r.kenId +
+                        '" title="' + (locked ? 'Played - cannot be deleted' : 'Delete') + '"><i class="bi ' + (locked ? 'bi-lock' : 'bi-trash') + '"></i></button>' +
+                        '</div></td></tr>';
+                }).join('');
+
+                $('kkEmpty').classList.toggle('d-none', list.length > 0);
+                $('kkInfo').textContent = list.length ? 'Showing ' + (start + 1) + '–' + Math.min(start + PAGE, list.length) + ' of ' + list.length : '';
+
+                const ul = $('kkPager'); ul.innerHTML = '';
+                if (pages > 1) {
+                    const mk = (label, pg, disabled) => {
+                        const li = document.createElement('li'); li.className = 'page-item' + (disabled ? ' disabled' : '');
+                        const a = document.createElement('a'); a.className = 'page-link'; a.href = '#'; a.textContent = label;
+                        a.onclick = e => { e.preventDefault(); if (!disabled) { state.page = pg; render(); } };
+                        li.appendChild(a); return li;
+                    };
+                    ul.appendChild(mk('‹', state.page - 1, state.page === 1));
+                    ul.appendChild(mk(state.page + ' / ' + pages, state.page, true));
+                    ul.appendChild(mk('›', state.page + 1, state.page === pages));
+                }
+
+                const active = state.rows.filter(r => r.isActive).length;
+                $('stTotal').textContent = state.rows.length;
+                $('stActive').textContent = active;
+                $('stInactive').textContent = state.rows.length - active;
+            }
+
+            // ---------- grid editor ----------
+            const GRIDS = [['gTarget', 't', 4], ['gCage', 'c', 2], ['gSol', 's', 1]];
+
+            function readN(n, solAsNumber) {
+                const grab = (kind, conv) => Array.from({ length: n }, (_, r) =>
+                    Array.from({ length: n }, (_, c) => {
+                        const el = document.querySelector('input[data-g="' + kind + '"][data-r="' + r + '"][data-c="' + c + '"]');
+                        return conv(el ? el.value : '');
+                    }));
+                return {
+                    target: grab('t', v => v.trim()),
+                    cage: grab('c', v => v.trim().toUpperCase()),
+                    solution: grab('s', v => solAsNumber ? (v.trim() === '' ? null : parseInt(v, 10)) : v.trim())
+                };
+            }
+
+            // Builds the three grids for the selected size, keeping any values that still fit
+            function buildGrids(data) {
+                const n = sizeNum($('kSize').value) || 3;
+                const get = (arr, r, c) => (arr && arr[r] && arr[r][c] != null) ? arr[r][c] : '';
+                GRIDS.forEach(([id, kind, maxLen]) => {
+                    const box = $(id);
+                    box.style.gridTemplateColumns = 'repeat(' + n + ', auto)';
+                    const src = kind === 't' ? data.target : kind === 'c' ? data.cage : data.solution;
+                    let html = '';
+                    for (let r = 0; r < n; r++)
+                        for (let c = 0; c < n; c++)
+                            html += '<input data-g="' + kind + '" data-r="' + r + '" data-c="' + c + '" maxlength="' + maxLen + '"' +
+                                (kind === 's' ? ' inputmode="numeric"' : '') +
+                                ' value="' + esc(get(src, r, c)) + '" autocomplete="off"' + (state.readOnly ? ' disabled' : '') + '>';
+                    box.innerHTML = html;
+                });
+                check();
+            }
+
+            // Live, non-blocking hints: does each cage's target match the solution?
+            function check() {
+                const n = sizeNum($('kSize').value) || 3, g = readN(n, true), warn = [];
+                const groups = {};
+                for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+                    const lab = g.cage[r][c]; if (!lab) continue;
+                    (groups[lab] ??= []).push({ r, c });
+                }
+                for (const [lab, cells] of Object.entries(groups)) {
+                    const first = cells[0];
+                    const t = (g.target[first.r][first.c] || '').toLowerCase().replace(/\s/g, '').replace(/[*×]/g, 'x').replace('÷', '/');
+                    const m = /^(\d+)([+\-x/])?$/.exec(t);
+                    const vals = cells.map(p => g.solution[p.r][p.c]);
+                    if (!m || vals.some(v => v == null || isNaN(v))) continue;
+                    const goal = +m[1], op = m[2] || '';
+                    const sorted = [...vals].sort((a, b) => b - a);
+                    let got;
+                    if (!op) got = vals[0];
+                    else if (op === '+') got = vals.reduce((a, b) => a + b, 0);
+                    else if (op === 'x') got = vals.reduce((a, b) => a * b, 1);
+                    else if (op === '-') got = sorted[0] - sorted.slice(1).reduce((a, b) => a + b, 0);
+                    else got = sorted.slice(1).reduce((a, b) => a / b, sorted[0]);
+                    if (got !== goal) warn.push('Cage ' + lab + ': target is ' + t + ' but the solution gives ' + (Number.isInteger(got) ? got : got.toFixed(2)) + '.');
+                }
+                $('kWarn').innerHTML = warn.map(w => '<li>' + esc(w) + '</li>').join('');
+            }
+
+            ['gTarget', 'gCage', 'gSol'].forEach(id => $(id).addEventListener('input', e => {
+                if (e.target.dataset.g === 'c') e.target.value = e.target.value.toUpperCase();
+                check();
+            }));
+
+            // Changing the size rebuilds the grids and keeps values that still fit
+            $('kSize').addEventListener('change', () => {
+                const keep = readN(state.gridN, false);
+                state.gridN = sizeNum($('kSize').value) || 3;
+                buildGrids(keep);
+            });
+
+            // ---------- modal ----------
+            async function openModal(mode, r) {
+                state.readOnly = mode === 'view';
+                $('kkTitle').textContent = mode === 'add' ? 'Add Puzzle' : mode === 'edit' ? 'Edit Puzzle' : 'Puzzle Details';
+                $('kId').value = r ? r.kenId : 0;
+                setOpts('kCourse', options(state.courses, '-- Select course --', r ? r.courseId : '', x => x.courseId, x => x.courseName));
+                $('kSize').innerHTML = SIZES.map(s => '<option value="' + s.v + '">' + s.t + '</option>').join('');
+                $('kSize').value = r && r.size ? r.size : 3;
+                $('kOp').innerHTML = options(OPERATIONS, '-- Select operation --', r ? r.operation : '', x => x, x => x);
+                $('kDiff').innerHTML = options(DIFFS, '-- Select difficulty --', r ? r.difficulty : '', x => x.v, x => x.t);
+                $('kActive').checked = r ? r.isActive : true;
+                $('kkError').classList.add('d-none');
+                $('kUsage').textContent = r && r.playCount > 0
+                    ? 'Played ' + r.playCount + ' time(s) by students, so it cannot be deleted. Changing the grids affects how past attempts relate to it.' : '';
+                state.gridN = sizeNum($('kSize').value) || 3;
+
+                let data = { target: [], cage: [], solution: [] };
+                // Rows with an invalid stored size have no readable grids: open them empty so they can be repaired
+                if (r && r.size) {
+                    try {
+                        const res = await api(urls.detail + '?id=' + r.kenId);
+                        if (!res.success) return toast(res.message, 'danger');
+                        data = res.data;
+                    } catch (e) { return toast(e.message, 'danger'); }
+                } else if (r) {
+                    toast('This puzzle has no valid size (3, 4 or 5). Choose one and fill the grids to repair it.', 'warning');
+                }
+
+                const ro = state.readOnly;
+                ['kCourse', 'kSize', 'kOp', 'kDiff', 'kActive'].forEach(id => { $(id).disabled = ro; });
+                jq('#kCourse').trigger('change.select2');
+                document.querySelector('#kkModal .js-save').classList.toggle('d-none', ro);
+                buildGrids(data);
+                modal('kkModal').show();
+            }
+
+            async function save() {
+                const n = sizeNum($('kSize').value) || 3;
+                const g = readN(n, true);
+                const body = {
+                    kenId: +$('kId').value, courseId: +$('kCourse').value || 0,
+                    size: +$('kSize').value || 0, operation: $('kOp').value, difficulty: +$('kDiff').value || 0,
+                    isActive: $('kActive').checked, target: g.target, cage: g.cage, solution: g.solution
+                };
+                if (!body.courseId) return showErr('Please select a course.');
+                if (!body.operation) return showErr('Please select an operation.');
+                if (!body.difficulty) return showErr('Please select a difficulty.');
+                if (g.cage.some(r => r.some(v => !v))) return showErr('Every cage cell needs a letter.');
+                if (g.solution.some(r => r.some(v => v == null || isNaN(v)))) return showErr('Every solution cell needs a number.');
+
+                const btn = $('btnSave'); btn.disabled = true;
+                try {
+                    const r = await api(urls.save, body);
+                    if (!r.success) return showErr(r.message);
+                    modal('kkModal').hide(); toast(r.message, 'success'); await load();
+                } catch (e) { showErr(e.message); }
+                finally { btn.disabled = false; }
+            }
+
+            function confirmDelete(r) {
+                $('confirmText').textContent = 'Puzzle ' + (r.sizeLabel || '') + ' (' + (r.difficultyLabel || '') + ') in "' + (r.courseName || '') + '" will be permanently deleted.';
+                const btn = $('confirmYes');
+                btn.onclick = async () => {
+                    btn.disabled = true;
+                    try {
+                        const res = await api(urls.del, { id: r.kenId });
+                        toast(res.message, res.success ? 'success' : 'danger');
+                        if (res.success) await load();
+                    } catch (e) { toast(e.message, 'danger'); }
+                    finally { btn.disabled = false; modal('confirmModal').hide(); }
+                };
+                modal('confirmModal').show();
+            }
+
+            $('kkBody').addEventListener('click', e => {
+                const b = e.target.closest('button[data-act]'); if (!b) return;
+                const r = state.rows.find(x => x.kenId == b.dataset.id); if (!r) return;
+                if (b.dataset.act === 'view') openModal('view', r);
+                else if (b.dataset.act === 'edit') openModal('edit', r);
+                else if (r.playCount > 0) toast('Students have played this puzzle ' + r.playCount + ' time(s), so it cannot be deleted. Deactivate it instead.', 'warning');
+                else confirmDelete(r);
+            });
+
+            $('btnAdd').onclick = () => openModal('add');
+            $('btnSave').onclick = save;
+            ['fSearch', 'fCourse', 'fSize', 'fDiff', 'fStatus'].forEach(id =>
+                jq('#' + id).on('input change', () => { state.page = 1; render(); }));
+
+            async function load() {
+                try {
+                    const [c, p] = await Promise.all([api(urls.courses), api(urls.list)]);
+                    if (!c.success || !p.success) throw new Error(c.message || p.message);
+                    state.courses = c.data; state.rows = p.data;
+                    fillFilters(); render();
+                } catch (e) { toast(e.message || 'Failed to load data.', 'danger'); }
+            }
+
+            makeSearchable('fCourse');
+            makeSearchable('fSize');
+            makeSearchable('fDiff');
+            makeSearchable('kCourse', 'kkModal');
+
+            load();
+        });
+    </script>
+}
