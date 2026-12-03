@@ -1,2026 +1,1262 @@
-﻿<link rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+﻿<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
 
-<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-
-
-<div class="card shadow-sm rounded-4 bg-white p-4 mb-4 animate-fade-in"
+<!-- ========================================================= -->
+<!-- ATTENDANCE CARD (dashboard)                               -->
+<!-- ========================================================= -->
+<div class="card shadow-sm rounded-4 bg-white p-3 p-md-4 mb-4 animate-fade-in att-card" id="attWidgetCard"
      style="border: 1px solid #d9dfe5 !important;">
 
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
-
-        <div>
-
-            <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill mb-2 fw-semibold border border-primary-subtle"
-                  style="font-size: 0.75rem;">
-
-                <i class="bi bi-clock-history me-1"></i>
-                Daily Attendance & Leave Portal
-
+        <div class="min-w-0">
+            <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill mb-2 fw-semibold border border-primary-subtle" style="font-size: 0.75rem;">
+                <i class="bi bi-clock-history me-1"></i> Daily Attendance &amp; Leave Portal
             </span>
 
-            <h5 class="fw-bold text-dark m-0"
-                id="attStatusText">
-                Checking status...
-            </h5>
+            <h5 class="fw-bold text-dark m-0" id="attStatusText">Checking status...</h5>
+            <p class="text-muted small m-0 mt-1" id="attSubText">Please punch in to start your work shift.</p>
 
-            <p class="text-muted small m-0 mt-1"
-               id="attSubText">
-                Please punch in to start your work shift.
-            </p>
-
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                <span class="att-timer d-none" id="attLiveTimer" title="Time worked today">
+                    <i class="bi bi-stopwatch"></i> <span id="attLiveTimerVal">00:00:00</span>
+                </span>
+                <button type="button" class="att-loc-chip" id="attLocChip" data-state="checking">
+                    <i class="bi bi-geo-alt"></i> <span id="attLocChipText">Checking location access...</span>
+                </button>
+            </div>
         </div>
 
-
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-
-            <button id="btnPunchAction"
-                    type="button"
-                    class="btn btn-success btn-sm rounded-pill px-4 fw-bold shadow-sm py-2 d-none">
-
-                <i class="bi bi-fingerprint me-1"></i>
-                Punch In
-
+        <div class="d-flex align-items-center gap-2 flex-wrap flex-shrink-0">
+            <button id="btnPunchAction" type="button" class="btn btn-success btn-sm rounded-pill px-4 fw-bold shadow-sm py-2 d-none">
+                <i class="bi bi-fingerprint me-1"></i> Punch In
             </button>
-
-
-            <button id="btnAttendanceRecords"
-                    type="button"
-                    class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold py-2 shadow-sm">
-
-                <i class="bi bi-calendar3 me-1"></i>
-                Records & Leaves
-
+            <button id="btnAttendanceRecords" type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold py-2 shadow-sm">
+                <i class="bi bi-calendar3 me-1"></i> Records &amp; Leaves
             </button>
-
         </div>
-
     </div>
-
 </div>
 
-
-
 <!-- ========================================================= -->
-<!-- ATTENDANCE & LEAVE MAIN MODAL -->
+<!-- LOCATION HELP MODAL (blocked / device GPS off / timeout)  -->
 <!-- ========================================================= -->
-
-<div class="modal fade"
-     id="attendanceHistoryModal"
-     tabindex="-1"
-     aria-hidden="true">
-
-    <div class="modal-dialog modal-dialog-centered modal-xl">
-
-        <div class="modal-content rounded-4 border-0 shadow-lg p-3 bg-white">
-
-            <div class="modal-header border-bottom pb-3">
-
-                <h5 class="fw-bold text-dark m-0">
-
-                    <i class="bi bi-journal-text text-primary me-2"></i>
-
-                    Attendance & Leave Management
-
+<div class="modal fade" id="attLocModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="fw-bold m-0 d-flex align-items-center gap-2" id="attLocTitle">
+                    <i class="bi bi-geo-alt-fill text-danger"></i> Location access needed
                 </h5>
-
-                <button type="button"
-                        class="btn-close shadow-none"
-                        data-bs-dismiss="modal"
-                        aria-label="Close">
+                <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-2">
+                <p class="text-muted small mb-3" id="attLocMsg"></p>
+                <div id="attLocSteps" class="att-steps"></div>
+                <div class="alert alert-success small py-2 px-3 mb-0 mt-3 d-none" id="attLocGranted">
+                    <i class="bi bi-check-circle-fill me-1"></i> Location allowed. Getting your location...
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0 d-flex flex-column flex-sm-row gap-2">
+                <button type="button" class="btn btn-link btn-sm text-muted text-decoration-none order-3 order-sm-1 me-sm-auto" id="attLocSkip">
+                    Punch without location
                 </button>
+                <button type="button" class="btn btn-light border btn-sm rounded-pill px-3 order-2" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold order-1 order-sm-3" id="attLocRetry">
+                    <i class="bi bi-arrow-repeat me-1"></i> Try again
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 
+<!-- ========================================================= -->
+<!-- ATTENDANCE & LEAVE MAIN MODAL                             -->
+<!-- ========================================================= -->
+<div class="modal fade" id="attendanceHistoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl att-modal-dialog">
+        <div class="modal-content rounded-4 border-0 shadow-lg bg-white att-modal">
+
+            <div class="modal-header border-bottom py-3 px-3 px-md-4">
+                <h5 class="fw-bold text-dark m-0">
+                    <i class="bi bi-journal-text text-primary me-2"></i>Attendance &amp; Leave Management
+                </h5>
+                <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
-
-            <div class="modal-body py-3">
-
-                <!-- TABS -->
-
-                <ul class="nav nav-pills mb-3 gap-2"
-                    id="portalTab"
-                    role="tablist">
-
-                    <li class="nav-item"
-                        role="presentation">
-
-                        <button class="nav-link active rounded-pill px-4 fw-semibold btn-sm"
-                                id="attendance-tab"
-                                data-bs-toggle="pill"
-                                data-bs-target="#attendancePane"
-                                type="button"
-                                role="tab">
-
-                            <i class="bi bi-calendar-check me-1"></i>
-                            Attendance History
-
-                        </button>
-
-                    </li>
-
-
-                    <li class="nav-item"
-                        role="presentation">
-
-                        <button class="nav-link rounded-pill px-4 fw-semibold btn-sm"
-                                id="leave-tab"
-                                data-bs-toggle="pill"
-                                data-bs-target="#leavePane"
-                                type="button"
-                                role="tab">
-
-                            <i class="bi bi-calendar-x me-1"></i>
-                            Leave Requests & Apply
-
-                        </button>
-
-                    </li>
-
-                </ul>
-
-
-
-                <div class="tab-content"
-                     id="portalTabContent">
-
-
-                    <!-- ================================================= -->
-                    <!-- ATTENDANCE TAB -->
-                    <!-- ================================================= -->
-
-                    <div class="tab-pane fade show active"
-                         id="attendancePane"
-                         role="tabpanel">
-
-
-                        <div class="row g-2 mb-3 bg-light p-2 rounded-3 border">
-
-                            <div class="col-md-3">
-
-                                <label class="form-label text-muted extra-small m-0 fw-semibold">
-                                    From Date
-                                </label>
-
-                                <input type="date"
-                                       id="filterFromDate"
-                                       class="form-control form-control-sm rounded-2 shadow-none">
-
-                            </div>
-
-
-                            <div class="col-md-3">
-
-                                <label class="form-label text-muted extra-small m-0 fw-semibold">
-                                    To Date
-                                </label>
-
-                                <input type="date"
-                                       id="filterToDate"
-                                       class="form-control form-control-sm rounded-2 shadow-none">
-
-                            </div>
-
-
-                            <div class="col-md-2">
-
-                                <label class="form-label text-muted extra-small m-0 fw-semibold">
-                                    Month
-                                </label>
-
-                                <select id="filterMonth"
-                                        class="form-select form-select-sm rounded-2 shadow-none">
-
-                                    <option value="">All Months</option>
-
-                                    <option value="1">Jan</option>
-                                    <option value="2">Feb</option>
-                                    <option value="3">Mar</option>
-                                    <option value="4">Apr</option>
-                                    <option value="5">May</option>
-                                    <option value="6">Jun</option>
-                                    <option value="7">Jul</option>
-                                    <option value="8">Aug</option>
-                                    <option value="9">Sep</option>
-                                    <option value="10">Oct</option>
-                                    <option value="11">Nov</option>
-                                    <option value="12">Dec</option>
-
-                                </select>
-
-                            </div>
-
-
-                            <div class="col-md-2">
-
-                                <label class="form-label text-muted extra-small m-0 fw-semibold">
-                                    Year
-                                </label>
-
-                                <input type="number"
-                                       id="filterYear"
-                                       class="form-control form-control-sm rounded-2 shadow-none"
-                                       placeholder="YYYY">
-
-                            </div>
-
-
-                            <div class="col-md-2 d-flex align-items-end gap-1">
-
-                                <button type="button"
-                                        id="btnFilterAttendance"
-                                        class="btn btn-primary btn-sm w-100 rounded-2 fw-semibold">
-
-                                    <i class="bi bi-funnel me-1"></i>
-                                    Filter
-
-                                </button>
-
-
-                                <button type="button"
-                                        id="btnResetFilters"
-                                        class="btn btn-light btn-sm border rounded-2">
-
-                                    <i class="bi bi-arrow-counterclockwise"></i>
-
-                                </button>
-
-                            </div>
-
-                        </div>
-
-
-
-                        <div class="table-responsive"
-                             style="max-height: 320px; overflow-y: auto;">
-
-                            <table class="table table-hover align-middle small">
-
-                                <thead class="table-light">
-
-                                    <tr>
-
-                                        <th>Date</th>
-                                        <th>Punch In</th>
-                                        <th>Punch Out</th>
-                                        <th>Total Hrs</th>
-                                        <th>Status</th>
-
-                                    </tr>
-
-                                </thead>
-
-
-                                <tbody id="attendanceTableBody">
-
-                                    <tr>
-
-                                        <td colspan="5"
-                                            class="text-center text-muted py-3">
-
-                                            Loading logs...
-
-                                        </td>
-
-                                    </tr>
-
-                                </tbody>
-
-                            </table>
-
-                        </div>
-
+            <div class="modal-body px-3 px-md-4 py-3">
+
+                <!-- PERIOD BAR -->
+                <div class="att-period">
+                    <div class="d-flex align-items-center gap-1">
+                        <button type="button" class="btn btn-light border btn-sm att-nav" id="attPrevMonth" aria-label="Previous month"><i class="bi bi-chevron-left"></i></button>
+                        <div class="att-period-label" id="attPeriodLabel">-</div>
+                        <button type="button" class="btn btn-light border btn-sm att-nav" id="attNextMonth" aria-label="Next month"><i class="bi bi-chevron-right"></i></button>
+                        <button type="button" class="btn btn-link btn-sm text-decoration-none fw-semibold" id="attThisMonth">This month</button>
                     </div>
-
-
-
-                    <!-- ================================================= -->
-                    <!-- LEAVE TAB -->
-                    <!-- ================================================= -->
-
-                    <div class="tab-pane fade"
-                         id="leavePane"
-                         role="tabpanel">
-
-
-                        <div class="d-flex justify-content-between align-items-center mb-3 bg-light p-3 rounded-3 border">
-
-                            <div>
-
-                                <h6 class="fw-bold text-dark m-0">
-                                    Leave Applications
-                                </h6>
-
-                                <p class="text-muted extra-small m-0">
-                                    Apply for leaves and track their approval status from administration.
-                                </p>
-
-                            </div>
-
-
-                            <button type="button"
-                                    id="btnOpenApplyLeave"
-                                    class="btn btn-success btn-sm rounded-pill fw-semibold px-3 shadow-sm">
-
-                                <i class="bi bi-plus-lg me-1"></i>
-                                Apply For Leave
-
-                            </button>
-
+                    <div class="d-flex align-items-end gap-2 flex-wrap att-range">
+                        <div>
+                            <label class="form-label text-muted extra-small m-0 fw-semibold" for="filterFromDate">From</label>
+                            <input type="date" id="filterFromDate" class="form-control form-control-sm rounded-2 shadow-none">
                         </div>
-
-
-
-                        <div class="table-responsive"
-                             style="max-height: 320px; overflow-y: auto;">
-
-                            <table class="table table-hover align-middle small">
-
-                                <thead class="table-light">
-
-                                    <tr>
-
-                                        <th>From Date</th>
-                                        <th>To Date</th>
-                                        <th>Reason</th>
-                                        <th>Admin Remarks</th>
-                                        <th>Status</th>
-
-                                    </tr>
-
-                                </thead>
-
-
-                                <tbody id="leaveTableBody">
-
-                                    <tr>
-
-                                        <td colspan="5"
-                                            class="text-center text-muted py-3">
-
-                                            Loading leave requests...
-
-                                        </td>
-
-                                    </tr>
-
-                                </tbody>
-
-                            </table>
-
+                        <div>
+                            <label class="form-label text-muted extra-small m-0 fw-semibold" for="filterToDate">To</label>
+                            <input type="date" id="filterToDate" class="form-control form-control-sm rounded-2 shadow-none">
                         </div>
-
+                        <button type="button" id="btnFilterAttendance" class="btn btn-primary btn-sm rounded-2 fw-semibold">
+                            <i class="bi bi-funnel me-1"></i>Apply
+                        </button>
+                        <button type="button" id="btnResetFilters" class="btn btn-light btn-sm border rounded-2" title="Back to this month">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </button>
                     </div>
+                </div>
+                <div class="text-danger small mt-1 d-none" id="attRangeError"></div>
 
+                <!-- SUMMARY TILES -->
+                <div class="att-tiles mt-3" id="attTiles">
+                    <div class="att-tile t-present"><span>Present</span><b id="attSumPresent">-</b></div>
+                    <div class="att-tile t-leave"><span>Approved leave</span><b id="attSumLeave">-</b></div>
+                    <div class="att-tile t-pending"><span>Leave pending</span><b id="attSumPending">-</b></div>
+                    <div class="att-tile t-absent"><span>Absent</span><b id="attSumAbsent">-</b></div>
+                    <div class="att-tile t-hours"><span>Total hours</span><b id="attSumHours">-</b></div>
+                    <div class="att-tile t-avg"><span>Avg hrs / day</span><b id="attSumAvg">-</b></div>
+                </div>
+                <div class="att-progress mt-2">
+                    <div class="d-flex justify-content-between small text-muted mb-1">
+                        <span>Attendance <span class="extra-small">(present + approved leave, out of <span id="attSumElapsed">0</span> days so far)</span></span>
+                        <b class="text-dark" id="attSumPct">0%</b>
+                    </div>
+                    <div class="progress" style="height:8px;"><div class="progress-bar bg-success" id="attSumBar" style="width:0%"></div></div>
                 </div>
 
-            </div>
+                <!-- TABS -->
+                <ul class="nav nav-pills att-tabs mt-3 mb-3 gap-2 flex-nowrap" id="portalTab" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active rounded-pill px-3 fw-semibold btn-sm" id="calendar-tab" data-bs-toggle="pill" data-bs-target="#calendarPane" type="button" role="tab">
+                            <i class="bi bi-calendar3 me-1"></i>Calendar
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link rounded-pill px-3 fw-semibold btn-sm" id="attendance-tab" data-bs-toggle="pill" data-bs-target="#attendancePane" type="button" role="tab">
+                            <i class="bi bi-list-check me-1"></i>Day-wise Log
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link rounded-pill px-3 fw-semibold btn-sm" id="leave-tab" data-bs-toggle="pill" data-bs-target="#leavePane" type="button" role="tab">
+                            <i class="bi bi-calendar-x me-1"></i>Leaves
+                        </button>
+                    </li>
+                </ul>
 
-        </div>
+                <div class="tab-content" id="portalTabContent">
 
-    </div>
-
-</div>
-
-
-
-<!-- ========================================================= -->
-<!-- APPLY LEAVE MODAL -->
-<!-- ========================================================= -->
-
-<div class="modal fade"
-     id="applyLeaveModal"
-     tabindex="-1"
-     aria-hidden="true"
-     data-bs-backdrop="static">
-
-    <div class="modal-dialog modal-dialog-centered">
-
-        <div class="modal-content rounded-4 border-0 shadow-lg p-3 bg-white">
-
-
-            <div class="modal-header border-bottom pb-3">
-
-                <h5 class="fw-bold text-success m-0">
-
-                    <i class="bi bi-calendar-plus me-2"></i>
-
-                    New Leave Application
-
-                </h5>
-
-
-                <button type="button"
-                        class="btn-close shadow-none"
-                        id="btnCloseLeaveModal"
-                        aria-label="Close">
-                </button>
-
-            </div>
-
-
-
-            <div class="modal-body py-3">
-
-                <form id="frmApplyLeave">
-
-                    <div class="row g-3">
-
-
-                        <!-- FROM -->
-
-                        <div class="col-md-6">
-
-                            <label class="form-label small fw-bold">
-
-                                From Date
-
-                                <span class="text-danger">*</span>
-
-                            </label>
-
-
-                            <input type="text"
-                                   id="txtLeaveFrom"
-                                   class="form-control rounded-3 shadow-none"
-                                   placeholder="DD/MM/YYYY"
-                                   autocomplete="off"
-                                   required>
-
+                    <!-- CALENDAR -->
+                    <div class="tab-pane fade show active" id="calendarPane" role="tabpanel">
+                        <div class="att-legend">
+                            <span><i class="lg present"></i>Present</span>
+                            <span><i class="lg leave"></i>Approved leave</span>
+                            <span><i class="lg pending"></i>Leave pending</span>
+                            <span><i class="lg absent"></i>Absent</span>
+                            <span><i class="lg today"></i>Today</span>
                         </div>
-
-
-
-                        <!-- TO -->
-
-                        <div class="col-md-6">
-
-                            <label class="form-label small fw-bold">
-
-                                To Date
-
-                                <span class="text-danger">*</span>
-
-                            </label>
-
-
-                            <input type="text"
-                                   id="txtLeaveTo"
-                                   class="form-control rounded-3 shadow-none"
-                                   placeholder="DD/MM/YYYY"
-                                   autocomplete="off"
-                                   required>
-
-                        </div>
-
-
-
-                        <!-- REASON -->
-
-                        <div class="col-12">
-
-                            <label class="form-label small fw-bold">
-
-                                Reason for Leave
-
-                                <span class="text-danger">*</span>
-
-                            </label>
-
-
-                            <textarea id="txtLeaveReason"
-                                      class="form-control rounded-3 shadow-none"
-                                      rows="3"
-                                      placeholder="Enter valid reason..."
-                                      required></textarea>
-
-                        </div>
-
+                        <div id="attCalendar" class="att-cal"><div class="text-center text-muted py-4 small">Loading...</div></div>
+                        <p class="extra-small text-muted mt-2 mb-0">Tap a present day to see all punch sessions of that day.</p>
                     </div>
 
+                    <!-- DAY-WISE LOG -->
+                    <div class="tab-pane fade" id="attendancePane" role="tabpanel">
+                        <div class="table-responsive att-table-wrap">
+                            <table class="table table-hover align-middle small mb-0 att-table">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>First In</th>
+                                        <th>Last Out</th>
+                                        <th class="text-center">Sessions</th>
+                                        <th>Total Hrs</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="attendanceTableBody">
+                                    <tr><td colspan="6" class="text-center text-muted py-3">Loading logs...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
 
-
-                    <button type="submit"
-                            id="btnSubmitLeave"
-                            class="btn btn-success w-100 rounded-pill fw-bold shadow-sm mt-4">
-
-                        Submit Leave Request
-
-                    </button>
-
-                </form>
-
+                    <!-- LEAVES -->
+                    <div class="tab-pane fade" id="leavePane" role="tabpanel">
+                        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3 bg-light p-3 rounded-3 border">
+                            <div>
+                                <h6 class="fw-bold text-dark m-0">Leave Applications</h6>
+                                <p class="text-muted extra-small m-0">Apply for leave and track approval from administration. All your requests are listed here.</p>
+                            </div>
+                            <button type="button" id="btnOpenApplyLeave" class="btn btn-success btn-sm rounded-pill fw-semibold px-3 shadow-sm">
+                                <i class="bi bi-plus-lg me-1"></i> Apply For Leave
+                            </button>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 mb-2 small" id="attLeaveCounts"></div>
+                        <div class="table-responsive att-table-wrap">
+                            <table class="table table-hover align-middle small mb-0 att-table">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>From</th>
+                                        <th>To</th>
+                                        <th class="text-center">Days</th>
+                                        <th>Reason</th>
+                                        <th>Admin Remarks</th>
+                                        <th>Applied On</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="leaveTableBody">
+                                    <tr><td colspan="7" class="text-center text-muted py-3">Loading leave requests...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
             </div>
-
         </div>
-
     </div>
-
 </div>
 
-
+<!-- ========================================================= -->
+<!-- APPLY LEAVE MODAL                                         -->
+<!-- ========================================================= -->
+<div class="modal fade" id="applyLeaveModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg p-2 p-md-3 bg-white">
+            <div class="modal-header border-bottom pb-3">
+                <h5 class="fw-bold text-success m-0"><i class="bi bi-calendar-plus me-2"></i>New Leave Application</h5>
+                <button type="button" class="btn-close shadow-none" id="btnCloseLeaveModal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body py-3">
+                <form id="frmApplyLeave" novalidate>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-bold" for="txtLeaveFrom">From Date <span class="text-danger">*</span></label>
+                            <input type="text" id="txtLeaveFrom" class="form-control rounded-3 shadow-none bg-white" placeholder="DD/MM/YYYY" autocomplete="off" readonly required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold" for="txtLeaveTo">To Date <span class="text-danger">*</span></label>
+                            <input type="text" id="txtLeaveTo" class="form-control rounded-3 shadow-none bg-white" placeholder="DD/MM/YYYY" autocomplete="off" readonly required>
+                        </div>
+                        <div class="col-12">
+                            <div class="small text-muted" id="txtLeaveDays"></div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold" for="txtLeaveReason">Reason for Leave <span class="text-danger">*</span></label>
+                            <textarea id="txtLeaveReason" class="form-control rounded-3 shadow-none" rows="3" maxlength="500" placeholder="Enter valid reason..." required></textarea>
+                        </div>
+                    </div>
+                    <div class="alert alert-danger small py-2 px-3 mt-3 mb-0 d-none" id="leaveFormError"></div>
+                    <button type="submit" id="btnSubmitLeave" class="btn btn-success w-100 rounded-pill fw-bold shadow-sm mt-3">Submit Leave Request</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
 
 <style>
+    .extra-small { font-size: 0.7rem; }
+    .flatpickr-calendar { z-index: 99999 !important; }
 
-    .extra-small {
-        font-size: 0.7rem;
+    /* ---- card ---- */
+    .att-card .min-w-0 { min-width: 0; }
+    .att-timer { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .8rem; color: #0f5132; background: #d1e7dd; border: 1px solid #badbcc; border-radius: 50px; padding: 3px 10px; font-variant-numeric: tabular-nums; }
+    .att-loc-chip { display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 600; border-radius: 50px; padding: 3px 10px; border: 1px solid #dee2e6; background: #f8f9fa; color: #6c757d; cursor: default; max-width: 100%; text-align: left; }
+    .att-loc-chip[data-state="granted"] { color: #0f5132; background: #f0fff6; border-color: #badbcc; }
+    .att-loc-chip[data-state="prompt"] { color: #664d03; background: #fff8e1; border-color: #ffe69c; cursor: pointer; }
+    .att-loc-chip[data-state="denied"], .att-loc-chip[data-state="error"] { color: #842029; background: #fff1f2; border-color: #f5c2c7; cursor: pointer; }
+    .att-loc-chip[data-state="denied"] span, .att-loc-chip[data-state="prompt"] span { text-decoration: underline; text-underline-offset: 2px; }
+
+    /* ---- location help ---- */
+    .att-steps ol { padding-left: 1.1rem; margin: 0; }
+    .att-steps li { font-size: .84rem; margin-bottom: .35rem; }
+    .att-steps .att-step-title { font-size: .78rem; font-weight: 700; color: #495057; text-transform: uppercase; letter-spacing: .03em; margin: .6rem 0 .3rem; }
+
+    /* ---- popup ---- */
+    #attendanceHistoryModal .att-period { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 12px; padding: 10px 12px; }
+    #attendanceHistoryModal .att-period-label { min-width: 140px; text-align: center; font-weight: 700; color: #212529; }
+    #attendanceHistoryModal .att-nav { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
+    #attendanceHistoryModal .att-range input[type=date] { width: 145px; }
+
+    #attendanceHistoryModal .att-tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+    #attendanceHistoryModal .att-tile { border-radius: 12px; padding: 10px 12px; border: 1px solid #e9ecef; background: #fff; display: flex; flex-direction: column; gap: 2px; border-left-width: 4px; }
+    #attendanceHistoryModal .att-tile span { font-size: .72rem; color: #6c757d; font-weight: 600; }
+    #attendanceHistoryModal .att-tile b { font-size: 1.35rem; line-height: 1.1; color: #212529; }
+    #attendanceHistoryModal .t-present { border-left-color: #198754; } #attendanceHistoryModal .t-present b { color: #198754; }
+    #attendanceHistoryModal .t-leave { border-left-color: #0d6efd; } #attendanceHistoryModal .t-leave b { color: #0d6efd; }
+    #attendanceHistoryModal .t-pending { border-left-color: #fd7e14; } #attendanceHistoryModal .t-pending b { color: #c75d00; }
+    #attendanceHistoryModal .t-absent { border-left-color: #dc3545; } #attendanceHistoryModal .t-absent b { color: #dc3545; }
+    #attendanceHistoryModal .t-hours { border-left-color: #6f42c1; } #attendanceHistoryModal .t-avg { border-left-color: #20c997; }
+
+    #attendanceHistoryModal .att-tabs { overflow-x: auto; scrollbar-width: none; }
+    #attendanceHistoryModal .att-tabs .nav-link { white-space: nowrap; margin: 0; font-size: .85rem; padding: .4rem 1rem; color: #495057 !important; background: #f1f3f5; border: 1px solid #e9ecef; }
+    #attendanceHistoryModal .att-tabs .nav-link::after { display: none; }
+    #attendanceHistoryModal .att-tabs .nav-link:hover { color: #0d6efd !important; }
+    #attendanceHistoryModal .att-tabs .nav-link.active, #attendanceHistoryModal .att-tabs .nav-link.active:hover { color: #fff !important; background: #0d6efd; border-color: #0d6efd; }
+    #attendanceHistoryModal .att-table-wrap { max-height: 420px; overflow-y: auto; border: 1px solid #e9ecef; border-radius: 10px; }
+    #attendanceHistoryModal .att-table thead th { position: sticky; top: 0; z-index: 1; font-size: .75rem; white-space: nowrap; }
+    #attendanceHistoryModal .att-day-row { cursor: pointer; }
+    #attendanceHistoryModal .att-day-row.att-flash { animation: attFlash 1.6s ease; }
+    @@keyframes attFlash { 0%, 60% { background: #fff3cd; } 100% { background: transparent; } }
+    #attendanceHistoryModal .att-sessions td { background: #fbfcfd; }
+    #attendanceHistoryModal .att-sess { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 6px 14px; align-items: center; font-size: .78rem; }
+    #attendanceHistoryModal .att-sess .h { color: #6c757d; font-weight: 700; font-size: .7rem; text-transform: uppercase; }
+    #attendanceHistoryModal .att-chev { transition: transform .2s; display: inline-block; }
+    #attendanceHistoryModal .att-day-row.open .att-chev { transform: rotate(90deg); }
+
+    /* calendar */
+    #attendanceHistoryModal .att-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .75rem; color: #6c757d; margin-bottom: 8px; }
+    #attendanceHistoryModal .att-legend .lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+    #attendanceHistoryModal .lg.present { background: #198754; } #attendanceHistoryModal .lg.leave { background: #0d6efd; }
+    #attendanceHistoryModal .lg.pending { background: #fd7e14; } #attendanceHistoryModal .lg.absent { background: #dc3545; }
+    #attendanceHistoryModal .lg.today { background: #fff; border: 2px solid #212529; }
+    #attendanceHistoryModal .att-month-title { font-weight: 700; font-size: .85rem; margin: 10px 0 6px; color: #495057; }
+    #attendanceHistoryModal .att-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    #attendanceHistoryModal .att-wd { text-align: center; font-size: .7rem; font-weight: 700; color: #6c757d; text-transform: uppercase; }
+    #attendanceHistoryModal .att-day { border-radius: 10px; border: 1px solid #e9ecef; min-height: 64px; padding: 6px 7px; display: flex; flex-direction: column; justify-content: space-between; background: #fff; font-size: .72rem; min-width: 0; }
+    #attendanceHistoryModal .att-day .n { font-weight: 700; font-size: .85rem; color: #212529; }
+    #attendanceHistoryModal .att-day .s { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #attendanceHistoryModal .att-day.blank { border: 0; background: transparent; }
+    #attendanceHistoryModal .att-day.Present { background: #e8f5ee; border-color: #b7e0c8; cursor: pointer; } #attendanceHistoryModal .att-day.Present .s { color: #146c43; }
+    #attendanceHistoryModal .att-day.Present:hover { box-shadow: 0 0 0 2px #19875455; }
+    #attendanceHistoryModal .att-day.Leave { background: #e7f0ff; border-color: #b6d0fb; } #attendanceHistoryModal .att-day.Leave .s { color: #0a58ca; }
+    #attendanceHistoryModal .att-day.LeavePending { background: #fff4e5; border-color: #ffd8a8; } #attendanceHistoryModal .att-day.LeavePending .s { color: #b35400; }
+    #attendanceHistoryModal .att-day.Absent { background: #fdecee; border-color: #f5c2c7; } #attendanceHistoryModal .att-day.Absent .s { color: #b02a37; }
+    #attendanceHistoryModal .att-day.Upcoming .n, #attendanceHistoryModal .att-day.Upcoming .s { color: #adb5bd; }
+    #attendanceHistoryModal .att-day.Today { border: 2px solid #212529; }
+    #attendanceHistoryModal .att-day.is-today { outline: 2px solid #212529; outline-offset: -1px; }
+    #attendanceHistoryModal .att-day.sun .n { color: #dc3545; }
+
+    @@media (max-width: 991.98px) {
+        #attendanceHistoryModal .att-tiles { grid-template-columns: repeat(3, 1fr); }
     }
+    @@media (max-width: 575.98px) {
+        .att-modal-dialog { margin: .5rem; }
+        #attendanceHistoryModal .att-period { flex-direction: column; align-items: stretch; }
+        #attendanceHistoryModal .att-period > div:first-child { justify-content: space-between; }
+        #attendanceHistoryModal .att-period-label { min-width: 0; flex: 1; }
+        #attendanceHistoryModal .att-range > div { flex: 1 1 40%; }
+        #attendanceHistoryModal .att-range input[type=date] { width: 100%; }
+        #attendanceHistoryModal .att-tile { padding: 8px 9px; }
+        #attendanceHistoryModal .att-tabs .nav-link { font-size: .78rem; padding: .35rem .75rem; }
+        #attendanceHistoryModal .att-tile b { font-size: 1.1rem; }
+        #attendanceHistoryModal .att-grid { gap: 3px; }
+        #attendanceHistoryModal .att-day { min-height: 46px; padding: 4px; border-radius: 7px; }
+        #attendanceHistoryModal .att-day .s { font-size: .6rem; }
+        #attendanceHistoryModal .att-day .hrs { display: none; }
 
-    .flatpickr-calendar {
-        z-index: 99999 !important;
+        /* tables become cards on phones */
+        #attendanceHistoryModal .att-table-wrap { max-height: none; border: 0; overflow: visible; }
+        #attendanceHistoryModal .att-table thead { display: none; }
+        #attendanceHistoryModal .att-table, #attendanceHistoryModal .att-table tbody { display: block; }
+        #attendanceHistoryModal .att-table tr { display: block; border: 1px solid #e9ecef; border-radius: 10px; margin-bottom: 8px; padding: 6px 10px; background: #fff; }
+        #attendanceHistoryModal .att-table td { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; padding: 4px 0; text-align: right; }
+        #attendanceHistoryModal .att-table td::before { content: attr(data-label); font-weight: 600; color: #6c757d; font-size: .72rem; text-align: left; flex-shrink: 0; }
+        #attendanceHistoryModal .att-table td[colspan] { display: block; text-align: center; }
+        #attendanceHistoryModal .att-table td[colspan]::before { content: none; }
+        #attendanceHistoryModal .att-table tr.att-sessions { margin-top: -6px; border-top-left-radius: 0; border-top-right-radius: 0; background: #fbfcfd; }
+        #attendanceHistoryModal .att-table tr.att-sessions td { text-align: left; }
+        #attendanceHistoryModal .att-sess { grid-template-columns: auto 1fr 1fr; }
+        #attendanceHistoryModal .att-sess .hrs-col { display: none; }
     }
-
 </style>
 
-
-
 <script>
-
 (function () {
-
     "use strict";
 
+    // Lets the dashboard know the widget drives the attendance status (no separate polling there).
+    window.__attWidget = true;
 
     /* =========================================================
-       AUTH
+       HELPERS
     ========================================================= */
-
     function getAuthToken() {
-
-        return localStorage.getItem("jwt_token")
-            || sessionStorage.getItem("jwt_token")
-            || "";
-
+        return localStorage.getItem("jwt_token") || sessionStorage.getItem("jwt_token") || "";
     }
-
-
-    /* =========================================================
-       API HELPER
-    ========================================================= */
 
     async function apiRequest(url, options = {}) {
-
-        const token = getAuthToken();
-
-        const headers = {
-
-            "Authorization": "Bearer " + token
-
-        };
-
-
-        if (options.body) {
-
-            headers["Content-Type"] = "application/json";
-
-        }
-
-
-        const response = await fetch(url, {
-
-            ...options,
-
-            headers: {
-
-                ...headers,
-
-                ...(options.headers || {})
-
-            }
-
-        });
-
-
+        const headers = { "Authorization": "Bearer " + getAuthToken() };
+        if (options.body) headers["Content-Type"] = "application/json";
+        const response = await fetch(url, { ...options, headers: { ...headers, ...(options.headers || {}) } });
         let data = null;
-
-        try {
-
-            data = await response.json();
-
-        } catch {
-
-            data = null;
-
-        }
-
-
-        if (!response.ok) {
-
-            throw {
-
-                status: response.status,
-
-                data: data
-
-            };
-
-        }
-
-
+        try { data = await response.json(); } catch { data = null; }
+        if (!response.ok) throw { status: response.status, data: data };
         return data;
-
     }
-
-
-
-    /* =========================================================
-       DATE HELPERS
-    ========================================================= */
-
-    function formatDateDDMMYYYY(dateString) {
-
-        if (!dateString) return "-";
-
-
-        const d = new Date(dateString);
-
-
-        if (isNaN(d.getTime())) return "-";
-
-
-        const day = String(d.getDate()).padStart(2, "0");
-
-        const month = String(d.getMonth() + 1).padStart(2, "0");
-
-        const year = d.getFullYear();
-
-
-        return `${day}/${month}/${year}`;
-
-    }
-
-
-    function formatTime(dateString) {
-
-        if (!dateString) return "-";
-
-
-        const d = new Date(dateString);
-
-
-        if (isNaN(d.getTime())) return "-";
-
-
-        return d.toLocaleTimeString([], {
-
-            hour: "2-digit",
-
-            minute: "2-digit"
-
-        });
-
-    }
-
-
-    /*
-       Flatpickr DD/MM/YYYY ko API ke liye
-       yyyy-MM-dd mein convert karega.
-    */
-
-    function convertDDMMYYYYToISO(value) {
-
-        if (!value) return null;
-
-
-        const parts = value.split("/");
-
-
-        if (parts.length !== 3) return null;
-
-
-        const day = parts[0];
-
-        const month = parts[1];
-
-        const year = parts[2];
-
-
-        return `${year}-${month}-${day}`;
-
-    }
-
-
-    /* =========================================================
-       LOCATION
-    ========================================================= */
-
-    function renderLocationBadge(locString) {
-
-        if (!locString) {
-
-            return '<span class="text-muted">-</span>';
-
-        }
-
-
-        const coordsMatch = locString.match(
-            /(-?\d+(?:\.\d+)),\s*(-?\d+(?:\.\d+))/
-        );
-
-
-        if (coordsMatch) {
-
-            const lat = coordsMatch[1];
-
-            const lng = coordsMatch[2];
-
-            const mapUrl =
-                `https://www.google.com/maps?q=${encodeURIComponent(lat + "," + lng)}`;
-
-
-            return `
-                <a href="${mapUrl}"
-                   target="_blank"
-                   rel="noopener noreferrer"
-                   class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill shadow-none"
-                   style="font-size:0.72rem;">
-
-                    <i class="bi bi-geo-alt-fill text-danger me-1"></i>
-
-                    View Map
-
-                </a>
-            `;
-
-        }
-
-
-        return `
-            <span class="badge bg-light text-dark border fw-normal"
-                  style="font-size:0.72rem;">
-
-                <i class="bi bi-geo-alt-fill text-danger me-1"></i>
-
-                ${escapeHtml(locString)}
-
-            </span>
-        `;
-
-    }
-
 
     function escapeHtml(value) {
-
-        if (value === null || value === undefined) {
-
-            return "";
-
-        }
-
-
-        return String(value)
-
-            .replace(/&/g, "&amp;")
-
-            .replace(/</g, "&lt;")
-
-            .replace(/>/g, "&gt;")
-
-            .replace(/"/g, "&quot;")
-
-            .replace(/'/g, "&#039;");
-
+        if (value === null || value === undefined) return "";
+        return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
     }
 
+    // Server sends IST wall-clock values ("2026-12-03T09:48:00"). Read the parts directly
+    // so the time shown never shifts with the phone's time zone.
+    function parts(value) {
+        if (!value) return null;
+        const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+        if (!m) return null;
+        return { y: +m[1], mo: +m[2], d: +m[3], h: m[4] != null ? +m[4] : null, mi: m[5] != null ? +m[5] : null };
+    }
+    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+    function formatDateDDMMYYYY(value) {
+        const p = parts(value);
+        if (!p) return "-";
+        return String(p.d).padStart(2, "0") + "/" + String(p.mo).padStart(2, "0") + "/" + p.y;
+    }
+    function weekdayOf(value) {
+        const p = parts(value);
+        return p ? WEEKDAYS[new Date(p.y, p.mo - 1, p.d).getDay()] : "";
+    }
+    function formatTime(value) {
+        const p = parts(value);
+        if (!p || p.h === null) return "-";
+        const ap = p.h >= 12 ? "PM" : "AM";
+        const h12 = p.h % 12 === 0 ? 12 : p.h % 12;
+        return String(h12).padStart(2, "0") + ":" + String(p.mi).padStart(2, "0") + " " + ap;
+    }
+    function fmtHours(h) {
+        const n = Number(h || 0);
+        const hh = Math.floor(n), mm = Math.round((n - hh) * 60);
+        return (mm === 60 ? (hh + 1) + "h 00m" : hh + "h " + String(mm).padStart(2, "0") + "m");
+    }
+    function fmtClock(sec) {
+        sec = Math.max(0, Math.floor(sec));
+        const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+        return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    }
+    function isoDate(d) {
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+    function convertDDMMYYYYToISO(value) {
+        if (!value) return null;
+        const p = value.split("/");
+        return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : null;
+    }
+
+    function renderLocationBadge(locString) {
+        if (!locString) return '<span class="text-muted">-</span>';
+        const m = String(locString).match(/(-?\d+(?:\.\d+)),\s*(-?\d+(?:\.\d+))/);
+        if (m) {
+            const url = "https://www.google.com/maps?q=" + encodeURIComponent(m[1] + "," + m[2]);
+            return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill shadow-none" style="font-size:0.72rem;" onclick="event.stopPropagation()"><i class="bi bi-geo-alt-fill text-danger me-1"></i>View Map</a>`;
+        }
+        const warn = /unavailable|not supported|denied|blocked|skipped/i.test(locString);
+        return `<span class="badge ${warn ? "bg-warning-subtle text-dark border-warning-subtle" : "bg-light text-dark"} border fw-normal" style="font-size:0.7rem; white-space:normal; text-align:left;"><i class="bi ${warn ? "bi-exclamation-triangle" : "bi-geo-alt-fill text-danger"} me-1"></i>${escapeHtml(locString)}</span>`;
+    }
+
+    function notify(icon, title, text) {
+        if (window.Swal) {
+            if (icon === "success") {
+                Swal.fire({ toast: true, position: "top-end", icon, title, text, timer: 2500, showConfirmButton: false, timerProgressBar: true });
+            } else {
+                Swal.fire({ icon, title, text, confirmButtonColor: "#0b5ed7" });
+            }
+        } else {
+            alert(title + (text ? "\n" + text : ""));
+        }
+    }
+
+    function showModal(id) { bootstrap.Modal.getOrCreateInstance(document.getElementById(id)).show(); }
+    function hideModal(id) { const m = bootstrap.Modal.getInstance(document.getElementById(id)); if (m) m.hide(); }
 
     /* =========================================================
-       ATTENDANCE STATUS
+       ATTENDANCE STATUS + LIVE TIMER
     ========================================================= */
-
     let currentPunchState = false;
+    let punchBusy = false;
+    let timerBase = 0;        // seconds worked today at the moment of the last status call
+    let timerStartedAt = 0;   // performance.now() of that moment
+    let timerRunning = false;
+    let timerHandle = null;
+    let lastStatus = null;
 
-
-        async function fetchAttendanceStatus() {
-            try {
-                const res = await apiRequest("/api/affiliate-attendance/status");
-                const btn = document.getElementById("btnPunchAction");
-                if (!btn) return;
-
-                btn.classList.remove("d-none");
-
-                if (res.isCheckedIn) {
-                    currentPunchState = true;
-                    btn.disabled = false;
-                    btn.classList.remove("btn-success", "btn-secondary");
-                    btn.classList.add("btn-danger");
-                    btn.innerHTML = `<i class="bi bi-stop-circle me-1"></i> Punch Out`;
-
-                    const inTime = formatTime(res.todayRecord?.punchInTime);
-                    const mapBadge = renderLocationBadge(res.todayRecord?.punchInLocation);
-
-                    document.getElementById("attStatusText").innerHTML = `
-                        <span class="text-success">
-                            <i class="bi bi-dot fs-3 align-middle"></i> Status: Punched In
-                        </span>
-                    `;
-                    document.getElementById("attSubText").innerHTML = `
-                        Punched in today at <b>${inTime}</b> | In Location: ${mapBadge}
-                    `;
-                } else {
-                    currentPunchState = false;
-                    btn.disabled = false;
-                    btn.classList.remove("btn-danger", "btn-secondary");
-                    btn.classList.add("btn-success");
-
-                    btn.innerHTML = `
-                        <i class="bi bi-fingerprint me-1"></i> Punch In
-                    `;
-
-                    if (res.todayRecord && res.todayRecord.punchOutTime) {
-                        const outTime = formatTime(res.todayRecord.punchOutTime);
-                        document.getElementById("attStatusText").innerHTML = `
-                            <span class="text-dark">Status: Ready to Punch In Again</span>
-                        `;
-                        document.getElementById("attSubText").innerHTML = `
-                            Last punch out today at <b>${outTime}</b> | Total logged today: <b>${res.todayRecord.totalHoursWorked || 0} hrs</b>
-                        `;
-                    } else {
-                        document.getElementById("attStatusText").innerHTML = `
-                            <span class="text-dark">Status: Ready to Punch In</span>
-                        `;
-                        document.getElementById("attSubText").innerHTML = `
-                            Click Punch In to start your shift.
-                        `;
-                    }
-                }
-
-                if (typeof window.checkHubVisibility === 'function') {
-                    window.checkHubVisibility();
-                }
-            } catch (error) {
-                console.error("Attendance status error:", error);
-            }
-        }
-
-    async function togglePunch() {
-
-        const actionType =
-            currentPunchState ? "Out" : "In";
-
-
-        const button =
-            document.getElementById("btnPunchAction");
-
-
-        button.disabled = true;
-
-
-        const originalText =
-            button.innerHTML;
-
-
-        button.innerHTML = `
-            <span class="spinner-border spinner-border-sm me-1"></span>
-            Processing...
-        `;
-
-
-        if (navigator.geolocation) {
-
-            navigator.geolocation.getCurrentPosition(
-
-                function (position) {
-
-                    const location =
-                        `${position.coords.latitude.toFixed(6)}, ${position.coords.longitude.toFixed(6)}`;
-
-
-                    sendPunchRequest(
-                        actionType,
-                        location
-                    );
-
-                },
-
-                function () {
-
-                    sendPunchRequest(
-                        actionType,
-                        "GPS Location Unavailable"
-                    );
-
-                },
-
-                {
-                    enableHighAccuracy: true,
-                    timeout: 10000,
-                    maximumAge: 0
-                }
-
-            );
-
-        }
-
-        else {
-
-            sendPunchRequest(
-                actionType,
-                "Geolocation Not Supported"
-            );
-
-        }
-
+    function tickTimer() {
+        const el = document.getElementById("attLiveTimerVal");
+        if (!el) return;
+        const extra = timerRunning ? (performance.now() - timerStartedAt) / 1000 : 0;
+        el.textContent = fmtClock(timerBase + extra);
     }
 
+    function applyHub(isCheckedIn) {
+        if (typeof window.applyHubState === "function") window.applyHubState(isCheckedIn);
+        else if (typeof window.checkHubVisibility === "function") window.checkHubVisibility();
+    }
 
-    async function sendPunchRequest(
-        action,
-        location
-    ) {
+    async function fetchAttendanceStatus() {
+        try {
+            const res = await apiRequest("/api/affiliate-attendance/status");
+            lastStatus = res;
+            const btn = document.getElementById("btnPunchAction");
+            if (!btn) return;
+            btn.classList.remove("d-none");
+            if (!punchBusy) btn.disabled = false;
+
+            const rec = res.todayRecord;
+            timerBase = (res.todayClosedSeconds || 0) + (res.activeSessionSeconds || 0);
+            timerStartedAt = performance.now();
+            timerRunning = !!res.isCheckedIn;
+            const timer = document.getElementById("attLiveTimer");
+            timer.classList.toggle("d-none", !rec);
+            tickTimer();
+            clearInterval(timerHandle);
+            if (timerRunning) timerHandle = setInterval(tickTimer, 1000);
+
+            const sessTxt = res.sessionCount > 1 ? ` <span class="text-muted">(${res.sessionCount} sessions today)</span>` : "";
+
+            if (res.isCheckedIn) {
+                currentPunchState = true;
+                btn.classList.remove("btn-success", "btn-secondary");
+                btn.classList.add("btn-danger");
+                if (!punchBusy) btn.innerHTML = `<i class="bi bi-stop-circle me-1"></i> Punch Out`;
+                document.getElementById("attStatusText").innerHTML = `<span class="text-success"><i class="bi bi-dot fs-3 align-middle"></i> Status: Punched In</span>`;
+                const inAt = res.activeSessionIn || rec?.punchInTime;
+                const inLoc = res.activeSessionLocation || rec?.punchInLocation;
+                const firstTxt = res.sessionCount > 1 ? ` <span class="text-muted">(first in today ${formatTime(rec?.punchInTime)}, ${res.sessionCount} sessions)</span>` : "";
+                document.getElementById("attSubText").innerHTML =
+                    `Punched in at <b>${formatTime(inAt)}</b>${firstTxt} | In Location: ${renderLocationBadge(inLoc)}`;
+            } else {
+                currentPunchState = false;
+                btn.classList.remove("btn-danger", "btn-secondary");
+                btn.classList.add("btn-success");
+                if (!punchBusy) btn.innerHTML = `<i class="bi bi-fingerprint me-1"></i> Punch In`;
+                if (rec && rec.punchOutTime) {
+                    document.getElementById("attStatusText").innerHTML = `<span class="text-dark">Status: Punched Out — ready to punch in again</span>`;
+                    document.getElementById("attSubText").innerHTML =
+                        `Last punch out today at <b>${formatTime(rec.punchOutTime)}</b>${sessTxt} | Total logged today: <b>${fmtHours(rec.totalHoursWorked)}</b>`;
+                } else {
+                    document.getElementById("attStatusText").innerHTML = `<span class="text-dark">Status: Not punched in yet</span>`;
+                    document.getElementById("attSubText").innerHTML = `Click <b>Punch In</b> to start your shift. Your location is recorded with each punch.`;
+                }
+            }
+
+            applyHub(!!res.isCheckedIn);
+            document.dispatchEvent(new CustomEvent("attendance:status", { detail: { isCheckedIn: !!res.isCheckedIn } }));
+        } catch (error) {
+            console.error("Attendance status error:", error);
+            if (error && error.status === 401) applyHub(false);
+        }
+    }
+
+    /* =========================================================
+       LOCATION (permission check, retries, fallbacks)
+    ========================================================= */
+    let permState = "unknown";      // granted | prompt | denied | unknown | unsupported | insecure
+    let permStatusObj = null;
+    let lastFix = null;             // { lat, lng, acc, at }
+    let pendingLocResolve = null;   // set while the help modal is open for a punch
+
+    function locSupported() { return "geolocation" in navigator; }
+
+    function setLocChip(state, text) {
+        const chip = document.getElementById("attLocChip");
+        if (!chip) return;
+        chip.dataset.state = state;
+        document.getElementById("attLocChipText").textContent = text;
+        const icon = chip.querySelector("i");
+        icon.className = "bi " + (state === "granted" ? "bi-geo-alt-fill" : state === "checking" ? "bi-geo-alt" : "bi-exclamation-triangle-fill");
+    }
+
+    function refreshLocChip() {
+        if (!locSupported()) return setLocChip("error", "Location not supported on this browser");
+        if (!window.isSecureContext) return setLocChip("error", "Location needs a secure (https) page");
+        if (permState === "granted") {
+            if (lastFix) return setLocChip("granted", "Location on" + (lastFix.acc ? ` (±${Math.round(lastFix.acc)} m)` : ""));
+            return setLocChip("granted", "Location allowed");
+        }
+        if (permState === "denied") return setLocChip("denied", "Location blocked — tap to fix");
+        if (permState === "prompt") return setLocChip("prompt", "Allow location access");
+        setLocChip("checking", "Location will be requested on punch");
+    }
+
+    async function readPermission() {
+        if (!locSupported()) { permState = "unsupported"; return permState; }
+        if (!window.isSecureContext) { permState = "insecure"; return permState; }
+        try {
+            if (navigator.permissions && navigator.permissions.query) {
+                if (!permStatusObj) {
+                    permStatusObj = await navigator.permissions.query({ name: "geolocation" });
+                    permStatusObj.onchange = onPermissionChange;
+                }
+                permState = permStatusObj.state;
+            }
+        } catch { permState = "unknown"; }
+        return permState;
+    }
+
+    function onPermissionChange() {
+        permState = permStatusObj.state;
+        refreshLocChip();
+        // User allowed location from browser settings while our help modal is open: continue automatically.
+        if (permState === "granted" && pendingLocResolve) {
+            document.getElementById("attLocGranted").classList.remove("d-none");
+            retryFromModal();
+        }
+        if (permState === "granted") warmUpLocation();
+    }
+
+    function getPositionOnce(opts) {
+        return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, opts));
+    }
+
+    // watchPosition often delivers a fix on phones where a single getCurrentPosition times out.
+    function watchForFix(ms) {
+        return new Promise((resolve, reject) => {
+            let done = false;
+            const id = navigator.geolocation.watchPosition(
+                pos => { if (!done) { done = true; navigator.geolocation.clearWatch(id); clearTimeout(t); resolve(pos); } },
+                err => { if (!done && err.code === 1) { done = true; navigator.geolocation.clearWatch(id); clearTimeout(t); reject(err); } },
+                { enableHighAccuracy: true, maximumAge: 0, timeout: ms }
+            );
+            const t = setTimeout(() => { if (!done) { done = true; navigator.geolocation.clearWatch(id); reject({ code: 3, message: "timeout" }); } }, ms);
+        });
+    }
+
+    function storeFix(pos) {
+        lastFix = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, at: Date.now() };
+        permState = "granted";
+        refreshLocChip();
+        return lastFix;
+    }
+
+    function setBtnProgress(text) {
+        const b = document.getElementById("btnPunchAction");
+        if (b && punchBusy) b.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>${text}`;
+    }
+
+    // Returns { ok: true, fix } or { ok: false, reason: "denied"|"unavailable"|"timeout"|"unsupported"|"insecure" }
+    async function acquireLocation() {
+        if (!locSupported()) return { ok: false, reason: "unsupported" };
+        if (!window.isSecureContext) return { ok: false, reason: "insecure" };
+        await readPermission();
+        if (permState === "denied") return { ok: false, reason: "denied" };
+
+        const attempts = [
+            () => getPositionOnce({ enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }),
+            () => getPositionOnce({ enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }),
+            () => watchForFix(15000)
+        ];
+        let lastErr = null;
+        for (let i = 0; i < attempts.length; i++) {
+            setBtnProgress(i === 0 ? "Getting location..." : `Getting location (try ${i + 1}/3)...`);
+            try {
+                return { ok: true, fix: storeFix(await attempts[i]()) };
+            } catch (err) {
+                lastErr = err;
+                if (err && err.code === 1) { permState = "denied"; refreshLocChip(); return { ok: false, reason: "denied" }; }
+                // A recent fix (last 10 minutes) is good enough when the GPS is slow right now.
+                if (lastFix && Date.now() - lastFix.at < 10 * 60 * 1000) return { ok: true, fix: lastFix };
+            }
+        }
+        return { ok: false, reason: lastErr && lastErr.code === 2 ? "unavailable" : "timeout" };
+    }
+
+    function warmUpLocation() {
+        if (permState !== "granted" || !locSupported()) return;
+        getPositionOnce({ enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 })
+            .then(storeFix)
+            .catch(() => getPositionOnce({ enableHighAccuracy: false, timeout: 20000, maximumAge: 300000 }).then(storeFix).catch(() => { }));
+    }
+
+    function browserSteps() {
+        const ua = navigator.userAgent || "";
+        const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        const isAndroid = /Android/i.test(ua);
+        const isSamsung = /SamsungBrowser/i.test(ua);
+        const isFirefox = /Firefox|FxiOS/i.test(ua);
+        const isEdge = /Edg\//i.test(ua);
+        if (isIOS) {
+            return `<div class="att-step-title"><i class="bi bi-apple me-1"></i>iPhone / iPad</div>
+                <ol><li>Open <b>Settings</b> &rarr; <b>Privacy &amp; Security</b> &rarr; <b>Location Services</b> and turn it <b>On</b>.</li>
+                <li>In the same list open <b>Safari Websites</b> (or <b>Chrome</b>) and choose <b>While Using the App</b>.</li>
+                <li>Back in the browser tap <b>aA</b> (or the site icon) in the address bar &rarr; <b>Website Settings</b> &rarr; <b>Location: Allow</b>.</li>
+                <li>Come back here and tap <b>Try again</b>.</li></ol>`;
+        }
+        if (isAndroid) {
+            return `<div class="att-step-title"><i class="bi bi-android2 me-1"></i>Android ${isSamsung ? "(Samsung Internet)" : "(Chrome)"}</div>
+                <ol><li>Swipe down from the top of the screen and turn <b>Location</b> on.</li>
+                <li>Tap the <b><i class="bi bi-sliders"></i> / <i class="bi bi-lock-fill"></i></b> icon next to the web address &rarr; <b>Permissions</b> (or <b>Site settings</b>) &rarr; <b>Location</b> &rarr; <b>Allow</b>.</li>
+                <li>If you don't see it: browser menu <b>&vellip;</b> &rarr; <b>Settings</b> &rarr; <b>Site settings</b> &rarr; <b>Location</b> &rarr; find this site and set <b>Allow</b>.</li>
+                <li>Come back here and tap <b>Try again</b>.</li></ol>`;
+        }
+        const name = isFirefox ? "Firefox" : isEdge ? "Edge" : "Chrome";
+        return `<div class="att-step-title"><i class="bi bi-laptop me-1"></i>Computer (${name})</div>
+            <ol><li>Click the <b><i class="bi bi-sliders"></i> / <i class="bi bi-lock-fill"></i></b> icon on the left of the web address.</li>
+            <li>Set <b>Location</b> to <b>Allow</b> (in ${name} you may need <b>Site settings</b> first).</li>
+            <li>On Windows also check <b>Settings &rarr; Privacy &amp; security &rarr; Location</b> is on; on Mac check <b>System Settings &rarr; Privacy &amp; Security &rarr; Location Services</b>.</li>
+            <li>Come back here and tap <b>Try again</b> (reload the page if it still says blocked).</li></ol>`;
+    }
+
+    function openLocationHelp(reason) {
+        const title = document.getElementById("attLocTitle");
+        const msg = document.getElementById("attLocMsg");
+        const steps = document.getElementById("attLocSteps");
+        document.getElementById("attLocGranted").classList.add("d-none");
+        const map = {
+            denied: ["Location is blocked", "Your browser has blocked location for this site, so it cannot ask again by itself. Please allow it using the steps below and tap Try again."],
+            unavailable: ["Can't find your location", "Your device could not get a GPS position. Make sure device Location / GPS is turned on, move near a window or outdoors, and try again."],
+            timeout: ["Location is taking too long", "The GPS did not respond in time. Turn on device Location (high accuracy), check your internet, and try again."],
+            unsupported: ["Location not supported", "This browser cannot share location. Please use the latest Chrome, Safari or Edge."],
+            insecure: ["Secure connection needed", "Location works only on the secure (https) site. Please open the site with https:// and try again."]
+        };
+        const m = map[reason] || map.timeout;
+        title.innerHTML = `<i class="bi bi-geo-alt-fill text-danger"></i> ${m[0]}`;
+        msg.textContent = m[1];
+        steps.innerHTML = (reason === "unsupported" || reason === "insecure") ? "" : browserSteps();
+        document.getElementById("attLocRetry").classList.toggle("d-none", reason === "unsupported" || reason === "insecure");
+        document.getElementById("attLocSkip").classList.toggle("d-none", !pendingLocResolve);
+        showModal("attLocModal");
+    }
+
+    function closeLocResolve(value) {
+        const r = pendingLocResolve;
+        pendingLocResolve = null;
+        hideModal("attLocModal");
+        if (r) r(value);
+    }
+
+    async function retryFromModal() {
+        const btn = document.getElementById("attLocRetry");
+        btn.disabled = true;
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Checking...`;
+        const result = await acquireLocation();
+        btn.disabled = false;
+        btn.innerHTML = `<i class="bi bi-arrow-repeat me-1"></i> Try again`;
+        if (result.ok) {
+            if (pendingLocResolve) closeLocResolve(result);
+            else { hideModal("attLocModal"); notify("success", "Location is on", "You can punch now."); }
+        } else {
+            openLocationHelp(result.reason);
+        }
+    }
+
+    // Ask for location; if it fails, show the help modal and wait for Try again / Skip / Cancel.
+    async function getLocationForPunch() {
+        const first = await acquireLocation();
+        if (first.ok) return first;
+        return new Promise(resolve => {
+            pendingLocResolve = resolve;
+            openLocationHelp(first.reason);
+        });
+    }
+
+    /* =========================================================
+       PUNCH
+    ========================================================= */
+    async function togglePunch() {
+        if (punchBusy) return;
+        const actionType = currentPunchState ? "Out" : "In";
+
+        if (actionType === "Out" && window.Swal) {
+            const worked = document.getElementById("attLiveTimerVal")?.textContent || "";
+            const ok = await Swal.fire({
+                icon: "question",
+                title: "Punch out now?",
+                text: worked ? `Time worked today: ${worked}` : "",
+                showCancelButton: true,
+                confirmButtonText: "Yes, punch out",
+                confirmButtonColor: "#dc3545",
+                cancelButtonText: "Cancel"
+            });
+            if (!ok.isConfirmed) return;
+        }
+
+        const button = document.getElementById("btnPunchAction");
+        punchBusy = true;
+        button.disabled = true;
+        setBtnProgress("Getting location...");
 
         try {
-
-            const res = await apiRequest(
-                "/api/affiliate-attendance/punch",
-                {
-                    method: "POST",
-
-                    body: JSON.stringify({
-
-                        action: action,
-
-                        location: location
-
-                    })
-
-                }
-            );
-
-
-            if (res.success) {
-
-                await fetchAttendanceStatus();
-
-                await loadAttendanceHistory();
-
-            }
-
-            else {
-
-                alert(
-                    res.message ||
-                    "Error processing attendance."
-                );
-
-            }
-
+            const loc = await getLocationForPunch();
+            if (!loc) return;   // cancelled
+            let location;
+            if (loc.ok) location = `${loc.fix.lat.toFixed(6)}, ${loc.fix.lng.toFixed(6)}`;
+            else location = loc.reason === "denied" ? "GPS Location Unavailable (permission blocked)"
+                          : loc.reason === "unsupported" ? "Geolocation Not Supported"
+                          : "GPS Location Unavailable";
+            setBtnProgress(actionType === "In" ? "Punching in..." : "Punching out...");
+            await sendPunchRequest(actionType, location);
+        } finally {
+            punchBusy = false;
+            button.disabled = false;
+            await fetchAttendanceStatus();
         }
-
-        catch (error) {
-
-            console.error(error);
-
-
-            alert(
-                error.data?.message ||
-                "Error processing attendance."
-            );
-
-
-            fetchAttendanceStatus();
-
-        }
-
     }
 
+    async function sendPunchRequest(action, location) {
+        try {
+            const res = await apiRequest("/api/affiliate-attendance/punch", {
+                method: "POST",
+                body: JSON.stringify({ action: action, location: location })
+            });
+            if (res && res.success) {
+                if (res.alreadyDone) notify("info", "Already punched in", res.message);
+                else notify("success", action === "In" ? "Punched in" : "Punched out",
+                    /^-?\d/.test(location) ? "Location recorded." : "Saved without GPS location.");
+                attData = null;  // popup data is stale now
+                document.dispatchEvent(new CustomEvent("attendance:changed", { detail: { action } }));
+            } else {
+                notify("error", "Attendance not saved", (res && res.message) || "Error processing attendance.");
+            }
+        } catch (error) {
+            console.error(error);
+            notify("error", "Attendance not saved", error?.data?.message || "Error processing attendance. Please check your internet and try again.");
+        }
+    }
 
+    // Used by the "Punch In Now" button on the locked Management Hub.
+    window.attendancePunchIn = function () {
+        document.getElementById("attWidgetCard")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (!currentPunchState) togglePunch();
+    };
 
     /* =========================================================
-       ATTENDANCE HISTORY
+       POPUP: PERIOD, SUMMARY, CALENDAR, DAY-WISE LOG
     ========================================================= */
+    let viewYear, viewMonth;      // month mode (0-based month)
+    let customRange = null;       // { from, to } ISO strings when a custom range is applied
+    let attData = null;
+    let attLoading = false;
+
+    function setThisMonth() {
+        const now = new Date();
+        viewYear = now.getFullYear();
+        viewMonth = now.getMonth();
+        customRange = null;
+    }
+
+    function currentRange() {
+        if (customRange) return customRange;
+        const from = new Date(viewYear, viewMonth, 1);
+        const to = new Date(viewYear, viewMonth + 1, 0);
+        return { from: isoDate(from), to: isoDate(to) };
+    }
+
+    function syncPeriodUi() {
+        const r = currentRange();
+        document.getElementById("filterFromDate").value = r.from;
+        document.getElementById("filterToDate").value = r.to;
+        document.getElementById("attPeriodLabel").textContent = customRange
+            ? formatDateDDMMYYYY(r.from) + " – " + formatDateDDMMYYYY(r.to)
+            : MONTHS_FULL[viewMonth] + " " + viewYear;
+        const now = new Date();
+        document.getElementById("attNextMonth").disabled = !customRange && (viewYear > now.getFullYear() || (viewYear === now.getFullYear() && viewMonth >= now.getMonth()));
+        document.getElementById("attThisMonth").classList.toggle("d-none", !customRange && viewYear === now.getFullYear() && viewMonth === now.getMonth());
+        document.getElementById("attRangeError").classList.add("d-none");
+    }
 
     async function loadAttendanceHistory() {
-
-        const fromDate =
-            document.getElementById("filterFromDate").value;
-
-
-        const toDate =
-            document.getElementById("filterToDate").value;
-
-
-        const month =
-            document.getElementById("filterMonth").value;
-
-
-        const year =
-            document.getElementById("filterYear").value;
-
-
-        const params =
-            new URLSearchParams();
-
-
-        if (fromDate)
-            params.append("fromDate", fromDate);
-
-
-        if (toDate)
-            params.append("toDate", toDate);
-
-
-        if (month)
-            params.append("month", month);
-
-
-        if (year)
-            params.append("year", year);
-
-
-        const url =
-            "/api/affiliate-attendance/history" +
-            (params.toString()
-                ? "?" + params.toString()
-                : "");
-
-
-        const tbody =
-            document.getElementById(
-                "attendanceTableBody"
-            );
-
-
+        if (attLoading) return;
+        attLoading = true;
+        syncPeriodUi();
+        const r = currentRange();
+        const tbody = document.getElementById("attendanceTableBody");
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Loading...</td></tr>`;
+        document.getElementById("attCalendar").innerHTML = `<div class="text-center text-muted py-4 small"><span class="spinner-border spinner-border-sm me-2"></span>Loading...</div>`;
         try {
-
-            const res =
-                await apiRequest(url);
-
-
-            if (
-                res.success &&
-                res.data &&
-                res.data.length > 0
-            ) {
-
-                let rows = "";
-
-
-                res.data.forEach(item => {
-
-                    const dateFormatted =
-                        formatDateDDMMYYYY(
-                            item.attendanceDate
-                        );
-
-
-                    const inTime =
-                        formatTime(
-                            item.punchInTime
-                        );
-
-
-                    const outTime =
-                        formatTime(
-                            item.punchOutTime
-                        );
-
-
-                    const inLocBadge =
-                        renderLocationBadge(
-                            item.punchInLocation
-                        );
-
-
-                    const outLocBadge =
-                        renderLocationBadge(
-                            item.punchOutLocation
-                        );
-
-
-                    const badge =
-                        item.status === "CheckedIn"
-
-                            ? `
-                                <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                    Active
-                                </span>
-                              `
-
-                            : `
-                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">
-                                    Completed
-                                    (${escapeHtml(item.punchOutMode || "User")})
-                                </span>
-                              `;
-
-
-                    rows += `
-                        <tr>
-
-                            <td class="fw-semibold text-dark">
-                                ${dateFormatted}
-                            </td>
-
-
-                            <td>
-
-                                ${inTime}
-
-                                <div class="mt-1">
-                                    ${inLocBadge}
-                                </div>
-
-                            </td>
-
-
-                            <td>
-
-                                ${outTime}
-
-                                <div class="mt-1">
-                                    ${outLocBadge}
-                                </div>
-
-                            </td>
-
-
-                            <td>
-                                <b>
-                                    ${item.totalHoursWorked || 0} hrs
-                                </b>
-                            </td>
-
-
-                            <td>
-                                ${badge}
-                            </td>
-
-                        </tr>
-                    `;
-
-                });
-
-
-                tbody.innerHTML = rows;
-
-            }
-
-            else {
-
-                tbody.innerHTML = `
-                    <tr>
-
-                        <td colspan="5"
-                            class="text-center text-muted py-4">
-
-                            <i class="bi bi-info-circle me-1"></i>
-
-                            No attendance logs found for selected filter.
-
-                        </td>
-
-                    </tr>
-                `;
-
-            }
-
+            const res = await apiRequest(`/api/affiliate-attendance/my-attendance?fromDate=${r.from}&toDate=${r.to}`);
+            attData = res;
+            renderSummary(res.summary);
+            renderCalendar(res.days || [], res.records || []);
+            renderDayWise(res.records || []);
+        } catch (error) {
+            console.error("Attendance history error:", error);
+            const msg = escapeHtml(error?.data?.message || "Unable to load attendance history.");
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">${msg}</td></tr>`;
+            document.getElementById("attCalendar").innerHTML = `<div class="text-center text-danger py-4 small">${msg}</div>`;
+        } finally {
+            attLoading = false;
         }
-
-        catch (error) {
-
-            console.error(
-                "Attendance history error:",
-                error
-            );
-
-
-            tbody.innerHTML = `
-                <tr>
-
-                    <td colspan="5"
-                        class="text-center text-danger py-4">
-
-                        Unable to load attendance history.
-
-                    </td>
-
-                </tr>
-            `;
-
-        }
-
     }
 
+    function renderSummary(s) {
+        s = s || {};
+        document.getElementById("attSumPresent").textContent = s.present ?? 0;
+        document.getElementById("attSumLeave").textContent = s.leave ?? 0;
+        document.getElementById("attSumPending").textContent = s.pendingLeave ?? 0;
+        document.getElementById("attSumAbsent").textContent = s.absent ?? 0;
+        document.getElementById("attSumHours").textContent = fmtHours(s.totalHours);
+        document.getElementById("attSumAvg").textContent = fmtHours(s.avgHours);
+        document.getElementById("attSumElapsed").textContent = s.elapsedDays ?? 0;
+        const pct = Math.max(0, Math.min(100, Number(s.attendancePercent || 0)));
+        document.getElementById("attSumPct").textContent = pct + "%";
+        const bar = document.getElementById("attSumBar");
+        bar.style.width = pct + "%";
+        bar.className = "progress-bar " + (pct >= 85 ? "bg-success" : pct >= 60 ? "bg-warning" : "bg-danger");
+    }
 
+    function renderCalendar(days, records) {
+        const host = document.getElementById("attCalendar");
+        if (!days.length) { host.innerHTML = `<div class="text-center text-muted py-4 small">No days in this range.</div>`; return; }
+        const hoursByDate = {};
+        records.forEach(r => { const p = parts(r.attendanceDate); if (p) hoursByDate[`${p.y}-${String(p.mo).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`] = r; });
+        const label = { Present: "Present", Leave: "Leave", LeavePending: "Pending", Absent: "Absent", Upcoming: "", Today: "Today" };
+        const todayIso = attData?.today;
 
-    /* =========================================================
-       RESET FILTER
-    ========================================================= */
+        let html = "", curKey = null;
+        const close = () => { if (curKey) html += `</div>`; };
+        days.forEach(d => {
+            const p = parts(d.date);
+            const key = p.y + "-" + p.mo;
+            if (key !== curKey) {
+                close();
+                curKey = key;
+                if (days.length > 31 || customRange) html += `<div class="att-month-title">${MONTHS_FULL[p.mo - 1]} ${p.y}</div>`;
+                html += `<div class="att-grid">` + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(w => `<div class="att-wd">${w}</div>`).join("");
+                const first = new Date(p.y, p.mo - 1, p.d).getDay();       // 0 = Sun
+                const lead = (first + 6) % 7;                                // Monday-first grid
+                for (let i = 0; i < lead; i++) html += `<div class="att-day blank"></div>`;
+            }
+            const rec = hoursByDate[d.date];
+            const hrs = rec ? `<span class="hrs text-muted">${fmtHours(rec.totalHoursWorked)}</span>` : "";
+            const cls = ["att-day", d.status, d.isSunday ? "sun" : "", d.date === todayIso ? "is-today" : ""].join(" ");
+            const tip = `${formatDateDDMMYYYY(d.date)} (${weekdayOf(d.date)}) — ${label[d.status] || "Upcoming"}${rec ? " — " + fmtHours(rec.totalHoursWorked) : ""}`;
+            html += `<div class="${cls}" data-date="${d.date}" title="${escapeHtml(tip)}"${d.status === "Present" ? ' role="button" tabindex="0"' : ""}>
+                        <span class="n">${p.d}</span><span class="s">${label[d.status] || ""}</span>${hrs}</div>`;
+        });
+        close();
+        host.innerHTML = html;
+    }
+
+    function sessionsHtml(r) {
+        const list = r.sessions || [];
+        if (!list.length) return `<div class="text-muted small">No session details for this day.</div>`;
+        let h = `<div class="att-sess"><span class="h">#</span><span class="h">In</span><span class="h">Out</span><span class="h hrs-col">Hours</span>`;
+        list.forEach((s, i) => {
+            h += `<span class="fw-semibold">${i + 1}</span>
+                  <span>${formatTime(s.punchInTime)}<div class="mt-1">${renderLocationBadge(s.punchInLocation)}</div></span>
+                  <span>${s.punchOutTime ? formatTime(s.punchOutTime) : '<span class="badge bg-success-subtle text-success border border-success-subtle">Running</span>'}${s.punchOutTime ? `<div class="mt-1">${renderLocationBadge(s.punchOutLocation)}</div>` : ""}</span>
+                  <span class="hrs-col fw-semibold">${s.punchOutTime ? fmtHours(s.sessionHours) : "-"}</span>`;
+        });
+        return h + `</div>`;
+    }
+
+    function renderDayWise(records) {
+        const tbody = document.getElementById("attendanceTableBody");
+        if (!records.length) {
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4"><i class="bi bi-info-circle me-1"></i>No attendance logs found for this period.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = records.map(item => {
+            const p = parts(item.attendanceDate);
+            const iso = p ? `${p.y}-${String(p.mo).padStart(2, "0")}-${String(p.d).padStart(2, "0")}` : "";
+            const badge = item.status === "CheckedIn"
+                ? `<span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>`
+                : item.punchOutMode === "System"
+                    ? `<span class="badge bg-warning-subtle text-dark border border-warning-subtle" title="You did not punch out; the system closed the day at midnight">Auto punch-out</span>`
+                    : `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Completed</span>`;
+            const n = (item.sessions || []).length;
+            return `<tr class="att-day-row" data-date="${iso}" data-id="${item.id}">
+                    <td data-label="Date" class="fw-semibold text-dark text-nowrap"><span class="att-chev text-muted me-1"><i class="bi bi-chevron-right"></i></span>${formatDateDDMMYYYY(item.attendanceDate)} <span class="text-muted fw-normal">${weekdayOf(item.attendanceDate)}</span></td>
+                    <td data-label="First In"><div>${formatTime(item.punchInTime)}</div><div class="mt-1">${renderLocationBadge(item.punchInLocation)}</div></td>
+                    <td data-label="Last Out"><div>${item.punchOutTime ? formatTime(item.punchOutTime) : "-"}</div>${item.punchOutTime ? `<div class="mt-1">${renderLocationBadge(item.punchOutLocation)}</div>` : ""}</td>
+                    <td data-label="Sessions" class="text-center">${n || 1}</td>
+                    <td data-label="Total Hrs"><b>${item.status === "CheckedIn" && !item.totalHoursWorked ? "Running" : fmtHours(item.totalHoursWorked)}</b></td>
+                    <td data-label="Status">${badge}</td>
+                </tr>
+                <tr class="att-sessions d-none" data-for="${item.id}"><td colspan="6" class="px-3 py-2">${sessionsHtml(item)}</td></tr>`;
+        }).join("");
+    }
+
+    function toggleDayRow(row, forceOpen) {
+        const det = document.querySelector(`#attendanceTableBody tr.att-sessions[data-for="${row.dataset.id}"]`);
+        if (!det) return;
+        const open = forceOpen === undefined ? det.classList.contains("d-none") : forceOpen;
+        det.classList.toggle("d-none", !open);
+        row.classList.toggle("open", open);
+    }
+
+    function openDayFromCalendar(date) {
+        const tab = document.getElementById("attendance-tab");
+        bootstrap.Tab.getOrCreateInstance(tab).show();
+        const row = document.querySelector(`#attendanceTableBody tr.att-day-row[data-date="${date}"]`);
+        if (!row) return;
+        toggleDayRow(row, true);
+        setTimeout(() => {
+            row.scrollIntoView({ behavior: "smooth", block: "center" });
+            row.classList.remove("att-flash"); void row.offsetWidth; row.classList.add("att-flash");
+        }, 200);
+    }
+
+    function applyCustomRange() {
+        const from = document.getElementById("filterFromDate").value;
+        const to = document.getElementById("filterToDate").value;
+        const err = document.getElementById("attRangeError");
+        if (!from || !to) { err.textContent = "Please select both From and To dates."; err.classList.remove("d-none"); return; }
+        if (to < from) { err.textContent = "To Date cannot be before From Date."; err.classList.remove("d-none"); return; }
+        const days = (new Date(to) - new Date(from)) / 86400000;
+        if (days > 366) { err.textContent = "Please select a range of one year or less."; err.classList.remove("d-none"); return; }
+        // A full single month behaves like month mode (arrows keep working)
+        const f = parts(from), t = parts(to);
+        if (f.d === 1 && f.y === t.y && f.mo === t.mo && t.d === new Date(t.y, t.mo, 0).getDate()) {
+            viewYear = f.y; viewMonth = f.mo - 1; customRange = null;
+        } else {
+            customRange = { from, to };
+        }
+        loadAttendanceHistory();
+    }
+
+    function shiftMonth(delta) {
+        if (customRange) {
+            const f = parts(customRange.from);
+            viewYear = f.y; viewMonth = f.mo - 1; customRange = null;
+        }
+        viewMonth += delta;
+        if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+        if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+        loadAttendanceHistory();
+    }
 
     function resetFilters() {
-
-        document.getElementById("filterFromDate").value = "";
-
-        document.getElementById("filterToDate").value = "";
-
-        document.getElementById("filterMonth").value = "";
-
-        document.getElementById("filterYear").value = "";
-
-
-        loadAttendanceHistory();
-
+        setThisMonth();
+        syncPeriodUi();
     }
 
-
-
     /* =========================================================
-       LEAVE HISTORY
+       LEAVES
     ========================================================= */
+    let leavesLoaded = false;
+
+    function leaveDays(from, to) {
+        const a = parts(from), b = parts(to);
+        if (!a || !b) return 0;
+        return Math.round((new Date(b.y, b.mo - 1, b.d) - new Date(a.y, a.mo - 1, a.d)) / 86400000) + 1;
+    }
 
     async function loadLeaveHistory() {
-
-        const tbody =
-            document.getElementById(
-                "leaveTableBody"
-            );
-
-
+        const tbody = document.getElementById("leaveTableBody");
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Loading...</td></tr>`;
         try {
-
-            const res =
-                await apiRequest(
-                    "/api/affiliate-attendance/leave/history"
-                );
-
-
-            if (
-                res.success &&
-                res.data &&
-                res.data.length > 0
-            ) {
-
-                let rows = "";
-
-
-                res.data.forEach(item => {
-
-                    const from =
-                        formatDateDDMMYYYY(
-                            item.fromDate
-                        );
-
-
-                    const to =
-                        formatDateDDMMYYYY(
-                            item.toDate
-                        );
-
-
-                    let statusBadge = "";
-
-
-                    if (item.status === "Approved") {
-
-                        statusBadge = `
-                            <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                Approved
-                            </span>
-                        `;
-
-                    }
-
-                    else if (item.status === "Rejected") {
-
-                        statusBadge = `
-                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
-                                Rejected
-                            </span>
-                        `;
-
-                    }
-
-                    else {
-
-                        statusBadge = `
-                            <span class="badge bg-warning-subtle text-dark border border-warning-subtle">
-                                Pending
-                            </span>
-                        `;
-
-                    }
-
-
-                    rows += `
-                        <tr>
-
-                            <td class="fw-semibold text-dark">
-                                ${from}
-                            </td>
-
-
-                            <td class="fw-semibold text-dark">
-                                ${to}
-                            </td>
-
-
-                            <td>
-                                ${escapeHtml(item.reason)}
-                            </td>
-
-
-                            <td class="text-muted">
-                                ${escapeHtml(item.adminRemarks || "N/A")}
-                            </td>
-
-
-                            <td>
-                                ${statusBadge}
-                            </td>
-
-                        </tr>
-                    `;
-
-                });
-
-
-                tbody.innerHTML = rows;
-
+            const res = await apiRequest("/api/affiliate-attendance/leave/history");
+            leavesLoaded = true;
+            const data = (res && res.data) || [];
+            const c = { Pending: 0, Approved: 0, Rejected: 0 };
+            data.forEach(x => { if (c[x.status] !== undefined) c[x.status]++; });
+            document.getElementById("attLeaveCounts").innerHTML = data.length
+                ? `<span class="badge rounded-pill bg-warning-subtle text-dark border border-warning-subtle px-3 py-2">Pending: ${c.Pending}</span>
+                   <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2">Approved: ${c.Approved}</span>
+                   <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-3 py-2">Rejected: ${c.Rejected}</span>` : "";
+            if (!data.length) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4"><i class="bi bi-info-circle me-1"></i>No leave requests yet.</td></tr>`;
+                return;
             }
-
-            else {
-
-                tbody.innerHTML = `
-                    <tr>
-
-                        <td colspan="5"
-                            class="text-center text-muted py-4">
-
-                            <i class="bi bi-info-circle me-1"></i>
-
-                            No leave requests found.
-
-                        </td>
-
-                    </tr>
-                `;
-
-            }
-
+            tbody.innerHTML = data.map(item => {
+                const badge = item.status === "Approved"
+                    ? `<span class="badge bg-success-subtle text-success border border-success-subtle">Approved</span>`
+                    : item.status === "Rejected"
+                        ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Rejected</span>`
+                        : `<span class="badge bg-warning-subtle text-dark border border-warning-subtle">Pending</span>`;
+                return `<tr>
+                        <td data-label="From" class="fw-semibold text-dark text-nowrap">${formatDateDDMMYYYY(item.fromDate)}</td>
+                        <td data-label="To" class="fw-semibold text-dark text-nowrap">${formatDateDDMMYYYY(item.toDate)}</td>
+                        <td data-label="Days" class="text-center">${leaveDays(item.fromDate, item.toDate)}</td>
+                        <td data-label="Reason" style="max-width:260px; white-space:normal;">${escapeHtml(item.reason)}</td>
+                        <td data-label="Admin Remarks" class="text-muted" style="white-space:normal;">${escapeHtml(item.adminRemarks || "-")}</td>
+                        <td data-label="Applied On" class="text-nowrap">${formatDateDDMMYYYY(item.createdDate)}</td>
+                        <td data-label="Status">${badge}</td>
+                    </tr>`;
+            }).join("");
+        } catch (error) {
+            console.error("Leave history error:", error);
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">Unable to load leave requests.</td></tr>`;
         }
-
-        catch (error) {
-
-            console.error(
-                "Leave history error:",
-                error
-            );
-
-
-            tbody.innerHTML = `
-                <tr>
-
-                    <td colspan="5"
-                        class="text-center text-danger py-4">
-
-                        Unable to load leave requests.
-
-                    </td>
-
-                </tr>
-            `;
-
-        }
-
     }
-
-
-
-    /* =========================================================
-       FLATPICKR
-    ========================================================= */
 
     let leaveFromPicker = null;
-
     let leaveToPicker = null;
 
+    function updateLeaveDays() {
+        const f = convertDDMMYYYYToISO(document.getElementById("txtLeaveFrom").value);
+        const t = convertDDMMYYYYToISO(document.getElementById("txtLeaveTo").value);
+        document.getElementById("txtLeaveDays").innerHTML = f && t && t >= f
+            ? `<i class="bi bi-calendar-range me-1"></i>Total <b>${leaveDays(f, t)}</b> day(s)` : "";
+    }
 
     function initializeLeaveDatePickers() {
-
+        if (typeof flatpickr === "undefined") {
+            // CDN blocked: fall back to the native date picker
+            ["txtLeaveFrom", "txtLeaveTo"].forEach(id => {
+                const el = document.getElementById(id);
+                el.type = "date"; el.readOnly = false; el.min = isoDate(new Date());
+                el.addEventListener("change", updateLeaveDays);
+            });
+            return;
+        }
         const today = new Date();
-
         today.setHours(0, 0, 0, 0);
-
-
-        leaveFromPicker =
-            flatpickr("#txtLeaveFrom", {
-
-                dateFormat: "d/m/Y",
-
-                minDate: today,
-
-                disableMobile: true,
-
-                allowInput: false,
-
-                onChange: function (selectedDates) {
-
-                    if (
-                        selectedDates &&
-                        selectedDates.length > 0
-                    ) {
-
-                        const selectedDate =
-                            selectedDates[0];
-
-
-                        leaveToPicker.set(
-                            "minDate",
-                            selectedDate
-                        );
-
-
-                        const currentTo =
-                            leaveToPicker.selectedDates[0];
-
-
-                        if (
-                            currentTo &&
-                            currentTo < selectedDate
-                        ) {
-
-                            leaveToPicker.clear();
-
-                        }
-
-                    }
-
+        leaveToPicker = flatpickr("#txtLeaveTo", { dateFormat: "d/m/Y", minDate: today, disableMobile: true, allowInput: false, onChange: updateLeaveDays });
+        leaveFromPicker = flatpickr("#txtLeaveFrom", {
+            dateFormat: "d/m/Y", minDate: today, disableMobile: true, allowInput: false,
+            onChange: function (selectedDates) {
+                if (selectedDates && selectedDates.length) {
+                    const sel = selectedDates[0];
+                    leaveToPicker.set("minDate", sel);
+                    const cur = leaveToPicker.selectedDates[0];
+                    if (!cur || cur < sel) leaveToPicker.setDate(sel, false);
                 }
-
-            });
-
-
-        leaveToPicker =
-            flatpickr("#txtLeaveTo", {
-
-                dateFormat: "d/m/Y",
-
-                minDate: today,
-
-                disableMobile: true,
-
-                allowInput: false
-
-            });
-
+                updateLeaveDays();
+            }
+        });
     }
 
+    function readLeaveDate(id) {
+        const el = document.getElementById(id);
+        return el.type === "date" ? el.value : convertDDMMYYYYToISO(el.value);
+    }
 
-
-    /* =========================================================
-       OPEN / CLOSE LEAVE MODAL
-    ========================================================= */
+    function showLeaveError(text) {
+        const box = document.getElementById("leaveFormError");
+        box.textContent = text;
+        box.classList.toggle("d-none", !text);
+    }
 
     function openApplyLeaveModal() {
-
-        const historyElement =
-            document.getElementById(
-                "attendanceHistoryModal"
-            );
-
-
-        const leaveElement =
-            document.getElementById(
-                "applyLeaveModal"
-            );
-
-
-        const historyModal =
-            bootstrap.Modal.getInstance(
-                historyElement
-            );
-
-
-        if (historyModal) {
-
-            historyModal.hide();
-
-        }
-
-
-        setTimeout(function () {
-
-            const leaveModal =
-                bootstrap.Modal.getOrCreateInstance(
-                    leaveElement
-                );
-
-
-            leaveModal.show();
-
-        }, 250);
-
+        showLeaveError("");
+        hideModal("attendanceHistoryModal");
+        setTimeout(() => showModal("applyLeaveModal"), 250);
     }
 
-
+    function backToLeaveTab() {
+        setTimeout(function () {
+            reopenOnLeaveTab = true;
+            showModal("attendanceHistoryModal");
+        }, 250);
+    }
+    let reopenOnLeaveTab = false;
 
     function closeApplyLeaveModal() {
-
-        const leaveElement =
-            document.getElementById(
-                "applyLeaveModal"
-            );
-
-
-        const leaveModal =
-            bootstrap.Modal.getInstance(
-                leaveElement
-            );
-
-
-        if (leaveModal) {
-
-            leaveModal.hide();
-
-        }
-
-
-        setTimeout(function () {
-
-            const historyElement =
-                document.getElementById(
-                    "attendanceHistoryModal"
-                );
-
-
-            const historyModal =
-                bootstrap.Modal.getOrCreateInstance(
-                    historyElement
-                );
-
-
-            historyModal.show();
-
-
-            // Leave tab activate
-
-            setTimeout(function () {
-
-                const leaveTab =
-                    document.getElementById(
-                        "leave-tab"
-                    );
-
-
-                if (leaveTab) {
-
-                    bootstrap.Tab
-                        .getOrCreateInstance(
-                            leaveTab
-                        )
-                        .show();
-
-                }
-
-            }, 100);
-
-        }, 250);
-
+        hideModal("applyLeaveModal");
+        backToLeaveTab();
     }
-
-
-
-    /* =========================================================
-       APPLY LEAVE
-    ========================================================= */
 
     async function submitLeave(e) {
-
         e.preventDefault();
+        const fromISO = readLeaveDate("txtLeaveFrom");
+        const toISO = readLeaveDate("txtLeaveTo");
+        const reason = document.getElementById("txtLeaveReason").value.trim();
+        const todayIso = isoDate(new Date());
 
+        if (!fromISO) return showLeaveError("Please select From Date.");
+        if (!toISO) return showLeaveError("Please select To Date.");
+        if (!reason) return showLeaveError("Please enter reason for leave.");
+        if (fromISO < todayIso) return showLeaveError("From Date cannot be before today.");
+        if (toISO < fromISO) return showLeaveError("To Date cannot be before From Date.");
+        showLeaveError("");
 
-        const fromValue =
-            document.getElementById(
-                "txtLeaveFrom"
-            ).value;
-
-
-        const toValue =
-            document.getElementById(
-                "txtLeaveTo"
-            ).value;
-
-
-        const reason =
-            document.getElementById(
-                "txtLeaveReason"
-            ).value.trim();
-
-
-        if (!fromValue) {
-
-            alert("Please select From Date.");
-
-            return;
-
-        }
-
-
-        if (!toValue) {
-
-            alert("Please select To Date.");
-
-            return;
-
-        }
-
-
-        if (!reason) {
-
-            alert("Please enter reason for leave.");
-
-            return;
-
-        }
-
-
-        const fromISO =
-            convertDDMMYYYYToISO(
-                fromValue
-            );
-
-
-        const toISO =
-            convertDDMMYYYYToISO(
-                toValue
-            );
-
-
-        if (!fromISO || !toISO) {
-
-            alert(
-                "Invalid date selected."
-            );
-
-            return;
-
-        }
-
-
-        /*
-          Client-side date validation
-        */
-
-        const fromDate =
-            new Date(fromISO + "T00:00:00");
-
-
-        const toDate =
-            new Date(toISO + "T00:00:00");
-
-
-        const today =
-            new Date();
-
-
-        today.setHours(0, 0, 0, 0);
-
-
-        if (fromDate < today) {
-
-            alert(
-                "From Date cannot be before today."
-            );
-
-            return;
-
-        }
-
-
-        if (toDate < today) {
-
-            alert(
-                "To Date cannot be before today."
-            );
-
-            return;
-
-        }
-
-
-        if (toDate < fromDate) {
-
-            alert(
-                "To Date cannot be before From Date."
-            );
-
-            return;
-
-        }
-
-
-        const button =
-            document.getElementById(
-                "btnSubmitLeave"
-            );
-
-
+        const button = document.getElementById("btnSubmitLeave");
         button.disabled = true;
-
-
-        button.innerHTML = `
-            <span class="spinner-border spinner-border-sm me-1"></span>
-            Submitting...
-        `;
-
-
+        button.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Submitting...`;
         try {
-
-            const res =
-                await apiRequest(
-                    "/api/affiliate-attendance/leave/apply",
-                    {
-
-                        method: "POST",
-
-                        body: JSON.stringify({
-
-                            fromDate: fromISO,
-
-                            toDate: toISO,
-
-                            reason: reason
-
-                        })
-
-                    }
-                );
-
-
-            if (res.success) {
-
-                alert(
-                    res.message ||
-                    "Leave application submitted successfully."
-                );
-
-
-                document
-                    .getElementById(
-                        "frmApplyLeave"
-                    )
-                    .reset();
-
-
-                if (leaveFromPicker) {
-
-                    leaveFromPicker.clear();
-
-                }
-
-
-                if (leaveToPicker) {
-
-                    leaveToPicker.clear();
-
-                }
-
-
-                const leaveModalElement =
-                    document.getElementById(
-                        "applyLeaveModal"
-                    );
-
-
-                const leaveModal =
-                    bootstrap.Modal.getInstance(
-                        leaveModalElement
-                    );
-
-
-                if (leaveModal) {
-
-                    leaveModal.hide();
-
-                }
-
-
+            const res = await apiRequest("/api/affiliate-attendance/leave/apply", {
+                method: "POST",
+                body: JSON.stringify({ fromDate: fromISO, toDate: toISO, reason: reason })
+            });
+            if (res && res.success) {
+                document.getElementById("frmApplyLeave").reset();
+                if (leaveFromPicker) leaveFromPicker.clear();
+                if (leaveToPicker) { leaveToPicker.clear(); leaveToPicker.set("minDate", new Date().setHours(0, 0, 0, 0)); }
+                updateLeaveDays();
+                hideModal("applyLeaveModal");
+                notify("success", "Leave request submitted", "Admin will review it soon.");
+                attData = null;
+                document.dispatchEvent(new CustomEvent("attendance:changed", { detail: { action: "leave" } }));
                 await loadLeaveHistory();
-
-
-                /*
-                  History modal dobara open
-                */
-
-                setTimeout(function () {
-
-                    const historyElement =
-                        document.getElementById(
-                            "attendanceHistoryModal"
-                        );
-
-
-                    const historyModal =
-                        bootstrap.Modal.getOrCreateInstance(
-                            historyElement
-                        );
-
-
-                    historyModal.show();
-
-
-                    setTimeout(function () {
-
-                        const leaveTab =
-                            document.getElementById(
-                                "leave-tab"
-                            );
-
-
-                        if (leaveTab) {
-
-                            bootstrap.Tab
-                                .getOrCreateInstance(
-                                    leaveTab
-                                )
-                                .show();
-
-                        }
-
-                    }, 100);
-
-                }, 250);
-
+                backToLeaveTab();
+            } else {
+                showLeaveError((res && res.message) || "Unable to submit leave request.");
             }
-
-            else {
-
-                alert(
-                    res.message ||
-                    "Unable to submit leave request."
-                );
-
-            }
-
-        }
-
-        catch (error) {
-
-            console.error(
-                "Leave apply error:",
-                error
-            );
-
-
-            console.error(
-                "API response:",
-                error.data
-            );
-
-
-            alert(
-                error.data?.message ||
-                "Error submitting leave application."
-            );
-
-        }
-
-        finally {
-
+        } catch (error) {
+            console.error("Leave apply error:", error);
+            showLeaveError(error?.data?.message || "Error submitting leave application.");
+        } finally {
             button.disabled = false;
-
-            button.innerHTML =
-                "Submit Leave Request";
-
+            button.innerHTML = "Submit Leave Request";
         }
-
     }
-
-
 
     /* =========================================================
        INITIALIZE
     ========================================================= */
+    document.addEventListener("DOMContentLoaded", function () {
+        setThisMonth();
+        syncPeriodUi();
 
-    document.addEventListener(
-        "DOMContentLoaded",
-        function () {
+        // Only the status is needed on page load; popup data loads when the popup opens.
+        fetchAttendanceStatus();
+        initializeLeaveDatePickers();
 
-            /*
-              IMPORTANT:
-              Ab yahan jQuery ki koi dependency nahi hai.
-            */
+        readPermission().then(state => {
+            refreshLocChip();
+            if (state === "granted") warmUpLocation();
+        });
 
-            fetchAttendanceStatus();
+        // Refresh status every minute while the page is visible (midnight auto-checkout, other tabs),
+        // and right away when the user comes back to the tab.
+        setInterval(() => { if (!document.hidden && !punchBusy) fetchAttendanceStatus(); }, 60000);
+        document.addEventListener("visibilitychange", () => {
+            if (!document.hidden && !punchBusy) { fetchAttendanceStatus(); readPermission().then(refreshLocChip); }
+        });
 
-            loadAttendanceHistory();
+        document.getElementById("btnPunchAction").addEventListener("click", togglePunch);
+        document.getElementById("attLocChip").addEventListener("click", function () {
+            if (permState === "granted" || this.dataset.state === "checking") return;
+            if (permState === "prompt") { acquireLocation().then(r => { if (!r.ok) openLocationHelp(r.reason); else notify("success", "Location is on", "You can punch now."); }); return; }
+            openLocationHelp(permState === "denied" ? "denied" : permState === "unsupported" ? "unsupported" : permState === "insecure" ? "insecure" : "timeout");
+        });
+        document.getElementById("attLocRetry").addEventListener("click", retryFromModal);
+        document.getElementById("attLocSkip").addEventListener("click", () => closeLocResolve({ ok: false, reason: permState === "denied" ? "denied" : "unavailable" }));
+        document.getElementById("attLocModal").addEventListener("hidden.bs.modal", () => { if (pendingLocResolve) closeLocResolve(null); });
 
-            loadLeaveHistory();
+        const histModal = document.getElementById("attendanceHistoryModal");
+        document.getElementById("btnAttendanceRecords").addEventListener("click", () => showModal("attendanceHistoryModal"));
+        histModal.addEventListener("show.bs.modal", function () {
+            if (reopenOnLeaveTab) {
+                bootstrap.Tab.getOrCreateInstance(document.getElementById("leave-tab")).show();
+                reopenOnLeaveTab = false;
+            }
+            if (!attData) loadAttendanceHistory();
+            if (!leavesLoaded) loadLeaveHistory();
+        });
+        histModal.addEventListener("hidden.bs.modal", function () {
+            // Next open starts again on this month, on the Calendar tab, with fresh data
+            resetFilters();
+            attData = null;
+            leavesLoaded = false;
+            bootstrap.Tab.getOrCreateInstance(document.getElementById("calendar-tab")).show();
+        });
 
-            initializeLeaveDatePickers();
+        document.getElementById("btnFilterAttendance").addEventListener("click", applyCustomRange);
+        document.getElementById("btnResetFilters").addEventListener("click", () => { resetFilters(); loadAttendanceHistory(); });
+        document.getElementById("attThisMonth").addEventListener("click", () => { resetFilters(); loadAttendanceHistory(); });
+        document.getElementById("attPrevMonth").addEventListener("click", () => shiftMonth(-1));
+        document.getElementById("attNextMonth").addEventListener("click", () => shiftMonth(1));
 
-                // === YAHAN YE NEW CODE ADD KARDENA HAI ===
-                document
-                    .getElementById("attendanceHistoryModal")
-                    .addEventListener("hidden.bs.modal", function() {
-                        resetFilters();
-                    });
-                // ==========================================
+        document.getElementById("attCalendar").addEventListener("click", e => {
+            const cell = e.target.closest(".att-day.Present");
+            if (cell) openDayFromCalendar(cell.dataset.date);
+        });
+        document.getElementById("attCalendar").addEventListener("keydown", e => {
+            const cell = e.target.closest(".att-day.Present");
+            if (cell && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDayFromCalendar(cell.dataset.date); }
+        });
+        document.getElementById("attendanceTableBody").addEventListener("click", e => {
+            if (e.target.closest("a")) return;
+            const row = e.target.closest("tr.att-day-row");
+            if (row) toggleDayRow(row);
+        });
 
-            /* Punch */
-
-            document
-                .getElementById(
-                    "btnPunchAction"
-                )
-                .addEventListener(
-                    "click",
-                    togglePunch
-                );
-
-
-            /* Attendance Records */
-
-            document
-                .getElementById(
-                    "btnAttendanceRecords"
-                )
-                .addEventListener(
-                    "click",
-                    function () {
-
-                        const modalElement =
-                            document.getElementById(
-                                "attendanceHistoryModal"
-                            );
-
-
-                        const modal =
-                            bootstrap.Modal
-                                .getOrCreateInstance(
-                                    modalElement
-                                );
-
-
-                        modal.show();
-
-                    }
-                );
-
-
-            /* Attendance Filter */
-
-            document
-                .getElementById(
-                    "btnFilterAttendance"
-                )
-                .addEventListener(
-                    "click",
-                    loadAttendanceHistory
-                );
-
-
-            /* Reset */
-
-            document
-                .getElementById(
-                    "btnResetFilters"
-                )
-                .addEventListener(
-                    "click",
-                    resetFilters
-                );
-
-
-            /* Open Leave */
-
-            document
-                .getElementById(
-                    "btnOpenApplyLeave"
-                )
-                .addEventListener(
-                    "click",
-                    openApplyLeaveModal
-                );
-
-
-            /* Close Leave */
-
-            document
-                .getElementById(
-                    "btnCloseLeaveModal"
-                )
-                .addEventListener(
-                    "click",
-                    closeApplyLeaveModal
-                );
-
-
-            /* Submit Leave */
-
-            document
-                .getElementById(
-                    "frmApplyLeave"
-                )
-                .addEventListener(
-                    "submit",
-                    submitLeave
-                );
-
-        }
-    );
-
-
+        document.getElementById("btnOpenApplyLeave").addEventListener("click", openApplyLeaveModal);
+        document.getElementById("btnCloseLeaveModal").addEventListener("click", closeApplyLeaveModal);
+        document.getElementById("frmApplyLeave").addEventListener("submit", submitLeave);
+        ["txtLeaveFrom", "txtLeaveTo", "txtLeaveReason"].forEach(id =>
+            document.getElementById(id).addEventListener("input", () => showLeaveError("")));
+    });
 })();
-
 </script>

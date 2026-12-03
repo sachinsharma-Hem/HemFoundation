@@ -55,12 +55,44 @@ namespace HemFoundation.Controllers.Api
 
             bool isCheckedIn = attendance != null && attendance.Status == "CheckedIn";
 
+            // Today's sessions: closed hours + running session, so the widget can show a live timer.
+            double closedHours = 0;
+            long activeSessionSeconds = 0;
+            int sessionCount = 0;
+            DateTime? activeSessionIn = null;
+            string? activeSessionLocation = null;
+            if (attendance != null)
+            {
+                var sessions = await _context.AffiliatePunchLogs
+                    .AsNoTracking()
+                    .Where(x => x.AttendanceId == attendance.Id && !x.IsDeleted)
+                    .Select(x => new { x.PunchInTime, x.PunchInLocation, x.PunchOutTime, x.SessionHours })
+                    .ToListAsync();
+                sessionCount = sessions.Count;
+                closedHours = sessions.Where(s => s.PunchOutTime != null).Sum(s => s.SessionHours);
+                if (isCheckedIn)
+                {
+                    var open = sessions.Where(s => s.PunchOutTime == null).OrderByDescending(s => s.PunchInTime).FirstOrDefault();
+                    var since = open?.PunchInTime ?? attendance.PunchInTime;
+                    activeSessionIn = since;
+                    activeSessionLocation = open?.PunchInLocation ?? attendance.PunchInLocation;
+                    if (since.HasValue && istNow > since.Value)
+                        activeSessionSeconds = (long)(istNow - since.Value).TotalSeconds;
+                }
+            }
+
             return Ok(new
             {
                 success = true,
                 isCheckedIn = isCheckedIn,
                 todayRecord = attendance,
-                lastRecord = lastRecord
+                lastRecord = lastRecord,
+                serverTime = istNow,
+                sessionCount,
+                activeSessionIn,
+                activeSessionLocation,
+                todayClosedSeconds = (long)Math.Round(closedHours * 3600),
+                activeSessionSeconds
             });
         }
 
@@ -76,10 +108,22 @@ namespace HemFoundation.Controllers.Api
             var attendance = await _context.AffiliateAttendances
                 .FirstOrDefaultAsync(x => x.AffiliateId == affId && x.AttendanceDate == todayIST && !x.IsDeleted);
 
+            if (model == null || (model.Action != "In" && model.Action != "Out"))
+                return BadRequest(new { success = false, message = "Invalid punch action." });
+
+            model.Location = string.IsNullOrWhiteSpace(model.Location) ? null : model.Location.Trim();
+            if (model.Location != null && model.Location.Length > 250) model.Location = model.Location.Substring(0, 250);
+
             try
             {
                 if (model.Action == "In")
                 {
+                    // Double click / second tab: already punched in, do not open a second session.
+                    if (attendance != null && attendance.Status == "CheckedIn")
+                    {
+                        return Ok(new { success = true, alreadyDone = true, message = "You are already punched in.", record = attendance });
+                    }
+
                     if (attendance == null)
                     {
                         attendance = new AffiliateAttendance
@@ -338,7 +382,7 @@ namespace HemFoundation.Controllers.Api
                 });
             }
 
-            if (model.FromDate.Date < DateTime.Today)
+            if (model.FromDate.Date < GetIstTime().Date)
             {
                 return BadRequest(new
                 {
@@ -433,6 +477,13 @@ namespace HemFoundation.Controllers.Api
         }
         #region ADMIN ATTENDANCE ENDPOINTS
 
+        // Admin endpoints: the JWT alone is not enough (an affiliate also has one),
+        // the caller must have an admin session, same as the admin pages that use them.
+        private bool IsAdminSession() =>
+            HttpContext.Session.GetString("IsAdminLoggedIn") == "true"
+            && !string.IsNullOrEmpty(HttpContext.Session.GetString("AdminId")); // portal users (affiliates) never have AdminId
+        private IActionResult AdminOnly() => StatusCode(403, new { success = false, message = "Admin access required. Please log in again as admin." });
+
         private static DateTime GetIstTimeForAdmin()
         {
             TimeZoneInfo istZone = OperatingSystem.IsWindows()
@@ -449,6 +500,8 @@ namespace HemFoundation.Controllers.Api
         [HttpGet("admin/affiliates-list")]
         public async Task<IActionResult> GetAffiliatesList()
         {
+            if (!IsAdminSession()) return AdminOnly();
+
             var list = await _context.View_HF_Affiliate
                 .AsNoTracking()
                 .Where(x => x.SchoolCount >= 5)
@@ -478,6 +531,8 @@ namespace HemFoundation.Controllers.Api
         public async Task<IActionResult> GetAdminDashboardStats(
             [FromQuery] DateTime? filterDate)
         {
+            if (!IsAdminSession()) return AdminOnly();
+
             var targetDate = filterDate?.Date ?? GetIstTimeForAdmin().Date;
 
             var affiliateIds = await _context.View_HF_Affiliate
@@ -521,6 +576,8 @@ namespace HemFoundation.Controllers.Api
             [FromQuery] DateTime? toDate,
             [FromQuery] long? affiliateId)
         {
+            if (!IsAdminSession()) return AdminOnly();
+
             // --------------------------------------------------------
             // 1. Affiliate master list
             // --------------------------------------------------------
@@ -684,6 +741,19 @@ namespace HemFoundation.Controllers.Api
             // --------------------------------------------------------
             // 6. Summary
             // --------------------------------------------------------
+            // Approved / pending leaves of these affiliates in the range, so leave days are not shown as absent
+            var todayIst = GetIstTimeForAdmin().Date;
+            var rangeFrom = fromDate?.Date;
+            var rangeTo = toDate?.Date;
+            var affIdsForLeave = affiliates.Select(a => a.AffiliateId).ToList();
+            var rangeLeaves = (rangeFrom.HasValue && rangeTo.HasValue && rangeTo >= rangeFrom)
+                ? await _context.AffiliateLeaves.AsNoTracking()
+                    .Where(x => !x.IsDeleted && x.Status != "Rejected" && affIdsForLeave.Contains(x.AffiliateId)
+                                && x.FromDate <= rangeTo.Value && x.ToDate >= rangeFrom.Value)
+                    .Select(x => new { x.AffiliateId, x.FromDate, x.ToDate, x.Status })
+                    .ToListAsync()
+                : new();
+
             var affiliateWiseSummary = affiliates
                 .Select(affiliate =>
                 {
@@ -692,23 +762,25 @@ namespace HemFoundation.Controllers.Api
                             l.AffiliateId == affiliate.AffiliateId)
                         .ToList();
 
+                    var presentSet = userLogs.Select(x => x.AttendanceDate.Date).ToHashSet();
+                    int presentDays = presentSet.Count;
+                    int leaveDays = 0, pendingDays = 0, absentDays = 0;
 
-                    int presentDays = userLogs
-                        .Select(x => x.AttendanceDate.Date)
-                        .Distinct()
-                        .Count();
-
-
-                    int absentDays =
-                        totalDaysInRange > 0
-                            ? totalDaysInRange - presentDays
-                            : 0;
-
+                    if (totalDaysInRange > 0 && rangeFrom.HasValue && rangeTo.HasValue)
+                    {
+                        var spans = rangeLeaves
+                            .Where(l => l.AffiliateId == affiliate.AffiliateId)
+                            .Select(l => new LeaveSpan { FromDate = l.FromDate, ToDate = l.ToDate, Status = l.Status })
+                            .ToList();
+                        var c = CountDays(rangeFrom.Value, rangeTo.Value, todayIst, presentSet, spans, false);
+                        leaveDays = c.Leave;
+                        pendingDays = c.PendingLeave;
+                        absentDays = c.Absent;
+                    }
 
                     var matchedUser = users
                         .FirstOrDefault(u =>
                             u.UserID == affiliate.AffiliateId);
-
 
                     return new
                     {
@@ -724,13 +796,20 @@ namespace HemFoundation.Controllers.Api
 
                         TotalDaysPresent = presentDays,
 
-                        TotalDaysAbsent =
-                            absentDays < 0 ? 0 : absentDays,
+                        TotalDaysLeave = leaveDays,
+
+                        TotalDaysPendingLeave = pendingDays,
+
+                        TotalDaysAbsent = absentDays,
 
                         TotalHours = Math.Round(
                             userLogs.Sum(x =>
                                 x.TotalHoursWorked),
-                            2)
+                            2),
+
+                        AvgHours = presentDays > 0
+                            ? Math.Round(userLogs.Sum(x => x.TotalHoursWorked) / presentDays, 2)
+                            : 0
                     };
                 })
                 .OrderByDescending(x => x.TotalHours)
@@ -747,57 +826,237 @@ namespace HemFoundation.Controllers.Api
 
         #endregion
 
+        // ============================================================
+        // AFFILIATE - DAY STATUS HELPERS (shared by my-summary and my-attendance)
+        // ============================================================
+        private sealed class LeaveSpan
+        {
+            public long Id { get; set; }
+            public DateTime FromDate { get; set; }
+            public DateTime ToDate { get; set; }
+            public string Status { get; set; } = "Pending";
+            public string Reason { get; set; } = "";
+            public string? AdminRemarks { get; set; }
+            public DateTime CreatedDate { get; set; }
+        }
+
+        private sealed class DayCounts
+        {
+            public int ElapsedDays, Present, Leave, PendingLeave, Absent, Upcoming, UpcomingLeave;
+            public List<object> Days { get; } = new();
+        }
+
+        // Present = any punch that day. Approved leave counts only on days without a punch.
+        // Today is not "Absent" until it is over; days after today are "Upcoming", never absent.
+        private static DayCounts CountDays(DateTime start, DateTime end, DateTime today, HashSet<DateTime> presentDates, List<LeaveSpan> leaves, bool withDays)
+        {
+            var c = new DayCounts();
+            for (var d = start; d <= end; d = d.AddDays(1))
+            {
+                bool present = presentDates.Contains(d);
+                bool approved = leaves.Any(l => l.Status == "Approved" && l.FromDate.Date <= d && l.ToDate.Date >= d);
+                bool pending = !approved && leaves.Any(l => l.Status == "Pending" && l.FromDate.Date <= d && l.ToDate.Date >= d);
+                string status;
+                if (present) status = "Present";
+                else if (approved) status = "Leave";
+                else if (pending) status = "LeavePending";
+                else if (d > today) status = "Upcoming";
+                else if (d == today) status = "Today";
+                else status = "Absent";
+
+                if (d <= today && status != "Today") c.ElapsedDays++;
+                switch (status)
+                {
+                    case "Present": c.Present++; break;
+                    case "Leave": if (d <= today) c.Leave++; else { c.Upcoming++; c.UpcomingLeave++; } break;
+                    case "LeavePending": if (d <= today) c.PendingLeave++; else c.Upcoming++; break;
+                    case "Absent": c.Absent++; break;
+                    case "Upcoming": c.Upcoming++; break;
+                }
+                if (withDays) c.Days.Add(new { date = d.ToString("yyyy-MM-dd"), status, isSunday = d.DayOfWeek == DayOfWeek.Sunday });
+            }
+            return c;
+        }
+
+        private async Task<List<LeaveSpan>> LoadLeavesAsync(long affId, DateTime start, DateTime end)
+        {
+            return await _context.AffiliateLeaves
+                .AsNoTracking()
+                .Where(x => x.AffiliateId == affId && !x.IsDeleted && x.FromDate <= end && x.ToDate >= start)
+                .OrderByDescending(x => x.FromDate)
+                .Select(x => new LeaveSpan
+                {
+                    Id = x.Id,
+                    FromDate = x.FromDate,
+                    ToDate = x.ToDate,
+                    Status = x.Status,
+                    Reason = x.Reason,
+                    AdminRemarks = x.AdminRemarks,
+                    CreatedDate = x.CreatedDate
+                })
+                .ToListAsync();
+        }
+
+        private (DateTime start, DateTime end, string? error) ResolveRange(DateTime? fromDate, DateTime? toDate, DateTime today)
+        {
+            var start = fromDate?.Date ?? new DateTime(today.Year, today.Month, 1);
+            var end = toDate?.Date ?? new DateTime(today.Year, today.Month, DateTime.DaysInMonth(today.Year, today.Month));
+            if (end < start) return (start, end, "To Date cannot be before From Date.");
+            if ((end - start).TotalDays > 366) return (start, end, "Please select a range of one year or less.");
+            return (start, end, null);
+        }
+
         [HttpGet("my-summary")]
         public async Task<IActionResult> GetMySummary([FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate)
         {
             long affId = await GetCurrentAffiliateIdAsync();
             if (affId == 0) return Unauthorized(new { success = false, message = "Affiliate not found." });
 
-            var start = fromDate?.Date ?? new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
-            var end = toDate?.Date ?? start.AddMonths(1).AddDays(-1);
+            var today = GetIstTime().Date;
+            var (start, end, error) = ResolveRange(fromDate, toDate, today);
+            if (error != null) return BadRequest(new { success = false, message = error });
 
-            int totalRangeDays = (int)(end - start).TotalDays + 1;
-
-            // Fetch Present Days (Unique attendance dates)
-            var presentDays = await _context.AffiliateAttendances
+            var records = await _context.AffiliateAttendances
+                .AsNoTracking()
                 .Where(x => x.AffiliateId == affId && !x.IsDeleted && x.AttendanceDate >= start && x.AttendanceDate <= end)
-                .Select(x => x.AttendanceDate.Date)
-                .Distinct()
-                .CountAsync();
-
-            // Fetch Approved Leaves falling in range
-            var approvedLeaves = await _context.AffiliateLeaves
-                .Where(x => x.AffiliateId == affId && !x.IsDeleted && x.Status == "Approved" && x.FromDate <= end && x.ToDate >= start)
+                .Select(x => new { x.AttendanceDate, x.TotalHoursWorked })
                 .ToListAsync();
 
-            int leaveDays = 0;
-            foreach (var leave in approvedLeaves)
-            {
-                var lStart = leave.FromDate < start ? start : leave.FromDate;
-                var lEnd = leave.ToDate > end ? end : leave.ToDate;
-                if (lStart <= lEnd)
-                {
-                    leaveDays += (int)(lEnd - lStart).TotalDays + 1;
-                }
-            }
+            var leaves = await LoadLeavesAsync(affId, start, end);
+            var counts = CountDays(start, end, today, records.Select(r => r.AttendanceDate.Date).ToHashSet(), leaves, false);
 
-            int absentDays = totalRangeDays - presentDays - leaveDays;
-            if (absentDays < 0) absentDays = 0;
-
-            // Fetch Affiliate details for Name & ID
-            var affiliate = await _context.Users.FirstOrDefaultAsync(a => a.UserID == affId);
-            string affName = affiliate != null ? $"{affiliate.FirstName} {affiliate.LastName}" : "Affiliate";
+            var affiliate = await _context.Users.AsNoTracking().FirstOrDefaultAsync(a => a.UserID == affId);
+            string affName = affiliate != null ? $"{affiliate.FirstName} {affiliate.LastName}".Trim() : "Affiliate";
             string affCode = affiliate?.UserCode ?? affId.ToString();
+
+            double totalHours = Math.Round(records.Sum(r => r.TotalHoursWorked), 2);
+            return Ok(new
+            {
+                success = true,
+                totalDays = counts.ElapsedDays,
+                presentCount = counts.Present,
+                leaveCount = counts.Leave,
+                absentCount = counts.Absent,
+                pendingLeaveCount = counts.PendingLeave,
+                totalHours,
+                attendancePercent = counts.ElapsedDays > 0 ? Math.Round((counts.Present + counts.Leave) * 100.0 / counts.ElapsedDays, 1) : 0,
+                affiliateName = affName,
+                affiliateCode = affCode
+            });
+        }
+
+        // ============================================================
+        // AFFILIATE - FULL ATTENDANCE VIEW FOR A DATE RANGE (one call:
+        // day calendar, punch records with all sessions, leaves, summary)
+        // ============================================================
+        [HttpGet("my-attendance")]
+        public async Task<IActionResult> GetMyAttendance([FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate)
+        {
+            long affId = await GetCurrentAffiliateIdAsync();
+            if (affId == 0) return Unauthorized(new { success = false, message = "Affiliate not found." });
+
+            var istNow = GetIstTime();
+            var today = istNow.Date;
+            var (start, end, error) = ResolveRange(fromDate, toDate, today);
+            if (error != null) return BadRequest(new { success = false, message = error });
+
+            var records = await _context.AffiliateAttendances
+                .AsNoTracking()
+                .Where(x => x.AffiliateId == affId && !x.IsDeleted && x.AttendanceDate >= start && x.AttendanceDate <= end)
+                .OrderByDescending(x => x.AttendanceDate)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.AttendanceDate,
+                    x.PunchInTime,
+                    x.PunchInLocation,
+                    x.PunchOutTime,
+                    x.PunchOutLocation,
+                    x.Status,
+                    x.PunchOutMode,
+                    x.TotalHoursWorked
+                })
+                .ToListAsync();
+
+            var ids = records.Select(r => (long)r.Id).ToList();
+            var sessions = ids.Count == 0
+                ? new List<AffiliatePunchLog>()
+                : await _context.AffiliatePunchLogs
+                    .AsNoTracking()
+                    .Where(x => ids.Contains(x.AttendanceId) && !x.IsDeleted)
+                    .OrderBy(x => x.PunchInTime)
+                    .ToListAsync();
+            var byAttendance = sessions.GroupBy(s => s.AttendanceId).ToDictionary(g => g.Key, g => g.ToList());
+
+            var leaves = await LoadLeavesAsync(affId, start, end);
+            var counts = CountDays(start, end, today, records.Select(r => r.AttendanceDate.Date).ToHashSet(), leaves, true);
+            double totalHours = Math.Round(records.Sum(r => r.TotalHoursWorked), 2);
+
+            var data = records.Select(r =>
+            {
+                byAttendance.TryGetValue(r.Id, out var list);
+                list ??= new List<AffiliatePunchLog>();
+                return new
+                {
+                    r.Id,
+                    r.AttendanceDate,
+                    r.PunchInTime,
+                    r.PunchInLocation,
+                    // Last punch out of the day (the daily row keeps it), null while a session is open
+                    PunchOutTime = r.Status == "CheckedIn" ? null : r.PunchOutTime,
+                    PunchOutLocation = r.Status == "CheckedIn" ? null : r.PunchOutLocation,
+                    r.Status,
+                    r.PunchOutMode,
+                    r.TotalHoursWorked,
+                    Sessions = list.Select(s => new
+                    {
+                        s.PunchInTime,
+                        s.PunchInLocation,
+                        s.PunchOutTime,
+                        s.PunchOutLocation,
+                        s.SessionHours
+                    })
+                };
+            }).ToList();
+
+            var me = await _context.Users.AsNoTracking()
+                .Where(a => a.UserID == affId)
+                .Select(a => new { a.FirstName, a.LastName, a.UserCode })
+                .FirstOrDefaultAsync();
 
             return Ok(new
             {
                 success = true,
-                totalDays = totalRangeDays,
-                presentCount = presentDays,
-                leaveCount = leaveDays,
-                absentCount = absentDays,
-                affiliateName = affName,
-                affiliateCode = affCode
+                affiliateName = me != null ? $"{me.FirstName} {me.LastName}".Trim() : "Affiliate",
+                affiliateCode = me?.UserCode ?? affId.ToString(),
+                fromDate = start.ToString("yyyy-MM-dd"),
+                toDate = end.ToString("yyyy-MM-dd"),
+                today = today.ToString("yyyy-MM-dd"),
+                summary = new
+                {
+                    elapsedDays = counts.ElapsedDays,
+                    present = counts.Present,
+                    leave = counts.Leave,
+                    pendingLeave = counts.PendingLeave,
+                    absent = counts.Absent,
+                    upcomingLeaveDays = counts.UpcomingLeave,
+                    totalHours,
+                    avgHours = counts.Present > 0 ? Math.Round(totalHours / counts.Present, 2) : 0,
+                    attendancePercent = counts.ElapsedDays > 0 ? Math.Round((counts.Present + counts.Leave) * 100.0 / counts.ElapsedDays, 1) : 0
+                },
+                days = counts.Days,
+                records = data,
+                leaves = leaves.Select(l => new
+                {
+                    id = l.Id,
+                    fromDate = l.FromDate,
+                    toDate = l.ToDate,
+                    status = l.Status,
+                    reason = l.Reason,
+                    adminRemarks = l.AdminRemarks,
+                    createdDate = l.CreatedDate,
+                    days = (int)(l.ToDate.Date - l.FromDate.Date).TotalDays + 1
+                })
             });
         }
 
@@ -811,6 +1070,8 @@ namespace HemFoundation.Controllers.Api
             [FromQuery] DateTime? toDate,
             [FromQuery] long? affiliateId)
         {
+            if (!IsAdminSession()) return AdminOnly();
+
             var query = from p in _context.AffiliatePunchLogs.AsNoTracking()
                         join a in _context.AffiliateAttendances.AsNoTracking() on p.AttendanceId equals a.Id
                         where !p.IsDeleted && !a.IsDeleted
@@ -882,9 +1143,37 @@ namespace HemFoundation.Controllers.Api
 
         #region ADMIN LEAVE MANAGEMENT ENDPOINTS
 
+        // Affiliates that have any leave or attendance record (Leave page filter dropdown)
+        [HttpGet("admin/affiliate-list")]
+        public async Task<IActionResult> GetLeaveAffiliateList()
+        {
+            if (!IsAdminSession()) return AdminOnly();
+
+            var ids = await _context.AffiliateLeaves.AsNoTracking().Where(x => !x.IsDeleted).Select(x => x.AffiliateId)
+                .Union(_context.AffiliateAttendances.AsNoTracking().Where(x => !x.IsDeleted).Select(x => x.AffiliateId))
+                .Distinct()
+                .ToListAsync();
+            var intIds = ids.Where(x => x > 0 && x <= int.MaxValue).Select(x => (int)x).ToList();
+
+            var list = await _context.Users.AsNoTracking()
+                .Where(u => intIds.Contains(u.UserID))
+                .Select(u => new
+                {
+                    userID = u.UserID,
+                    name = ((u.FirstName ?? "") + " " + (u.LastName ?? "")).Trim(),
+                    userCode = u.UserCode ?? ""
+                })
+                .OrderBy(u => u.name)
+                .ToListAsync();
+
+            return Ok(new { success = true, data = list });
+        }
+
         [HttpGet("admin/leave/list")]
         public async Task<IActionResult> GetAdminLeaveList([FromQuery] string? status, [FromQuery] long? affiliateId, [FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate)
         {
+            if (!IsAdminSession()) return AdminOnly();
+
             var query = _context.AffiliateLeaves
                 .Where(x => !x.IsDeleted)
                 .AsQueryable();
@@ -936,13 +1225,24 @@ namespace HemFoundation.Controllers.Api
         [HttpGet("admin/leave/stats")]
         public async Task<IActionResult> GetAdminLeaveStats()
         {
+            if (!IsAdminSession()) return AdminOnly();
+
             var today = GetIstTimeForAdmin().Date;
 
-            var totalRequests = await _context.AffiliateLeaves.CountAsync(x => !x.IsDeleted);
-            var todayRequests = await _context.AffiliateLeaves.CountAsync(x => !x.IsDeleted && x.CreatedDate.Date == today);
-            var pendingRequests = await _context.AffiliateLeaves.CountAsync(x => !x.IsDeleted && x.Status == "Pending");
-            var approvedRequests = await _context.AffiliateLeaves.CountAsync(x => !x.IsDeleted && x.Status == "Approved");
-            var rejectedRequests = await _context.AffiliateLeaves.CountAsync(x => !x.IsDeleted && x.Status == "Rejected");
+            var byStatus = await _context.AffiliateLeaves.AsNoTracking()
+                .Where(x => !x.IsDeleted)
+                .GroupBy(x => x.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count() })
+                .ToListAsync();
+            var tomorrow = today.AddDays(1);
+            var todayRequests = await _context.AffiliateLeaves.AsNoTracking()
+                .CountAsync(x => !x.IsDeleted && x.CreatedDate >= today && x.CreatedDate < tomorrow);
+
+            int Count(string s) => byStatus.Where(x => x.Status == s).Sum(x => x.Count);
+            var totalRequests = byStatus.Sum(x => x.Count);
+            var pendingRequests = Count("Pending");
+            var approvedRequests = Count("Approved");
+            var rejectedRequests = Count("Rejected");
 
             return Ok(new
             {
@@ -958,6 +1258,8 @@ namespace HemFoundation.Controllers.Api
         [HttpPost("admin/leave/update-status")]
         public async Task<IActionResult> UpdateLeaveStatus([FromBody] AdminLeaveUpdateModel model)
         {
+            if (!IsAdminSession()) return AdminOnly();
+
             if (model == null || model.LeaveId <= 0)
             {
                 return BadRequest(new { success = false, message = "Invalid request data." });

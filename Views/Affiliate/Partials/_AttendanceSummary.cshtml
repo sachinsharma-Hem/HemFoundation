@@ -1,262 +1,263 @@
-﻿<!-- Flatpickr CSS -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-<!-- Flatpickr JS -->
-<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+﻿<div class="card shadow-sm rounded-4 bg-white p-3 p-md-4 animate-fade-in att-sum" style="border: 1px solid #d9dfe5 !important;">
 
-<div class="card shadow-sm rounded-4 bg-white p-4 animate-fade-in" style="border: 1px solid #d9dfe5 !important;">
+    <!-- Header & date filters -->
+    <div class="d-flex flex-wrap align-items-start justify-content-between mb-3 pb-3 border-bottom gap-3">
+        <div class="min-w-0">
+            <h4 class="fw-bold text-danger mb-1"><i class="bi bi-calendar-range me-2"></i>My Attendance &amp; Leave Summary</h4>
+            <p class="text-muted small m-0">
+                <span id="mySumWho" class="fw-semibold text-dark"></span>
+                <span id="mySumRangeText">Your attendance, leaves and working hours for the selected period.</span>
+            </p>
+        </div>
 
-    <!-- ================= 1. ATTENDANCE & LEAVE SUMMARY SECTION ================= -->
-    <div class="mb-3">
-        <!-- Header & Date Filters with Button -->
-        <div class="d-flex flex-wrap align-items-center justify-content-between mb-4 pb-3 border-bottom gap-3">
-            <div>
-                <h4 class="fw-bold text-danger mb-1"><i class="bi bi-calendar-range me-2"></i> My Attendance & Leave Summary</h4>
-                <p class="text-muted small m-0">Monitor your attendance, approved leaves and absence within the selected date range.</p>
+        <div class="att-sum-filters">
+            <div class="btn-group btn-group-sm att-sum-presets" role="group" aria-label="Quick period">
+                <button type="button" class="btn btn-outline-primary active" data-preset="this">This month</button>
+                <button type="button" class="btn btn-outline-primary" data-preset="last">Last month</button>
+                <button type="button" class="btn btn-outline-primary" data-preset="year">This year</button>
             </div>
-
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <div class="d-flex align-items-center gap-1">
-                    <label class="small fw-semibold text-muted m-0">From:</label>
-                    <input type="text" id="myFilterFrom" class="form-control form-control-sm rounded-3 shadow-none bg-white" placeholder="DD/MM/YYYY" autocomplete="off" style="width: 120px;">
+            <div class="d-flex align-items-end gap-2 flex-wrap">
+                <div>
+                    <label class="small fw-semibold text-muted m-0 d-block" for="myFilterFrom">From</label>
+                    <input type="date" id="myFilterFrom" class="form-control form-control-sm rounded-3 shadow-none bg-white">
                 </div>
-                <div class="d-flex align-items-center gap-1">
-                    <label class="small fw-semibold text-muted m-0">To:</label>
-                    <input type="text" id="myFilterTo" class="form-control form-control-sm rounded-3 shadow-none bg-white" placeholder="DD/MM/YYYY" autocomplete="off" style="width: 120px;">
+                <div>
+                    <label class="small fw-semibold text-muted m-0 d-block" for="myFilterTo">To</label>
+                    <input type="date" id="myFilterTo" class="form-control form-control-sm rounded-3 shadow-none bg-white">
                 </div>
-                <!-- Filter Search Button -->
                 <button type="button" id="btnApplyFilter" class="btn btn-primary btn-sm rounded-3 px-3 fw-semibold shadow-sm">
-                    <i class="bi bi-search me-1"></i> Search
+                    <i class="bi bi-search me-1"></i>Search
                 </button>
             </div>
         </div>
+    </div>
+    <div class="text-danger small mb-2 d-none" id="mySumError"></div>
 
-        <!-- Quick Stat Highlights -->
-        <div class="row g-3 mb-4">
-            <div class="col-md-3">
-                <div class="p-3 bg-light rounded-3 border border-secondary-subtle d-flex align-items-center justify-content-between h-100">
-                    <div>
-                        <span class="text-muted small d-block">Total Tracked Days</span>
-                        <h3 class="fw-bold text-dark m-0" id="myStatTotalDays">0</h3>
-                    </div>
-                    <i class="bi bi-calendar-event fs-2 text-primary opacity-50"></i>
-                </div>
-            </div>
-            <div class="col-md-3">
-                <div class="p-3 bg-light rounded-3 border border-secondary-subtle d-flex align-items-center justify-content-between h-100">
-                    <div>
-                        <span class="text-muted small d-block">Days Visited</span>
-                        <h3 class="fw-bold text-success m-0" id="myStatPresent">0</h3>
-                    </div>
-                    <i class="bi bi-check-circle fs-2 text-success opacity-50"></i>
-                </div>
-            </div>
-            <div class="col-md-3">
-                <div class="p-3 bg-light rounded-3 border border-secondary-subtle d-flex align-items-center justify-content-between h-100">
-                    <div>
-                        <span class="text-muted small d-block">Approved Leaves</span>
-                        <h3 class="fw-bold text-warning m-0" id="myStatLeave">0</h3>
-                    </div>
-                    <i class="bi bi-calendar-minus fs-2 text-warning opacity-50"></i>
-                </div>
-            </div>
-            <div class="col-md-3">
-                <div class="p-3 bg-light rounded-3 border border-secondary-subtle d-flex align-items-center justify-content-between h-100">
-                    <div>
-                        <span class="text-muted small d-block">Days Absent</span>
-                        <h3 class="fw-bold text-danger m-0" id="myStatAbsent">0</h3>
-                    </div>
-                    <i class="bi bi-x-circle fs-2 text-danger opacity-50"></i>
-                </div>
-            </div>
-        </div>
+    <!-- Stat tiles -->
+    <div class="att-sum-tiles mb-3">
+        <div class="ast"><i class="bi bi-calendar-event text-primary"></i><div><span>Days so far</span><b id="myStatTotalDays">-</b></div></div>
+        <div class="ast"><i class="bi bi-check-circle text-success"></i><div><span>Present</span><b class="text-success" id="myStatPresent">-</b></div></div>
+        <div class="ast"><i class="bi bi-calendar-minus text-primary"></i><div><span>Approved leave</span><b class="text-primary" id="myStatLeave">-</b></div></div>
+        <div class="ast"><i class="bi bi-hourglass-split text-warning"></i><div><span>Leave pending</span><b style="color:#c75d00" id="myStatPending">-</b></div></div>
+        <div class="ast"><i class="bi bi-x-circle text-danger"></i><div><span>Absent</span><b class="text-danger" id="myStatAbsent">-</b></div></div>
+        <div class="ast"><i class="bi bi-stopwatch" style="color:#6f42c1"></i><div><span>Total hours</span><b id="myStatHours">-</b></div></div>
+    </div>
 
-        <!-- Attendance Data Table -->
-        <div class="table-responsive border rounded-3 overflow-hidden shadow-sm">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-primary text-dark">
-                    <tr>
-                        <th class="py-3 px-3">Affiliate</th>
-                        <th class="py-3 px-3">Total Days</th>
-                        <th class="py-3 px-3">Days Visited</th>
-                        <th class="py-3 px-3">Approved Leaves</th>
-                        <th class="py-3 px-3">Days Absent</th>
-                        <th class="py-3 px-3">User ID</th>
-                    </tr>
-                </thead>
-                <tbody id="mySummaryTableBody">
-                    <tr><td colspan="6" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm me-2"></div> Loading your attendance data...</td></tr>
-                </tbody>
-            </table>
+    <!-- Attendance % -->
+    <div class="mb-3">
+        <div class="d-flex justify-content-between small text-muted mb-1">
+            <span>Attendance <span class="d-none d-sm-inline">(present + approved leave)</span> &middot; avg <b class="text-dark" id="myStatAvg">0h</b> per present day</span>
+            <b class="text-dark" id="myStatPct">0%</b>
         </div>
+        <div class="progress" style="height:10px;"><div class="progress-bar bg-success" id="myStatBar" style="width:0%"></div></div>
+    </div>
+
+    <!-- Day strip -->
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+        <h6 class="fw-bold m-0 small text-uppercase text-muted">Day by day</h6>
+        <div class="att-sum-legend">
+            <span><i class="present"></i>Present</span><span><i class="leave"></i>Leave</span><span><i class="pending"></i>Pending</span><span><i class="absent"></i>Absent</span><span><i class="none"></i>Upcoming</span>
+        </div>
+    </div>
+    <div id="mySumDays" class="att-sum-days"><div class="text-muted small py-3"><span class="spinner-border spinner-border-sm me-2"></span>Loading your attendance data...</div></div>
+
+    <!-- Leaves in the period -->
+    <div class="mt-3" id="mySumLeavesWrap">
+        <h6 class="fw-bold mb-2 small text-uppercase text-muted">Leave requests in this period</h6>
+        <div id="mySummaryTableBody" class="d-flex flex-column gap-2"></div>
+    </div>
+
+    <div class="d-flex justify-content-end mt-3">
+        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold" id="mySumOpenRecords">
+            <i class="bi bi-journal-text me-1"></i>Open full records &amp; apply leave
+        </button>
     </div>
 </div>
 
 <style>
-    .flatpickr-calendar {
-        z-index: 99999 !important;
+    .att-sum .min-w-0 { min-width: 0; }
+    .att-sum .att-sum-filters { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    .att-sum .att-sum-filters input[type=date] { width: 145px; }
+    .att-sum .att-sum-tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+    .att-sum .ast { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: #f8f9fa; border: 1px solid #e9ecef; min-width: 0; }
+    .att-sum .ast > i { font-size: 1.5rem; opacity: .75; }
+    .att-sum .ast span { display: block; font-size: .72rem; color: #6c757d; font-weight: 600; white-space: nowrap; }
+    .att-sum .ast b { font-size: 1.35rem; line-height: 1.1; }
+    .att-sum .att-sum-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .72rem; color: #6c757d; }
+    .att-sum .att-sum-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+    .att-sum .present { background: #198754; } .att-sum .leave { background: #0d6efd; } .att-sum .pending { background: #fd7e14; }
+    .att-sum .absent { background: #dc3545; } .att-sum .none { background: #dee2e6; }
+    .att-sum .att-sum-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 5px; }
+    .att-sum .asd { border-radius: 7px; text-align: center; padding: 4px 0 3px; font-size: .7rem; line-height: 1.1; color: #fff; font-weight: 700; }
+    .att-sum .asd small { display: block; font-weight: 500; font-size: .58rem; opacity: .9; }
+    .att-sum .asd.Present { background: #198754; } .att-sum .asd.Leave { background: #0d6efd; } .att-sum .asd.LeavePending { background: #fd7e14; }
+    .att-sum .asd.Absent { background: #dc3545; } .att-sum .asd.Upcoming, .att-sum .asd.Today { background: #e9ecef; color: #6c757d; }
+    .att-sum .asd.is-today { box-shadow: 0 0 0 2px #212529; }
+    .att-sum .asl { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; border: 1px solid #e9ecef; border-radius: 10px; font-size: .82rem; }
+
+    @@media (max-width: 1199.98px) { .att-sum .att-sum-tiles { grid-template-columns: repeat(3, 1fr); } }
+    @@media (max-width: 767.98px) {
+        .att-sum .att-sum-filters { align-items: stretch; width: 100%; }
+        .att-sum .att-sum-presets { width: 100%; }
+        .att-sum .att-sum-filters > div:last-child > div { flex: 1 1 40%; }
+        .att-sum .att-sum-filters input[type=date] { width: 100%; }
+    }
+    @@media (max-width: 575.98px) {
+        .att-sum .att-sum-tiles { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+        .att-sum .ast { padding: 9px; gap: 8px; }
+        .att-sum .ast > i { font-size: 1.2rem; }
+        .att-sum .ast b { font-size: 1.1rem; }
+        .att-sum .att-sum-days { grid-template-columns: repeat(7, 1fr); gap: 4px; }
     }
 </style>
 
 <script>
-    (function() {
+    (function () {
         "use strict";
 
         function getAuthToken() {
             return localStorage.getItem("jwt_token") || sessionStorage.getItem("jwt_token") || "";
         }
-
-        async function apiRequest(url, options = {}) {
-            const token = getAuthToken();
-            const headers = { "Authorization": "Bearer " + token };
-            if (options.body) {
-                headers["Content-Type"] = "application/json";
-            }
-            const response = await fetch(url, {
-                ...options,
-                headers: { ...headers, ...(options.headers || {}) }
-            });
+        async function apiRequest(url) {
+            const response = await fetch(url, { headers: { "Authorization": "Bearer " + getAuthToken() } });
             let data = null;
             try { data = await response.json(); } catch { data = null; }
-            if (!response.ok) {
-                throw { status: response.status, data: data };
-            }
+            if (!response.ok) throw { status: response.status, data: data };
             return data;
         }
+        function escapeHtml(v) {
+            if (v === null || v === undefined) return "";
+            return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+        function isoDate(d) {
+            return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+        }
+        function parts(v) {
+            const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+            return m ? { y: +m[1], mo: +m[2], d: +m[3] } : null;
+        }
+        function ddmmyyyy(v) {
+            const p = parts(v);
+            return p ? String(p.d).padStart(2, "0") + "/" + String(p.mo).padStart(2, "0") + "/" + p.y : "-";
+        }
+        function fmtHours(h) {
+            const n = Number(h || 0), hh = Math.floor(n), mm = Math.round((n - hh) * 60);
+            return mm === 60 ? (hh + 1) + "h" : (mm ? hh + "h " + String(mm).padStart(2, "0") + "m" : hh + "h");
+        }
+        const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-        function convertDDMMYYYYToISO(value) {
-            if (!value) return null;
-            const parts = value.split("/");
-            if (parts.length !== 3) return null;
-            // parts[0] = Day, parts[1] = Month, parts[2] = Year
-            return `${parts[2]}-${parts[1]}-${parts[0]}`;
+        function presetRange(name) {
+            const now = new Date();
+            if (name === "last") return { from: isoDate(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: isoDate(new Date(now.getFullYear(), now.getMonth(), 0)) };
+            if (name === "year") return { from: isoDate(new Date(now.getFullYear(), 0, 1)), to: isoDate(now) };
+            return { from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0)) };
         }
 
-        let summaryFromPicker = null;
-        let summaryToPicker = null;
-
-        function initAttendanceSummaryModule() {
-            // 1. Initialize Flatpickr calendars
-            if (typeof flatpickr !== "undefined") {
-                const today = new Date();
-                today.setHours(0, 0, 0, 0);
-                const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-
-                summaryFromPicker = flatpickr("#myFilterFrom", {
-                    dateFormat: "d/m/Y",
-                    defaultDate: firstDay,
-                    maxDate: today,
-                    disableMobile: true,
-                    allowInput: false,
-                    onChange: function(selectedDates) {
-                        if (selectedDates && selectedDates.length > 0) {
-                            const selectedDate = selectedDates[0];
-                            summaryToPicker.set("minDate", selectedDate);
-
-                            const currentTo = summaryToPicker.selectedDates[0];
-                            if (currentTo && currentTo < selectedDate) {
-                                summaryToPicker.setDate(selectedDate, true);
-                            }
-                        }
-                    }
-                });
-
-                summaryToPicker = flatpickr("#myFilterTo", {
-                    dateFormat: "d/m/Y",
-                    defaultDate: today,
-                    maxDate: today,
-                    minDate: firstDay,
-                    disableMobile: true,
-                    allowInput: false
-                });
-            }
-
-            // 2. Load initial data on page/module load
-            loadMySummaryData();
-
-            // 3. Search button click event
-            const btnFilter = document.getElementById("btnApplyFilter");
-            if (btnFilter) {
-                btnFilter.onclick = function() {
-                    loadMySummaryData();
-                };
-            }
+        function setPresetActive(name) {
+            document.querySelectorAll(".att-sum-presets [data-preset]").forEach(b => b.classList.toggle("active", b.dataset.preset === name));
         }
 
-        window.loadMySummaryData = async function() {
-            const fromVal = document.getElementById("myFilterFrom")?.value;
-            const toVal = document.getElementById("myFilterTo")?.value;
+        function showError(text) {
+            const e = document.getElementById("mySumError");
+            if (!e) return;
+            e.textContent = text || "";
+            e.classList.toggle("d-none", !text);
+        }
 
-            const today = new Date();
-            const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+        let loading = false;
+        window.loadMySummaryData = async function () {
+            const fromEl = document.getElementById("myFilterFrom");
+            const toEl = document.getElementById("myFilterTo");
+            if (!fromEl || !toEl || loading) return;
+            let from = fromEl.value, to = toEl.value;
+            if (!from || !to) { const r = presetRange("this"); from = r.from; to = r.to; fromEl.value = from; toEl.value = to; }
+            if (to < from) return showError("To Date cannot be before From Date.");
+            showError("");
 
-            // Fallback default dates (YYYY-MM-DD format)
-            const defaultFromISO = firstDay.toISOString().split("T")[0];
-            const defaultToISO = today.toISOString().split("T")[0];
-
-            // DD/MM/YYYY ko strictly YYYY-MM-DD me convert karna
-            const fromISO = convertDDMMYYYYToISO(fromVal) || defaultFromISO;
-            const toISO = convertDDMMYYYYToISO(toVal) || defaultToISO;
-
+            loading = true;
+            const daysBox = document.getElementById("mySumDays");
+            daysBox.innerHTML = `<div class="text-muted small py-3"><span class="spinner-border spinner-border-sm me-2"></span>Loading your attendance data...</div>`;
             try {
-                const res = await apiRequest(`/api/affiliate-attendance/my-summary?fromDate=${encodeURIComponent(fromISO)}&toDate=${encodeURIComponent(toISO)}`);
+                const res = await apiRequest(`/api/affiliate-attendance/my-attendance?fromDate=${encodeURIComponent(from)}&toDate=${encodeURIComponent(to)}`);
+                const s = res.summary || {};
+                document.getElementById("mySumWho").textContent = `${res.affiliateName || ""}${res.affiliateCode ? " (" + res.affiliateCode + ")" : ""} · `;
+                document.getElementById("mySumRangeText").textContent = `${ddmmyyyy(res.fromDate)} to ${ddmmyyyy(res.toDate)}`;
+                document.getElementById("myStatTotalDays").textContent = s.elapsedDays ?? 0;
+                document.getElementById("myStatPresent").textContent = s.present ?? 0;
+                document.getElementById("myStatLeave").textContent = s.leave ?? 0;
+                document.getElementById("myStatPending").textContent = s.pendingLeave ?? 0;
+                document.getElementById("myStatAbsent").textContent = s.absent ?? 0;
+                document.getElementById("myStatHours").textContent = fmtHours(s.totalHours);
+                document.getElementById("myStatAvg").textContent = fmtHours(s.avgHours);
+                const pct = Math.max(0, Math.min(100, Number(s.attendancePercent || 0)));
+                document.getElementById("myStatPct").textContent = pct + "%";
+                const bar = document.getElementById("myStatBar");
+                bar.style.width = pct + "%";
+                bar.className = "progress-bar " + (pct >= 85 ? "bg-success" : pct >= 60 ? "bg-warning" : "bg-danger");
 
-                if (res.success) {
-                    document.getElementById("myStatTotalDays").textContent = res.totalDays ?? 0;
-                    document.getElementById("myStatPresent").textContent = res.presentCount ?? 0;
-                    document.getElementById("myStatLeave").textContent = res.leaveCount ?? 0;
-                    document.getElementById("myStatAbsent").textContent = res.absentCount ?? 0;
+                // Day strip
+                const hours = {};
+                (res.records || []).forEach(r => { const p = parts(r.attendanceDate); if (p) hours[`${p.y}-${String(p.mo).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`] = r.totalHoursWorked; });
+                const label = { Present: "Present", Leave: "Approved leave", LeavePending: "Leave pending", Absent: "Absent", Upcoming: "Upcoming", Today: "Today (not punched yet)" };
+                const days = res.days || [];
+                daysBox.innerHTML = days.length ? days.map(d => {
+                    const p = parts(d.date);
+                    const wd = WD[new Date(p.y, p.mo - 1, p.d).getDay()];
+                    const h = hours[d.date];
+                    const tip = `${ddmmyyyy(d.date)} (${wd}) - ${label[d.status] || d.status}${h !== undefined ? " - " + fmtHours(h) : ""}`;
+                    return `<div class="asd ${d.status} ${d.date === res.today ? "is-today" : ""}" title="${escapeHtml(tip)}">${p.d}<small>${wd.substring(0, 2)}</small></div>`;
+                }).join("") : `<div class="text-muted small">No days in this range.</div>`;
 
-                    const tableBody = document.getElementById("mySummaryTableBody");
-                    tableBody.innerHTML = `
-                        <tr>
-                            <td class="px-3 fw-semibold text-primary">
-                                <i class="bi bi-person-circle me-1"></i> ${escapeHtml(res.affiliateName || "N/A")}
-                            </td>
-                            <td class="px-3">${res.totalDays ?? 0}</td>
-                            <td class="px-3">
-                                <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">${res.presentCount ?? 0}</span>
-                            </td>
-                            <td class="px-3">
-                                <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 py-1">${res.leaveCount ?? 0}</span>
-                            </td>
-                            <td class="px-3">
-                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">${res.absentCount ?? 0}</span>
-                            </td>
-                            <td class="px-3 text-muted font-monospace small">${escapeHtml(res.affiliateCode || "-")}</td>
-                        </tr>
-                    `;
-                } else {
-                    document.getElementById("mySummaryTableBody").innerHTML = `
-                        <tr><td colspan="6" class="text-center text-muted py-4">No summary data available for this range.</td></tr>
-                    `;
-                }
+                // Leaves in range
+                const leaves = res.leaves || [];
+                const list = document.getElementById("mySummaryTableBody");
+                document.getElementById("mySumLeavesWrap").classList.toggle("d-none", !leaves.length);
+                list.innerHTML = leaves.map(l => {
+                    const badge = l.status === "Approved" ? "bg-success-subtle text-success border-success-subtle"
+                        : l.status === "Rejected" ? "bg-danger-subtle text-danger border-danger-subtle" : "bg-warning-subtle text-dark border-warning-subtle";
+                    return `<div class="asl"><span><b>${ddmmyyyy(l.fromDate)}</b> to <b>${ddmmyyyy(l.toDate)}</b> <span class="text-muted">(${l.days} day${l.days > 1 ? "s" : ""})</span> &middot; ${escapeHtml(l.reason)}</span>
+                            <span class="badge border ${badge}">${escapeHtml(l.status)}</span></div>`;
+                }).join("");
             } catch (error) {
                 console.error("My summary load error:", error);
-                document.getElementById("mySummaryTableBody").innerHTML = `
-                    <tr>
-                        <td colspan="6" class="text-center text-danger py-4">
-                            <i class="bi bi-exclamation-triangle me-1"></i> Unable to load your attendance data.
-                        </td>
-                    </tr>
-                `;
+                daysBox.innerHTML = `<div class="text-danger small py-3"><i class="bi bi-exclamation-triangle me-1"></i>${escapeHtml(error?.data?.message || "Unable to load your attendance data.")}</div>`;
+            } finally {
+                loading = false;
             }
         };
 
-        function escapeHtml(value) {
-            if (value === null || value === undefined) return "";
-            return String(value)
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#039;");
+        function initAttendanceSummaryModule() {
+            const fromEl = document.getElementById("myFilterFrom");
+            const toEl = document.getElementById("myFilterTo");
+            if (!fromEl) return;
+            const r = presetRange("this");
+            fromEl.value = r.from;
+            toEl.value = r.to;
+            toEl.max = isoDate(new Date(new Date().getFullYear() + 1, 11, 31));
+
+            document.querySelectorAll(".att-sum-presets [data-preset]").forEach(b => b.addEventListener("click", function () {
+                const pr = presetRange(this.dataset.preset);
+                fromEl.value = pr.from; toEl.value = pr.to;
+                setPresetActive(this.dataset.preset);
+                loadMySummaryData();
+            }));
+            [fromEl, toEl].forEach(el => el.addEventListener("change", () => setPresetActive("")));
+            document.getElementById("btnApplyFilter").addEventListener("click", () => loadMySummaryData());
+            document.getElementById("mySumOpenRecords").addEventListener("click", () => document.getElementById("btnAttendanceRecords")?.click());
+            const openBtn = document.getElementById("mySumOpenRecords");
+            if (!document.getElementById("btnAttendanceRecords")) openBtn.classList.add("d-none");
+
+            loadMySummaryData();
         }
 
-        // Yeh check ensure karega ki script chahe direct load ho ya AJAX partial ke zariye, chale zaroor
-        if (document.readyState === "loading") {
-            document.addEventListener("DOMContentLoaded", initAttendanceSummaryModule);
-        } else {
-            initAttendanceSummaryModule();
+        // Refresh after a punch or a new leave request made from the attendance widget
+        if (!window.__attSumListener) {
+            window.__attSumListener = true;
+            document.addEventListener("attendance:changed", () => { if (document.getElementById("myFilterFrom")) window.loadMySummaryData(); });
         }
+
+        // Works when loaded directly or as an AJAX partial
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initAttendanceSummaryModule);
+        else initAttendanceSummaryModule();
     })();
 </script>
