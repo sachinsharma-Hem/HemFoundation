@@ -29,7 +29,13 @@ namespace HemFoundation.Services
                     {
                         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
-                        var today = DateTime.UtcNow.Date;
+                        // Attendance dates are stored in IST, so "today" must be the IST date too
+                        // (with UTC the midnight checkout only happened at 05:30 IST).
+                        var istZone = OperatingSystem.IsWindows()
+                            ? TimeZoneInfo.FindSystemTimeZoneById("India Standard Time")
+                            : TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
+                        var istNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, istZone);
+                        var today = istNow.Date;
 
                         // Find all records where status is CheckedIn but date is strictly before today (meaning midnight passed)
                         var expiredAttendances = await dbContext.AffiliateAttendances
@@ -38,16 +44,37 @@ namespace HemFoundation.Services
 
                         if (expiredAttendances.Any())
                         {
+                            var ids = expiredAttendances.Select(a => (long)a.Id).ToList();
+                            var sessions = await dbContext.AffiliatePunchLogs
+                                .Where(x => ids.Contains(x.AttendanceId) && !x.IsDeleted)
+                                .ToListAsync(stoppingToken);
+
                             foreach (var att in expiredAttendances)
                             {
-                                // Set auto punch-out time to end of that respective day (23:59:59) or PunchInTime
-                                att.PunchOutTime = att.AttendanceDate.AddHours(23).AddMinutes(59).AddSeconds(59);
+                                // Set auto punch-out time to end of that respective day (23:59:59)
+                                var dayEnd = att.AttendanceDate.Date.AddHours(23).AddMinutes(59).AddSeconds(59);
+                                att.PunchOutTime = dayEnd;
                                 att.PunchOutLocation = "System Auto-Checkout (Midnight)";
                                 att.Status = "CheckedOut";
                                 att.PunchOutMode = "System"; // Tracked as system action
-                                att.ModifiedDate = DateTime.UtcNow;
+                                att.ModifiedDate = istNow;
 
-                                if (att.PunchInTime.HasValue)
+                                // Close the session that was left open, and total the day from its sessions
+                                // (same rule as a normal punch out), so breaks between sessions are not counted.
+                                var daySessions = sessions.Where(s => s.AttendanceId == att.Id).ToList();
+                                foreach (var s in daySessions.Where(s => s.PunchOutTime == null))
+                                {
+                                    s.PunchOutTime = dayEnd > s.PunchInTime ? dayEnd : s.PunchInTime;
+                                    s.PunchOutLocation = "System Auto-Checkout (Midnight)";
+                                    s.SessionHours = Math.Round((s.PunchOutTime.Value - s.PunchInTime).TotalHours, 2);
+                                    s.ModifiedDate = istNow;
+                                }
+
+                                if (daySessions.Any())
+                                {
+                                    att.TotalHoursWorked = Math.Round(daySessions.Sum(s => s.SessionHours), 2);
+                                }
+                                else if (att.PunchInTime.HasValue)
                                 {
                                     var diff = att.PunchOutTime.Value - att.PunchInTime.Value;
                                     att.TotalHoursWorked = Math.Round(diff.TotalHours, 2);
@@ -64,8 +91,8 @@ namespace HemFoundation.Services
                     _logger.LogError(ex, "Error occurred while executing attendance auto-checkout worker.");
                 }
 
-                // Run check every 30 minutes
-                await Task.Delay(TimeSpan.FromMinutes(30), stoppingToken);
+                // Run check every 10 minutes (cheap query; closes yesterday's open shifts soon after midnight IST)
+                await Task.Delay(TimeSpan.FromMinutes(10), stoppingToken);
             }
         }
     }

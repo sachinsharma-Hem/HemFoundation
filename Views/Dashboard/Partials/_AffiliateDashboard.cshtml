@@ -148,6 +148,9 @@
             <i class="bi bi-exclamation-triangle-fill text-warning fs-3 d-block mb-2"></i>
             <h6 class="fw-bold text-dark mb-1">Management Hub Locked</h6>
             <p class="text-muted small mb-0">Kindly punch in first today to access the management hub and process operations.</p>
+            <button type="button" id="btnHubPunchIn" class="btn btn-success btn-sm rounded-pill px-4 fw-bold shadow-sm mt-3">
+                <i class="bi bi-fingerprint me-1"></i> Punch In Now
+            </button>
         </div>
 
         <div id="affiliate-hub-grid" class="row g-4" style="display: none;">
@@ -371,36 +374,48 @@
 
         window.isModuleOpen = false; 
 
-        window.checkHubVisibility = async function() {
-            try {
-                const res = await apiRequest("/api/affiliate-attendance/status");
-                const hubGrid = document.getElementById("affiliate-hub-grid");
-                const hubWarning = document.getElementById("affiliate-hub-warning");
-                const backBtn = document.getElementById('btnBackToAffDashboard');
+        // Shows the hub only after punch-in. The attendance widget calls applyHubState() with the
+        // status it already fetched, so the dashboard does not need its own status polling.
+        window.applyHubState = function(isCheckedIn) {
+            const hubGrid = document.getElementById("affiliate-hub-grid");
+            const hubWarning = document.getElementById("affiliate-hub-warning");
+            const backBtn = document.getElementById('btnBackToAffDashboard');
 
-                if (res.success && res.isCheckedIn === true) {
-                    // Agar koi module open NAHI hai, tabhi grid ko dikhaye
-                    if (hubGrid && !window.isModuleOpen) {
-                        hubGrid.style.display = "flex";
-                    }
-                    if (hubWarning) hubWarning.style.display = "none";
-                } else {
-                    if (hubGrid) hubGrid.style.display = "none";
-                    if (hubWarning) hubWarning.style.display = "block";
-                    if (backBtn) backBtn.classList.add('d-none');
+            if (isCheckedIn === true) {
+                // Agar koi module open NAHI hai, tabhi grid ko dikhaye
+                if (hubGrid && !window.isModuleOpen) {
+                    hubGrid.style.display = "flex";
                 }
-            } catch (e) {
-                console.error("Hub visibility error:", e);
-                const hubGrid = document.getElementById("affiliate-hub-grid");
-                const hubWarning = document.getElementById("affiliate-hub-warning");
+                if (hubWarning) hubWarning.style.display = "none";
+            } else {
                 if (hubGrid) hubGrid.style.display = "none";
                 if (hubWarning) hubWarning.style.display = "block";
+                if (backBtn) backBtn.classList.add('d-none');
             }
         };
 
-        checkHubVisibility();
+        window.checkHubVisibility = async function() {
+            try {
+                const res = await apiRequest("/api/affiliate-attendance/status");
+                window.applyHubState(!!(res.success && res.isCheckedIn === true));
+            } catch (e) {
+                console.error("Hub visibility error:", e);
+                window.applyHubState(false);
+            }
+        };
 
-        setInterval(checkHubVisibility, 10000);
+        const btnHubPunchIn = document.getElementById("btnHubPunchIn");
+        if (btnHubPunchIn) {
+            btnHubPunchIn.addEventListener("click", function() {
+                if (typeof window.attendancePunchIn === "function") window.attendancePunchIn();
+            });
+        }
+
+        // Without the attendance widget on the page, fall back to a light poll (only while the tab is visible).
+        if (!window.__attWidget) {
+            checkHubVisibility();
+            setInterval(function() { if (!document.hidden) checkHubVisibility(); }, 60000);
+        }
 
         const cards = document.querySelectorAll('.affiliate-card, .load-module-btn');
         const grid = document.getElementById('affiliate-hub-grid');

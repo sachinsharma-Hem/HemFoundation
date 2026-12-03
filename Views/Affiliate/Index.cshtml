@@ -82,7 +82,12 @@
 
     <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
         <div class="card-header bg-white border-bottom pt-3 pb-0 px-4">
-            <ul class="nav nav-tabs border-0" id="attendanceTabs" role="tablist">
+            <div class="d-flex justify-content-end mb-2">
+                <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold" onclick="exportActiveTab()">
+                    <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV
+                </button>
+            </div>
+            <ul class="nav nav-tabs border-0 flex-nowrap overflow-auto" id="attendanceTabs" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button class="nav-link active fw-semibold text-dark border-0 border-bottom border-3 border-primary bg-transparent" id="summary-tab" data-bs-toggle="tab" data-bs-target="#summaryPane" type="button" role="tab">
                         <i class="bi bi-pie-chart-fill text-primary me-1"></i> Overall Summary
@@ -104,7 +109,8 @@
         <div class="card-body p-0">
             <div class="tab-content" id="attendanceTabsContent">
                 
-                <div class="tab-pane fade show active p-4" id="summaryPane" role="tabpanel">
+                <div class="tab-pane fade show active p-3 p-md-4" id="summaryPane" role="tabpanel">
+                    <p class="text-muted small mb-2"><i class="bi bi-info-circle me-1"></i>Absent = days up to today with no punch and no approved leave. Today is not counted as absent until it is over.</p>
                     <div class="table-responsive">
                         <table class="table table-hover align-middle">
                             <thead class="table-light text-muted small">
@@ -112,12 +118,15 @@
                                     <th>Affiliate Name</th>
                                     <th>Code</th>
                                     <th class="text-center">Days Present</th>
+                                    <th class="text-center">Approved Leave</th>
+                                    <th class="text-center">Leave Pending</th>
                                     <th class="text-center">Days Absent</th>
                                     <th class="text-center">Total Hours</th>
+                                    <th class="text-center">Avg Hrs / Day</th>
                                 </tr>
                             </thead>
                             <tbody id="summaryTableBody">
-                                <tr><td colspan="5" class="text-center py-4 text-muted">Loading summary...</td></tr>
+                                <tr><td colspan="8" class="text-center py-4 text-muted">Loading summary...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -125,7 +134,7 @@
 
                 <div class="tab-pane fade p-4" id="logsPane" role="tabpanel">
                     
-                    <div id="individualSummaryBanner" class="d-none mb-4 p-3 bg-light rounded-4 border d-flex justify-content-between align-items-center">
+                    <div id="individualSummaryBanner" class="d-none mb-4 p-3 bg-light rounded-4 border d-flex flex-wrap gap-3 justify-content-between align-items-center">
                         <div>
                             <h5 class="fw-bold text-dark m-0 mb-1" id="indAffiliateName">User Name</h5>
                             <span class="badge bg-secondary-subtle text-secondary" id="indAffiliateCode">Code</span>
@@ -136,12 +145,16 @@
                                 <h4 class="fw-bold text-success m-0" id="indPresent">0</h4>
                             </div>
                             <div class="px-3 border-end">
+                                <small class="text-muted d-block fw-semibold">Leave</small>
+                                <h4 class="fw-bold text-primary m-0" id="indLeave">0</h4>
+                            </div>
+                            <div class="px-3 border-end">
                                 <small class="text-muted d-block fw-semibold">Absent</small>
                                 <h4 class="fw-bold text-danger m-0" id="indAbsent">0</h4>
                             </div>
                             <div class="px-3">
                                 <small class="text-muted d-block fw-semibold">Total Hours</small>
-                                <h4 class="fw-bold text-primary m-0" id="indHours">0.0</h4>
+                                <h4 class="fw-bold text-dark m-0" id="indHours">0.0</h4>
                             </div>
                         </div>
                     </div>
@@ -207,12 +220,11 @@
             });
         });
 
+        // Local dates (toISOString() is UTC and gave the previous day in India before 05:30 AM,
+        // and the 30th/31st of last month as the "first day")
         let today = new Date();
-        let firstDay = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0];
-        let todayStr = today.toISOString().split('T')[0];
-
-        $('#filterFromDate').val(firstDay);
-        $('#filterToDate').val(todayStr);
+        $('#filterFromDate').val(localIso(new Date(today.getFullYear(), today.getMonth(), 1)));
+        $('#filterToDate').val(localIso(today));
 
         loadAffiliateDropdown();
         loadAllData();
@@ -220,15 +232,57 @@
 
     function getAuthToken() { return localStorage.getItem('jwt_token') || sessionStorage.getItem('jwt_token') || ''; }
 
+    function localIso(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    // Server times are IST wall-clock values; read them as text so they never shift with the PC time zone.
+    function dtParts(v) {
+        const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+        return m ? { y: m[1], mo: m[2], d: m[3], h: m[4] != null ? +m[4] : null, mi: m[5] } : null;
+    }
+
+    function hrs(h) {
+        const n = Number(h || 0), hh = Math.floor(n), mm = Math.round((n - hh) * 60);
+        return mm === 60 ? (hh + 1) + 'h 00m' : hh + 'h ' + String(mm).padStart(2, '0') + 'm';
+    }
+
+    function mapLink(loc, label, extraCls) {
+        if (!loc) return '';
+        const m = String(loc).match(/(-?\d+(?:\.\d+)),\s*(-?\d+(?:\.\d+))/);
+        if (m) return `<a href="https://www.google.com/maps?q=${encodeURIComponent(m[1] + ',' + m[2])}" target="_blank" rel="noopener" class="text-danger small ${extraCls || ''}"><i class="bi bi-geo-alt-fill"></i> ${label}</a>`;
+        return `<span class="badge bg-warning-subtle text-dark border fw-normal ${extraCls || ''}" style="white-space:normal;">${escapeHtml(loc)}</span>`;
+    }
+
+    function ajaxError(xhr, $tbody, cols) {
+        const msg = xhr && xhr.status === 403
+            ? 'Your admin session has expired. Please log in again.'
+            : 'Unable to load data. Please try again.';
+        $tbody.html(`<tr><td colspan="${cols}" class="text-center py-4 text-danger">${msg}</td></tr>`);
+    }
+
+    function exportActiveTab() {
+        const pane = document.querySelector('#attendanceTabsContent .tab-pane.active');
+        const table = pane && pane.querySelector('table');
+        if (!table) return;
+        const rows = [...table.querySelectorAll('tr')].filter(r => r.children.length > 1);
+        const csv = rows.map(r => [...r.children].map(c => '"' + c.innerText.replace(/\s+/g, ' ').trim().replace(/"/g, '""') + '"').join(',')).join('\r\n');
+        const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `affiliate-attendance-${pane.id.replace('Pane', '')}-${$('#filterFromDate').val()}-to-${$('#filterToDate').val()}.csv`;
+        document.body.appendChild(a); a.click(); a.remove();
+    }
+
     function formatDateDDMMYYYY(dateString) {
-        if (!dateString) return '-';
-        let d = new Date(dateString);
-        return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+        const p = dtParts(dateString);
+        return p ? `${p.d}/${p.mo}/${p.y}` : '-';
     }
 
     function formatTime(dateString) {
-        if (!dateString) return '-';
-        return new Date(dateString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const p = dtParts(dateString);
+        if (!p || p.h === null) return '-';
+        return String(p.h % 12 === 0 ? 12 : p.h % 12).padStart(2, '0') + ':' + p.mi + (p.h >= 12 ? ' PM' : ' AM');
     }
 
     function loadAffiliateDropdown() {
@@ -258,13 +312,17 @@
     function resetFilters() {
         $('#filterAffiliate').val('');
         let today = new Date();
-        let firstDay = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0];
-        $('#filterFromDate').val(firstDay);
-        $('#filterToDate').val(today.toISOString().split('T')[0]);
+        $('#filterFromDate').val(localIso(new Date(today.getFullYear(), today.getMonth(), 1)));
+        $('#filterToDate').val(localIso(today));
         loadAllData();
     }
 
     function loadAllData() {
+        const f = $('#filterFromDate').val(), t2 = $('#filterToDate').val();
+        if (f && t2 && t2 < f) {
+            $('#summaryTableBody').html('<tr><td colspan="8" class="text-center py-4 text-danger">To Date cannot be before From Date.</td></tr>');
+            return;
+        }
         loadTodayStats();
         loadTableData();
         loadDayWiseLogs();
@@ -296,7 +354,7 @@
         if (toDate) url += `toDate=${toDate}&`;
         if (affId) url += `affiliateId=${affId}`;
 
-        $('#summaryTableBody').html('<tr><td colspan="5" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm"></div> Loading...</td></tr>');
+        $('#summaryTableBody').html('<tr><td colspan="8" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm"></div> Loading...</td></tr>');
         $('#logsTableBody').html('<tr><td colspan="5" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm"></div> Loading...</td></tr>');
         $('#individualSummaryBanner').addClass('d-none');
 
@@ -309,11 +367,14 @@
                     if (res.summary && res.summary.length > 0) {
                         let sumRows = res.summary.map(s => `
                                 <tr>
-                                    <td class="fw-bold text-dark">${s.affiliateName}</td>
-                                    <td><span class="badge bg-light text-dark border">${s.userCode || 'N/A'}</span></td>
+                                    <td class="fw-bold text-dark">${escapeHtml(s.affiliateName)}</td>
+                                    <td><span class="badge bg-light text-dark border">${escapeHtml(s.userCode || 'N/A')}</span></td>
                                     <td class="text-center"><span class="badge bg-success-subtle text-success px-3">${s.totalDaysPresent}</span></td>
+                                    <td class="text-center"><span class="badge bg-primary-subtle text-primary px-3">${s.totalDaysLeave ?? 0}</span></td>
+                                    <td class="text-center"><span class="badge bg-warning-subtle text-dark px-3">${s.totalDaysPendingLeave ?? 0}</span></td>
                                     <td class="text-center"><span class="badge bg-danger-subtle text-danger px-3">${s.totalDaysAbsent}</span></td>
-                                    <td class="text-center fw-bold text-primary">${s.totalHours} Hrs</td>
+                                    <td class="text-center fw-bold text-primary">${hrs(s.totalHours)}</td>
+                                    <td class="text-center text-muted">${hrs(s.avgHours)}</td>
                                 </tr>
                             `).join('');
 
@@ -321,29 +382,34 @@
 
                         if (affId && res.summary.length === 1) {
                             let s = res.summary[0];
+                            $('#indLeave').text(s.totalDaysLeave ?? 0);
                             $('#indAffiliateName').text(s.affiliateName);
                             $('#indAffiliateCode').text(s.userCode || 'N/A');
                             $('#indPresent').text(s.totalDaysPresent);
                             $('#indAbsent').text(s.totalDaysAbsent);
-                            $('#indHours').text(s.totalHours);
+                            $('#indHours').text(hrs(s.totalHours));
                             $('#individualSummaryBanner').removeClass('d-none');
                         }
                     } else {
-                        $('#summaryTableBody').html('<tr><td colspan="5" class="text-center py-4 text-muted">No data found.</td></tr>');
+                        $('#summaryTableBody').html('<tr><td colspan="8" class="text-center py-4 text-muted">No data found.</td></tr>');
                     }
 
                     if (res.detailedLogs && res.detailedLogs.length > 0) {
                         let logRows = res.detailedLogs.map(l => {
-                            let inMap = l.punchInLocation ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.punchInLocation)}" target="_blank" class="text-danger small"><i class="bi bi-geo-alt-fill"></i> Map</a>` : '-';
-                            let outMap = l.punchOutLocation ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.punchOutLocation)}" target="_blank" class="text-danger small"><i class="bi bi-geo-alt-fill"></i> Map</a>` : '-';
-                            let badge = l.status === 'CheckedIn' ? '<span class="badge bg-success-subtle text-success border">Active</span>' : `<span class="badge bg-secondary-subtle text-secondary border">Out</span>`;
+                            let inMap = mapLink(l.punchInLocation, 'Map') || '-';
+                            let outMap = l.status === 'CheckedIn' ? '' : (mapLink(l.punchOutLocation, 'Map') || '-');
+                            let badge = l.status === 'CheckedIn'
+                                ? '<span class="badge bg-success-subtle text-success border">Active</span>'
+                                : l.punchOutMode === 'System'
+                                    ? '<span class="badge bg-warning-subtle text-dark border" title="Did not punch out; closed by the system at midnight">Auto Out</span>'
+                                    : '<span class="badge bg-secondary-subtle text-secondary border">Out</span>';
 
                             return `<tr>
                                     <td class="fw-semibold text-dark">${formatDateDDMMYYYY(l.attendanceDate)}</td>
-                                    <td><b>${l.affiliateName || ''}</b><br/><small class="text-muted">${l.userCode || ''}</small></td>
+                                    <td><b>${escapeHtml(l.affiliateName || '')}</b><br/><small class="text-muted">${escapeHtml(l.userCode || '')}</small></td>
                                     <td>${formatTime(l.punchInTime)}<div class="mt-1">${inMap}</div></td>
-                                    <td>${formatTime(l.punchOutTime)}<div class="mt-1">${outMap}</div></td>
-                                    <td>${badge}<br/><small class="text-muted">${l.totalHoursWorked || 0} hrs</small></td>
+                                    <td>${l.status === 'CheckedIn' ? '-' : formatTime(l.punchOutTime)}<div class="mt-1">${outMap}</div></td>
+                                    <td>${badge}<br/><small class="text-muted">${hrs(l.totalHoursWorked)}</small></td>
                                 </tr>`;
                         }).join('');
                         $('#logsTableBody').html(logRows);
@@ -351,6 +417,10 @@
                         $('#logsTableBody').html('<tr><td colspan="5" class="text-center py-4 text-muted">No detailed logs found.</td></tr>');
                     }
                 }
+            },
+            error: function(xhr) {
+                ajaxError(xhr, $('#summaryTableBody'), 8);
+                ajaxError(xhr, $('#logsTableBody'), 5);
             }
         });
     }
@@ -374,15 +444,15 @@
             success: function(res) {
                 if (res.success && Array.isArray(res.data) && res.data.length > 0) {
                     let rows = res.data.map(d => {
-                        let inMap = d.punchInLocation ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.punchInLocation)}" target="_blank" class="text-danger small"><i class="bi bi-geo-alt-fill"></i> In Map</a>` : '';
-                        let outMap = d.punchOutLocation ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.punchOutLocation)}" target="_blank" class="text-danger small ms-2"><i class="bi bi-geo-alt-fill"></i> Out Map</a>` : '';
+                        let inMap = mapLink(d.punchInLocation, 'In Map');
+                        let outMap = mapLink(d.punchOutLocation, 'Out Map', 'ms-2');
 
                         return `<tr>
                                 <td class="fw-semibold text-dark">${formatDateDDMMYYYY(d.attendanceDate)}</td>
                                 <td><b>${escapeHtml(d.affiliateName)}</b><br/><small class="text-muted">${escapeHtml(d.userCode)}</small></td>
                                 <td>${formatTime(d.punchInTime)}</td>
-                                <td>${formatTime(d.punchOutTime)}</td>
-                                <td class="text-center fw-bold text-success">${d.sessionHours} Hrs</td>
+                                <td>${d.punchOutTime ? formatTime(d.punchOutTime) : '<span class="badge bg-success-subtle text-success border">Running</span>'}</td>
+                                <td class="text-center fw-bold text-success">${d.punchOutTime ? hrs(d.sessionHours) : '-'}</td>
                                 <td>${inMap} ${outMap}</td>
                             </tr>`;
                     }).join('');
@@ -390,7 +460,8 @@
                 } else {
                     $('#daywiseTableBody').html('<tr><td colspan="6" class="text-center py-4 text-muted">No multiple punch session logs found.</td></tr>');
                 }
-            }
+            },
+            error: function(xhr) { ajaxError(xhr, $('#daywiseTableBody'), 6); }
         });
     }
 </script>

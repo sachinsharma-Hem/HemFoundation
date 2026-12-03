@@ -103,14 +103,16 @@
                         <th>Affiliate Name</th>
                         <th>From Date</th>
                         <th>To Date</th>
+                        <th class="text-center">Days</th>
                         <th>Reason</th>
+                        <th>Admin Remarks</th>
                         <th>Applied On</th>
                         <th>Status</th>
                         <th class="text-center">Action</th>
                     </tr>
                 </thead>
                 <tbody id="tblLeaveRequests">
-                    <tr><td colspan="7" class="text-center py-5"><div class="spinner-border spinner-border-sm"></div> Loading leave requests...</td></tr>
+                    <tr><td colspan="9" class="text-center py-5"><div class="spinner-border spinner-border-sm"></div> Loading leave requests...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -129,11 +131,13 @@
                 <input type="hidden" id="hdnLeaveId">
                 <input type="hidden" id="hdnTargetStatus">
                 
+                <div class="bg-light border rounded-3 p-2 small mb-3" id="actionLeaveInfo"></div>
                 <div class="mb-3">
-                    <label class="form-label small fw-bold">Admin Remarks / Note</label>
+                    <label class="form-label small fw-bold">Admin Remarks / Note <span class="text-danger d-none" id="remarksReq">*</span></label>
                     <textarea id="txtAdminRemarks" class="form-control rounded-3 shadow-none" rows="3" placeholder="Provide reason for approval or rejection..."></textarea>
                 </div>
 
+                <div class="text-danger small mb-2 d-none" id="actionError"></div>
                 <button type="button" id="btnConfirmAction" class="btn btn-primary w-100 rounded-pill fw-bold shadow-sm py-2" onclick="submitLeaveAction()">Confirm & Submit</button>
             </div>
         </div>
@@ -152,12 +156,29 @@
             return localStorage.getItem('jwt_token') || sessionStorage.getItem('jwt_token') || '';
         }
 
+        // Dates come as IST wall-clock text; read them directly so they never shift with the PC time zone.
         function formatDateDDMMYYYY(dateString) {
-            if (!dateString) return '-';
-            let d = new Date(dateString);
-            if (isNaN(d.getTime())) return '-';
-            return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+            const m = String(dateString || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+            return m ? `${m[3]}/${m[2]}/${m[1]}` : '-';
         }
+
+        function dayCount(from, to) {
+            const a = String(from || '').substring(0, 10), b = String(to || '').substring(0, 10);
+            if (!a || !b) return '-';
+            return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000) + 1;
+        }
+
+        function escapeHtml(value) {
+            if (value === null || value === undefined) return '';
+            return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+        }
+
+        function sessionMsg(xhr, fallback) {
+            if (xhr && xhr.status === 403) return 'Your admin session has expired. Please log in again.';
+            return (xhr && xhr.responseJSON && xhr.responseJSON.message) || fallback;
+        }
+
+        let leaveRows = {};
 
         function loadAffiliateDropdown() {
             $.ajax({
@@ -168,7 +189,7 @@
                     if (res.success && res.data) {
                         let html = '<option value="">All Affiliates</option>';
                         res.data.forEach(a => {
-                            html += `<option value="${a.userID}">${a.name} (${a.userCode})</option>`;
+                            html += `<option value="${a.userID}">${escapeHtml(a.name)}${a.userCode ? ' (' + escapeHtml(a.userCode) + ')' : ''}</option>`;
                         });
                         $('#fltAffiliate').html(html);
                     }
@@ -203,7 +224,11 @@
             if (from) url += `&fromDate=${from}`;
             if (to) url += `&toDate=${to}`;
 
-            $('#tblLeaveRequests').html('<tr><td colspan="7" class="text-center py-5"><div class="spinner-border spinner-border-sm"></div> Loading...</td></tr>');
+            if (from && to && to < from) {
+                $('#tblLeaveRequests').html('<tr><td colspan="9" class="text-center py-5 text-danger">To Date cannot be before From Date.</td></tr>');
+                return;
+            }
+            $('#tblLeaveRequests').html('<tr><td colspan="9" class="text-center py-5"><div class="spinner-border spinner-border-sm"></div> Loading...</td></tr>');
 
             $.ajax({
                 url: url,
@@ -212,7 +237,9 @@
                 success: function (res) {
                     if (res.success && res.data.length > 0) {
                         let rows = '';
+                        leaveRows = {};
                         res.data.forEach(item => {
+                            leaveRows[item.id] = item;
                             let statusBadge = '';
                             if (item.status === 'Approved') statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle">Approved</span>';
                             else if (item.status === 'Rejected') statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Rejected</span>';
@@ -229,19 +256,24 @@
                             }
 
                             rows += `<tr>
-                                <td><b class="text-dark">${item.affiliateName}</b><br><small class="text-muted font-monospace">${item.userCode}</small></td>
-                                <td class="fw-semibold">${formatDateDDMMYYYY(item.fromDate)}</td>
-                                <td class="fw-semibold">${formatDateDDMMYYYY(item.toDate)}</td>
-                                <td style="max-width: 250px;" class="text-truncate" title="${item.reason}">${item.reason}</td>
-                                <td class="text-muted">${formatDateDDMMYYYY(item.createdDate)}</td>
+                                <td><b class="text-dark">${escapeHtml(item.affiliateName)}</b><br><small class="text-muted font-monospace">${escapeHtml(item.userCode || '')}</small></td>
+                                <td class="fw-semibold text-nowrap">${formatDateDDMMYYYY(item.fromDate)}</td>
+                                <td class="fw-semibold text-nowrap">${formatDateDDMMYYYY(item.toDate)}</td>
+                                <td class="text-center">${dayCount(item.fromDate, item.toDate)}</td>
+                                <td style="max-width: 250px;" class="text-truncate" title="${escapeHtml(item.reason)}">${escapeHtml(item.reason)}</td>
+                                <td style="max-width: 200px;" class="text-truncate text-muted" title="${escapeHtml(item.adminRemarks || '')}">${escapeHtml(item.adminRemarks || '-')}${item.actionDate ? `<br><small>on ${formatDateDDMMYYYY(item.actionDate)}</small>` : ''}</td>
+                                <td class="text-muted text-nowrap">${formatDateDDMMYYYY(item.createdDate)}</td>
                                 <td>${statusBadge}</td>
                                 <td class="text-center">${actionButtons}</td>
                             </tr>`;
                         });
                         $('#tblLeaveRequests').html(rows);
                     } else {
-                        $('#tblLeaveRequests').html('<tr><td colspan="7" class="text-center py-5 text-muted">No leave requests found matching criteria.</td></tr>');
+                        $('#tblLeaveRequests').html('<tr><td colspan="9" class="text-center py-5 text-muted">No leave requests found matching criteria.</td></tr>');
                     }
+                },
+                error: function (xhr) {
+                    $('#tblLeaveRequests').html(`<tr><td colspan="9" class="text-center py-5 text-danger">${sessionMsg(xhr, 'Unable to load leave requests.')}</td></tr>`);
                 }
             });
         }
@@ -258,6 +290,12 @@
             $('#hdnLeaveId').val(leaveId);
             $('#hdnTargetStatus').val(status);
             $('#txtAdminRemarks').val('');
+            $('#actionError').addClass('d-none').text('');
+            $('#remarksReq').toggleClass('d-none', status !== 'Rejected');
+            const it = leaveRows[leaveId];
+            $('#actionLeaveInfo').html(it
+                ? `<b>${escapeHtml(it.affiliateName)}</b> &middot; ${formatDateDDMMYYYY(it.fromDate)} to ${formatDateDDMMYYYY(it.toDate)} (${dayCount(it.fromDate, it.toDate)} day(s))<br><span class="text-muted">${escapeHtml(it.reason)}</span>`
+                : '').toggleClass('d-none', !it);
 
             if (status === 'Approved') {
                 $('#modalActionTitle').text('Approve Leave Request').removeClass('text-danger').addClass('text-success');
@@ -274,6 +312,10 @@
             let leaveId = $('#hdnLeaveId').val();
             let status = $('#hdnTargetStatus').val();
             let remarks = $('#txtAdminRemarks').val();
+            if (status === 'Rejected' && !remarks.trim()) {
+                $('#actionError').removeClass('d-none').text('Please enter a reason for rejection, the affiliate will see it.');
+                return;
+            }
 
             let payload = {
                 leaveId: parseInt(leaveId),
@@ -293,17 +335,18 @@
                 success: function (res) {
                     if (res.success) {
                         $('#actionLeaveModal').modal('hide');
+                        if (window.Swal) Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: res.message || 'Leave updated', timer: 2500, showConfirmButton: false });
                         loadDashboardStats();
                         loadLeaveList();
                     } else {
-                        console.warn(res.message || 'Failed to update leave status.');
+                        $('#actionError').removeClass('d-none').text(res.message || 'Failed to update leave status.');
                     }
                 },
                 error: function (err) {
-                    console.error(err.responseJSON?.message || 'Error updating leave status.');
+                    $('#actionError').removeClass('d-none').text(sessionMsg(err, 'Error updating leave status.'));
                 },
                 complete: function () {
-                    $btn.prop('disabled', false).text('Confirm & Submit');
+                    $btn.prop('disabled', false).text(status === 'Approved' ? 'Confirm Approval' : 'Confirm Rejection');
                 }
             });
         }
