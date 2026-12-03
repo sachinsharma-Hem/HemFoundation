@@ -1,4 +1,4 @@
-﻿@{
+@{
     ViewData["Title"] = "Role & Permission Management";
     Layout = "~/Views/Shared/Layouts/_AdminLayout.cshtml";
 }
@@ -8,7 +8,7 @@
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
             <div>
                 <h3 class="fw-bold text-dark mb-1"><i class="bi bi-shield-lock text-success me-2"></i> Role & Permission Management</h3>
-                <p class="text-muted small m-0">Create/delete roles and dynamically assign granular menu access rights (View, Add, Edit, Delete).</p>
+                <p class="text-muted small m-0">Create/delete roles and dynamically assign granular menu access rights (View, Add, Edit, Delete, Export, Print).</p>
             </div>
             <div>
                 <button type="button" class="btn btn-success rounded-pill px-5 py-2 fw-bold shadow-sm d-flex align-items-center gap-2" id="btnSavePermissions" disabled onclick="savePermissions()">
@@ -55,15 +55,17 @@
                         <thead class="table-light text-secondary small text-uppercase">
                             <tr>
                                 <th>Menu / Module Name</th>
-                                <th class="text-center" style="width: 100px;">View</th>
-                                <th class="text-center" style="width: 100px;">Add</th>
-                                <th class="text-center" style="width: 100px;">Edit</th>
-                                <th class="text-center" style="width: 100px;">Delete</th>
+                                <th class="text-center" style="width: 80px;">View</th>
+                                <th class="text-center" style="width: 80px;">Add</th>
+                                <th class="text-center" style="width: 80px;">Edit</th>
+                                <th class="text-center" style="width: 80px;">Delete</th>
+                                <th class="text-center" style="width: 80px;">Export</th>
+                                <th class="text-center" style="width: 80px;">Print</th>
                             </tr>
                         </thead>
                         <tbody id="permissionsTableBody">
                             <tr>
-                                <td colspan="5" class="text-center py-5 text-muted">
+                                <td colspan="7" class="text-center py-5 text-muted">
                                     <i class="bi bi-arrow-left-circle fs-3 d-block mb-2 text-success"></i>
                                     Please click on any role from the left sidebar to configure its permissions.
                                 </td>
@@ -266,7 +268,7 @@ html += `
                                     $('#selectedRoleTitle').text('Select a role from the left panel');
                                     $('#selectAllWrapper').addClass('d-none');
                                     $('#btnSavePermissions').prop('disabled', true);
-                                    $('#permissionsTableBody').html(`<tr><td colspan="5" class="text-center py-5 text-muted">Please click on any role from the left sidebar.</td></tr>`);
+                                    $('#permissionsTableBody').html(`<tr><td colspan="7" class="text-center py-5 text-muted">Please click on any role from the left sidebar.</td></tr>`);
                                 }
                                 loadRolesList();
                             }
@@ -297,7 +299,7 @@ html += `
 
             $('#permissionsTableBody').html(`
                 <tr>
-                    <td colspan="5" class="text-center py-5 text-muted">
+                    <td colspan="7" class="text-center py-5 text-muted">
                         <div class="spinner-border text-success mb-2" role="status"></div>
                         <p class="small m-0">Loading assigned rights for ${roleName}...</p>
                     </td>
@@ -316,7 +318,7 @@ html += `
         // =========================================================================
         function renderPermissionsTable(menus) {
             if (menus.length === 0) {
-                $('#permissionsTableBody').html(`<tr><td colspan="5" class="text-center py-4 text-muted">No active menus found in database.</td></tr>`);
+                $('#permissionsTableBody').html(`<tr><td colspan="7" class="text-center py-4 text-muted">No active menus found in database.</td></tr>`);
                 return;
             }
 
@@ -338,7 +340,7 @@ html += `
             $('.perm-checkbox').on('change', function () {
                 const menuId = $(this).data('menu-id');
                 const type = $(this).data('type');
-                if ((type === 'add' || type === 'edit' || type === 'delete') && $(this).is(':checked')) {
+                if ((type === 'add' || type === 'edit' || type === 'delete' || type === 'export' || type === 'print') && $(this).is(':checked')) {
                     $(`#view-${menuId}`).prop('checked', true);
                 }
             });
@@ -371,6 +373,14 @@ html += `
                         <input class="form-check-input cursor-pointer shadow-none perm-checkbox" type="checkbox"
                                id="delete-${menu.id}" data-menu-id="${menu.id}" data-type="delete" ${menu.canDelete ? 'checked' : ''}>
                     </td>
+                    <td class="text-center">
+                        <input class="form-check-input cursor-pointer shadow-none perm-checkbox" type="checkbox"
+                               id="export-${menu.id}" data-menu-id="${menu.id}" data-type="export" ${menu.canExport ? 'checked' : ''}>
+                    </td>
+                    <td class="text-center">
+                        <input class="form-check-input cursor-pointer shadow-none perm-checkbox" type="checkbox"
+                               id="print-${menu.id}" data-menu-id="${menu.id}" data-type="print" ${menu.canPrint ? 'checked' : ''}>
+                    </td>
                 </tr>
             `;
         }
@@ -395,7 +405,9 @@ html += `
                         canView: $(`#view-${menuId}`).is(':checked'),
                         canAdd: $(`#add-${menuId}`).is(':checked'),
                         canEdit: $(`#edit-${menuId}`).is(':checked'),
-                        canDelete: $(`#delete-${menuId}`).is(':checked')
+                        canDelete: $(`#delete-${menuId}`).is(':checked'),
+                        canExport: $(`#export-${menuId}`).is(':checked'),
+                        canPrint: $(`#print-${menuId}`).is(':checked')
                     });
                 }
             });

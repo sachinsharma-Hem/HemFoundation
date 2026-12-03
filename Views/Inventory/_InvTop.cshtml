@@ -1,0 +1,17 @@
+@* Shared top of every inventory page: title, quick navigation, low-stock alert *@
+@{
+    var info = (HemFoundation.Controllers.InventoryController.PageInfo)ViewData["InvPage"]!;
+}
+<div class="inv-head">
+    <div>
+        <h2><i class="bi @info.Icon"></i>@info.Title</h2>
+        <p>@info.Subtitle</p>
+    </div>
+    <div class="inv-actions" id="invActions"></div>
+</div>
+<nav class="inv-nav" id="invNav" aria-label="Inventory pages"></nav>
+<div id="invAlert"></div>
+<div class="alert alert-warning d-none" id="invNoTable">
+    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+    Inventory tables are not created yet. Please run <code>Data/Scripts/RunOnce_Inventory_2026_12_05.sql</code> once.
+</div>

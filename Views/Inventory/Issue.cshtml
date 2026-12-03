@@ -1,0 +1,9 @@
+@{
+    Layout = "~/Views/Shared/Layouts/_AdminLayout.cshtml";
+}
+@section Styles { <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" /> }
+<div class="inv">
+    <partial name="_InvTop" />
+    <div id="invPage"><div class="inv-empty"><span class="spinner-border spinner-border-sm"></span> Loading…</div></div>
+</div>
+@section Scripts { <script src="~/js/inventory.js" asp-append-version="true" data-page="issue"></script> }
