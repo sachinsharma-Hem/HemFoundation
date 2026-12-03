@@ -87,6 +87,13 @@ namespace HemFoundation.Controllers.Api
 
             string roleName = role ?? portal.PortalName;
 
+            // Parent: the role may be named "HF_PARENT" or "Parent" — use the one that exists.
+            if (HemFoundation.Common.Utility.IsParentRole(roleName))
+            {
+                roleName = await HemFoundation.Common.Utility.ResolveParentRoleAsync(_context) ?? roleName;
+                if (string.IsNullOrEmpty(messagerolename)) messagerolename = "Parent";
+            }
+
             bool roleExists = await HemFoundation.Common.Utility.CheckRoleExistsAsync(_context, roleName);
             if (!roleExists)
             {

@@ -42,7 +42,7 @@
     string detailsTitle = portalId switch { 4 => "Contact person", 3 => "Student details", _ => "Your details" };
     string orgTitle = portalId == 4 ? "School details" : "Organisation";
     string loginTitle = portalId == 3 ? "Parent / guardian & login" : "Login & contact";
-    string photoLabel = portalId switch { 4 => "School logo or photo", 3 => "Student photo", _ => "Your photo" };
+    string photoLabel = "Profile Photo Upload";
 }
 
 <div class="hreg">
@@ -252,7 +252,7 @@
                             <label class="hreg-label" for="filePhoto" id="lblPhoto">@photoLabel <span class="hreg-opt">(optional)</span></label>
                             <label class="hreg-upload" for="filePhoto">
                                 <span class="hreg-av" id="photoPreview"><i class="bi bi-camera"></i></span>
-                                <span><b id="photoTitle">Add a clear photo</b><small id="photoSub">JPG or PNG, up to 5 MB</small></span>
+                                <span><b id="photoTitle">Choose a clear photo</b><small id="photoSub">JPG or PNG, up to 5 MB</small></span>
                                 <span class="hreg-btn-mini" id="photoBtn">Choose file</span>
                             </label>
                             <input type="file" class="d-none" id="filePhoto" accept="image/*" />
@@ -605,7 +605,7 @@
             if (!/^image\//.test(f.type) || f.size > 5 * 1024 * 1024) {
                 this.value = '';
                 $('#photoPreview').html('<i class="bi bi-camera"></i>');
-                $('#photoTitle').text('Add a clear photo');
+                $('#photoTitle').text('Choose a clear photo');
                 $('#photoSub').html('<span class="text-danger">Please choose an image of up to 5 MB.</span>');
                 $('#photoBtn').text('Choose file');
                 return;

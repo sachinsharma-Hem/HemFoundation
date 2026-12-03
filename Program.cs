@@ -128,6 +128,7 @@ builder.Services.AddScoped<HemFoundation.Services.Academic.AcademicService>();
 builder.Services.AddScoped<HemFoundation.Services.Parent.ParentService>();
 builder.Services.AddScoped<HemFoundation.Services.HemStore.HemStoreBridge>();
 builder.Services.AddSingleton<HemFoundation.Services.SingleLogin.SingleLoginService>();
+builder.Services.AddSingleton<HemFoundation.Services.SiteSettings.SiteSettingsService>();
 // Affiliate incentive: month-wise summaries (batched database access)
 builder.Services.AddScoped<HemFoundation.Services.AffiliateIncentive.AffiliateIncentiveService>();
 builder.Services.AddAntiforgery(o => o.HeaderName = "RequestVerificationToken");

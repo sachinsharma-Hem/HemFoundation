@@ -8,9 +8,9 @@
                     <small class="text-muted">History of projects evaluated for your school</small>
                 </div>
             </div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-2 flex-wrap eh-tools">
                 <!-- Universal Search Filter -->
-                <input type="text" id="universalSearch" class="form-control form-control-sm rounded-pill px-3" placeholder="Search anything..." onkeyup="applyFilters()" style="width: 220px;" />
+                <input type="text" id="universalSearch" class="form-control form-control-sm rounded-pill px-3 eh-search" placeholder="Search anything..." onkeyup="applyFilters()" />
 
                 <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold shadow-sm" onclick="toggleChartView()">
                     <i class="bi bi-bar-chart-fill me-1" id="chartBtnIcon"></i> <span id="chartBtnText">View Graph</span>
@@ -40,7 +40,7 @@
         </div>
 
         <div class="table-responsive rounded-3 border">
-            <table class="table table-hover table-sm align-middle mb-0 small" id="schoolEvaluatedTable">
+            <table class="table table-hover table-sm align-middle mb-0 small eh-table" id="schoolEvaluatedTable">
                 <thead class="table-light" id="tableHeaderContainer">
                     <!-- Dynamic Headers with Sorting & Filters will load here -->
                 </thead>
@@ -50,15 +50,15 @@
 
         <!-- Modal -->
         <div class="modal fade" id="projectDetailModal" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-                    <div class="modal-header bg-primary text-white px-4 py-3">
+                    <div class="modal-header bg-primary text-white px-3 px-md-4 py-3">
                         <h5 class="modal-title fw-bold fs-6">
                             <i class="bi bi-journal-check me-2"></i>Evaluated Project Details & Media
                         </h5>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <div class="modal-body p-4 bg-light" id="modalProjectContent"></div>
+                    <div class="modal-body p-3 p-md-4 bg-light" id="modalProjectContent"></div>
                 </div>
             </div>
         </div>
@@ -72,6 +72,32 @@
         </div>
     </div>
 </div>
+
+<style>
+    /* Evaluated Project History: phones show each project as a small card (label : value). */
+    #ehCard .eh-search { width: 220px; }
+    #ehCard .eh-remarks { max-width: 150px; }
+    @@media (max-width: 767.98px) {
+        #ehCard .card-header .eh-tools { width: 100%; }
+        #ehCard .eh-search { width: 100%; flex: 1 1 100%; }
+        #ehCard .table-responsive { border: 0 !important; overflow: visible; }
+        #ehCard .eh-table thead { display: none; }
+        #ehCard .eh-table, #ehCard .eh-table tbody, #ehCard .eh-table tr, #ehCard .eh-table td { display: block; width: 100%; }
+        #ehCard .eh-table tr { border: 1px solid #e6e8f0; border-radius: 14px; margin-bottom: 12px; padding: 6px 12px 8px; background: #fff; box-shadow: 0 2px 6px rgba(15, 23, 42, .04); }
+        #ehCard .eh-table tr:hover > td { background: transparent; }
+        #ehCard .eh-table td { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; padding: 7px 0 !important; border: 0; border-bottom: 1px dashed #edf0f5; text-align: right; white-space: normal !important; min-width: 0; }
+        #ehCard .eh-table td:last-child { border-bottom: 0; }
+        #ehCard .eh-table td::before { content: attr(data-label); flex: 0 0 42%; text-align: left; color: #6b7280; font-weight: 600; font-size: 11.5px; }
+        #ehCard .eh-table td > * { max-width: 58%; word-break: break-word; }
+        #ehCard .eh-table td.eh-sr { display: none; }
+        #ehCard .eh-table td.eh-id { font-size: 14px; border-bottom: 1px solid #edf0f5; padding-bottom: 9px !important; }
+        #ehCard .eh-remarks { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; }
+        #ehCard .eh-table td[colspan] { display: block; text-align: center; }
+        #ehCard .eh-table td[colspan]::before { content: none; }
+        #ehCard .eh-table td[colspan] > * { max-width: none; }
+        #ehCard #schoolPaginationNav .page-link { padding: 6px 11px; }
+    }
+</style>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
@@ -428,23 +454,24 @@
             }
             if (!mediaHtml) mediaHtml = '<span class="text-muted">No Media</span>';
 
+            const L = (i) => escapeHtml(columnsConfig[i].label);
             return `<tr>
-                    <td class="ps-3 text-muted fw-semibold d-none d-md-table-cell">${start + i + 1}</td>
-                    <td class="ps-3 ps-md-0">
-                        <a href="javascript:void(0)" class="fw-bold text-primary text-decoration-underline" onclick='openProjectDetailModal(${JSON.stringify(item)})'>#${escapeHtml(item.projectID)}</a>
+                    <td class="ps-3 text-muted fw-semibold eh-sr" data-label="${L(0)}">${start + i + 1}</td>
+                    <td class="eh-id" data-label="${L(1)}">
+                        <a href="javascript:void(0)" class="fw-bold text-primary text-decoration-underline" onclick='openProjectDetailModal(${JSON.stringify(item).replace(/'/g, "&#39;")})'>#${escapeHtml(item.projectID)}</a>
                     </td>
-                    <td class="d-none d-md-table-cell">
+                    <td data-label="${L(2)}">
                         <span class="badge rounded-pill ${ptStyle.badge}">${escapeHtml(type)}</span>
                     </td>
-                    <td>${escapeHtml(standard)}</td>
-                    <td>${escapeHtml(courseTitle)}</td>
-                    <td class="fw-semibold text-dark">${escapeHtml(studentName)}</td>
-                    <td><span class="text-muted">${escapeHtml(schoolName)}</span></td>
-                    <td>${pblHtml}</td>
-                    <td>${statusBadge(item.statusColor)}</td>
-                    <td>${mediaHtml}</td>
-                    <td><span class="text-muted text-truncate d-block" style="max-width:150px;" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span></td>
-                    <td class="d-none d-lg-table-cell pe-3 text-muted text-nowrap"><i class="bi bi-calendar3 me-1"></i>${date}</td>
+                    <td data-label="${L(3)}">${escapeHtml(standard)}</td>
+                    <td data-label="${L(4)}">${escapeHtml(courseTitle)}</td>
+                    <td class="fw-semibold text-dark" data-label="${L(5)}">${escapeHtml(studentName)}</td>
+                    <td data-label="${L(6)}"><span class="text-muted">${escapeHtml(schoolName)}</span></td>
+                    <td data-label="${L(7)}">${pblHtml}</td>
+                    <td data-label="${L(8)}">${statusBadge(item.statusColor)}</td>
+                    <td data-label="${L(9)}">${mediaHtml}</td>
+                    <td data-label="${L(10)}"><span class="text-muted text-truncate d-block eh-remarks" title="${escapeHtml(desc)}">${escapeHtml(desc)}</span></td>
+                    <td class="pe-3 text-muted text-nowrap" data-label="${L(11)}"><i class="bi bi-calendar3 me-1"></i>${date}</td>
                 </tr>`;
         }).join("");
 
@@ -460,19 +487,19 @@
                     <div class="col-md-6">
                         <div class="p-3 bg-white rounded-3 border h-100">
                             <h6 class="text-primary fw-bold mb-3"><i class="bi bi-info-circle me-1"></i> Project Overview</h6>
-                            <p class="mb-2"><strong>Project ID:</strong> <span class="badge bg-light text-dark border">#${item.projectID}</span></p>
+                            <p class="mb-2"><strong>Project ID:</strong> <span class="badge bg-light text-dark border">#${escapeHtml(item.projectID)}</span></p>
                             <p class="mb-2"><strong>Project Type:</strong> <span class="badge rounded-pill ${ptStyle.badge}">${type}</span></p>
-                            <p class="mb-2"><strong>Standard:</strong> ${item.standard || '-'}</p>
-                            <p class="mb-2"><strong>Course / Title:</strong> ${item.courseName || '-'}</p>
-                            <p class="mb-2"><strong>Student / Team:</strong> ${item.studentName || '-'}</p>
-                            <p class="mb-0"><strong>School:</strong> ${item.schoolName || '-'}</p>
+                            <p class="mb-2"><strong>Standard:</strong> ${escapeHtml(item.standard || '-')}</p>
+                            <p class="mb-2"><strong>Course / Title:</strong> ${escapeHtml(item.courseName || '-')}</p>
+                            <p class="mb-2"><strong>Student / Team:</strong> ${escapeHtml(item.studentName || '-')}</p>
+                            <p class="mb-0"><strong>School:</strong> ${escapeHtml(item.schoolName || '-')}</p>
                         </div>
                     </div>
                     <div class="col-md-6">
                         <div class="p-3 bg-white rounded-3 border h-100">
                             <h6 class="text-success fw-bold mb-3"><i class="bi bi-clipboard-check me-1"></i> Evaluation Details</h6>
                             <p class="mb-2"><strong>Status:</strong> ${statusBadge(item.statusColor)}</p>
-                            <p class="mb-2"><strong>Marks Awarded:</strong> <span class="badge bg-success text-white">${item.marks || 0} Marks</span></p>
+                            <p class="mb-2"><strong>Marks Awarded:</strong> <span class="badge bg-success text-white">${escapeHtml(item.marks || 0)} Marks</span></p>
                             <p class="mb-2"><strong>Evaluated Date:</strong> ${item.evaluatedDate ? new Date(item.evaluatedDate).toLocaleDateString() : '-'}</p>
                             <div class="mt-2">
                                 <strong>Evaluation Remarks:</strong>
@@ -496,8 +523,7 @@
                 </div>
             `;
         document.getElementById("modalProjectContent").innerHTML = content;
-        var modal = new bootstrap.Modal(document.getElementById('projectDetailModal'));
-        modal.show();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('projectDetailModal')).show();
     }
 
     function renderPagination(totalPages) {

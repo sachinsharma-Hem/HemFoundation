@@ -34,7 +34,7 @@
                     <h4 class="fw-bold text-dark mb-1">Activity & Expense Management</h4>
                     <p class="text-muted small mb-0">Manage your activities, visits, progress updates and expenses.</p>
                 </div>
-                <div class="d-flex gap-2">
+                <div class="d-flex gap-2 oa-head-actions">
                     <button type="button" class="btn btn-primary rounded-pill px-4 fw-semibold" id="btnNewActivity">
                         <i class="bi bi-plus-lg me-1"></i> New Activity
                     </button>
@@ -56,7 +56,7 @@
     <!-- TABS -->
     <div class="card border-0 shadow-sm rounded-4">
         <div class="card-body p-4">
-            <ul class="nav nav-pills gap-2 mb-4" id="activityTabs">
+            <ul class="nav nav-pills gap-2 mb-4 oa-tabs" id="activityTabs">
                 <li class="nav-item">
                     <button type="button" class="nav-link active rounded-pill px-4 fw-semibold" id="activitiesTabBtn">
                         <i class="bi bi-building me-1"></i> My Activities
@@ -71,28 +71,41 @@
 
             <!-- ACTIVITIES SECTION -->
             <div id="activitiesSection">
-                <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
                     <div>
-                        <h5 class="fw-bold mb-1">Activity List</h5>
+                        <h5 class="fw-bold mb-1">Activity List <span class="badge rounded-pill bg-primary-subtle text-primary align-middle ms-1" id="oaCount">0</span></h5>
                         <p class="text-muted small mb-0">Your submitted activities and their current status.</p>
                     </div>
-                    <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" id="btnRefreshActivities">
-                        <i class="bi bi-arrow-clockwise me-1"></i> Refresh
-                    </button>
+                    <div class="d-flex flex-wrap gap-2 oa-tools">
+                        <div class="input-group input-group-sm oa-search">
+                            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                            <input type="search" class="form-control" id="oaSearch" placeholder="Search activity, school, city..." autocomplete="off">
+                        </div>
+                        <select class="form-select form-select-sm oa-filter" id="oaStatus" aria-label="Filter by status">
+                            <option value="">All status</option>
+                            <option value="pending">Pending</option>
+                            <option value="inprogress">In Progress</option>
+                            <option value="completed">Completed</option>
+                            <option value="rejected">Rejected</option>
+                        </select>
+                        <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" id="btnRefreshActivities">
+                            <i class="bi bi-arrow-clockwise me-1"></i> Refresh
+                        </button>
+                    </div>
                 </div>
-                <div class="table-responsive border rounded-3">
-                    <table class="table table-hover align-middle mb-0">
+                <div class="table-responsive border rounded-3 oa-wrap">
+                    <table class="table table-hover align-middle mb-0 oa-table">
                         <thead class="table-light">
                             <tr>
-                                <th class="px-3 py-3">Activity</th>
-                                <th>School</th>
+                                <th class="ps-3 py-3">#</th>
+                                <th class="text-nowrap">Date</th>
+                                <th>Activity &amp; School</th>
                                 <th>Location</th>
                                 <th>Visit Reason</th>
-                                <th>Initial Remark</th>
-                                <th>Update Remark</th>
+                                <th>Remarks</th>
                                 <th>Status</th>
                                 <th>Image</th>
-                                <th class="text-end px-3">Action</th>
+                                <th class="text-end pe-3">Action</th>
                             </tr>
                         </thead>
                         <tbody id="activityTableBody">
@@ -437,6 +450,50 @@
         padding: .4rem .7rem;
         border-radius: 50rem;
     }
+
+    /* Activity list */
+    .oa-search { width: 260px; }
+    .oa-filter { width: 150px; }
+    .oa-table thead th { font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: #64748b; white-space: nowrap; }
+    .oa-table td { font-size: .9rem; }
+    .oa-main { min-width: 190px; }
+    .oa-remarks { min-width: 220px; max-width: 320px; }
+    .oa-remark { font-size: .85rem; line-height: 1.35; }
+    .oa-remark + .oa-remark { margin-top: .35rem; }
+    .oa-remark-label { display: inline-block; font-size: .68rem; font-weight: 600; text-transform: uppercase; color: #64748b; background: #f1f5f9; border-radius: 4px; padding: 0 .35rem; margin-right: .25rem; }
+
+    @@media (max-width: 767.98px) {
+        .oa-head-actions { width: 100%; }
+        .oa-head-actions .btn { flex: 1 1 0; padding-left: .75rem !important; padding-right: .75rem !important; }
+        .oa-tabs { flex-wrap: nowrap; }
+        .oa-tabs .nav-item { flex: 1 1 0; }
+        .oa-tabs .nav-link { width: 100%; padding-left: .5rem !important; padding-right: .5rem !important; font-size: .9rem; }
+        #activitiesSection, #expensesSection { margin: 0; }
+        .oa-tools { width: 100%; }
+        .oa-search { width: 100%; }
+        .oa-filter { flex: 1 1 auto; width: auto; }
+
+        /* rows become cards */
+        .oa-wrap { border: 0 !important; overflow: visible; }
+        .oa-table thead { display: none; }
+        .oa-table, .oa-table tbody, .oa-table tr, .oa-table td { display: block; width: 100%; }
+        .oa-table tr { border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: .75rem; padding: .5rem .75rem; background: #fff; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+        .oa-table tr.oa-empty { border: 0; box-shadow: none; }
+        .oa-table td { border: 0; padding: .35rem 0 !important; display: flex; gap: .75rem; justify-content: space-between; align-items: flex-start; text-align: right !important; }
+        .oa-table td::before { content: attr(data-label); flex: 0 0 92px; text-align: left; font-size: .72rem; font-weight: 600; text-transform: uppercase; color: #64748b; padding-top: .15rem; }
+        .oa-table tr.oa-empty td { display: block; text-align: center !important; }
+        .oa-table tr.oa-empty td::before { content: none; }
+        .oa-table td > * { min-width: 0; overflow-wrap: anywhere; }
+        .oa-table td.oa-sr { display: none; }
+        .oa-table td.oa-main { min-width: 0; border-bottom: 1px dashed #e2e8f0; padding-bottom: .5rem !important; margin-bottom: .15rem; }
+        .oa-table td.oa-remarks { min-width: 0; max-width: none; flex-direction: column; align-items: stretch; text-align: left !important; }
+        .oa-table td.oa-remarks::before { flex-basis: auto; }
+        .oa-table td.oa-action { border-top: 1px dashed #e2e8f0; padding-top: .6rem !important; margin-top: .15rem; align-items: center; }
+        .oa-table td.oa-action .btn { flex: 1 1 auto; }
+        .oa-table td.oa-date { align-items: center; }
+        .oa-table td.oa-date .oa-dt > div { display: inline; }
+        .oa-table td.oa-date .oa-dt > div + div::before { content: " · "; }
+    }
 </style>
 
 
@@ -517,7 +574,7 @@
         }
 
         function getStatusBadge(status) {
-            const value = (status || "Pending").toLowerCase();
+            const value = statusKey(status);
             if (value === "completed" || value === "approved") {
                 return `<span class="badge bg-success-subtle text-success border border-success-subtle status-badge">Completed</span>`;
             }
@@ -580,46 +637,92 @@
             return fileBaseUrl.replace(/\/+$/, "") + "/" + filePath.replace(/^\/+/, "");
         }
 
+        let allActivities = [];
+
+        function statusKey(status) {
+            return (status || "Pending").toLowerCase().replace(/[\s_-]+/g, "");
+        }
+
         async function loadActivities() {
             const tbody = document.getElementById("activityTableBody");
             tbody.innerHTML = `<tr><td colspan="9" class="text-center text-muted py-5"><div class="spinner-border spinner-border-sm text-primary me-2"></div> Loading activities...</td></tr>`;
 
             try {
                 const res = await apiRequest("/api/other-activity/list");
-                if (!res.success || !Array.isArray(res.data) || res.data.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="9" class="text-center text-muted py-5">No activities found.</td></tr>`;
-                    return;
-                }
-
-                let html = "";
-                res.data.forEach(item => {
-                    const location = [item.address, item.city, item.state, item.pincode].filter(Boolean).join(", ");
-                    let imageHtml = item.imagePath
-                        ? `<a href="${escapeHtml(getCentralFileUrl(item.imagePath))}" target="_blank" class="btn btn-sm btn-outline-primary">View</a>`
-                        : "-";
-                    let isCompleted = (item.status || "").toLowerCase() === "completed";
-                    let actionBtn = isCompleted
-                        ? `<span class="badge bg-success-subtle text-success">Locked (Completed)</span>`
-                        : `<button type="button" class="btn btn-primary btn-sm rounded-pill px-3 btn-update-activity" data-id="${item.id}" data-status="${escapeHtml(item.status || "Pending")}" data-remark="${escapeHtml(item.updateRemark || "")}"><i class="bi bi-pencil-square me-1"></i> Update</button>`;
-
-                    html += `
-                            <tr>
-                                <td class="px-3"><div class="fw-semibold text-dark">${escapeHtml(item.activityName)}</div></td>
-                                <td>${escapeHtml(item.schoolName)}</td>
-                                <td><span class="small text-muted">${escapeHtml(location || "-")}</span></td>
-                                <td>${escapeHtml(item.visitReason || "-")}</td>
-                                <td>${escapeHtml(item.initialRemark || "-")}</td>
-                                <td>${escapeHtml(item.updateRemark || "-")}</td>
-                                <td>${getStatusBadge(item.status)}</td>
-                                <td>${imageHtml}</td>
-                                <td class="text-end px-3">${actionBtn}</td>
-                            </tr>
-                        `;
-                });
-                tbody.innerHTML = html;
+                allActivities = (res.success && Array.isArray(res.data)) ? res.data : [];
+                renderActivities();
             } catch (error) {
+                allActivities = [];
+                document.getElementById("oaCount").textContent = "0";
                 tbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger py-5">Failed to load activities.</td></tr>`;
             }
+        }
+
+        function renderActivities() {
+            const tbody = document.getElementById("activityTableBody");
+            const term = (document.getElementById("oaSearch").value || "").trim().toLowerCase();
+            const status = document.getElementById("oaStatus").value;
+
+            const rows = allActivities.filter(item => {
+                if (status) {
+                    const k = statusKey(item.status);
+                    if (status === "completed" ? !(k === "completed" || k === "approved") : k !== status) return false;
+                }
+                if (!term) return true;
+                return [item.activityName, item.schoolName, item.address, item.city, item.state, item.pincode,
+                        item.visitReason, item.initialRemark, item.updateRemark, item.activityDate]
+                    .some(v => (v || "").toString().toLowerCase().includes(term));
+            });
+
+            document.getElementById("oaCount").textContent = rows.length === allActivities.length
+                ? String(allActivities.length)
+                : rows.length + " / " + allActivities.length;
+
+            if (allActivities.length === 0) {
+                tbody.innerHTML = `<tr class="oa-empty"><td colspan="9" class="text-center text-muted py-5"><i class="bi bi-inbox fs-3 d-block mb-2"></i>No activities found.</td></tr>`;
+                return;
+            }
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr class="oa-empty"><td colspan="9" class="text-center text-muted py-5">No activity matches your search.</td></tr>`;
+                return;
+            }
+
+            let html = "";
+            rows.forEach((item, i) => {
+                const location = [item.address, item.city, item.state, item.pincode].filter(Boolean).join(", ");
+                const imageHtml = item.imagePath
+                    ? `<a href="${escapeHtml(getCentralFileUrl(item.imagePath))}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="bi bi-image me-1"></i>View</a>`
+                    : `<span class="text-muted">-</span>`;
+                const isCompleted = statusKey(item.status) === "completed";
+                const actionBtn = isCompleted
+                    ? `<span class="badge bg-success-subtle text-success"><i class="bi bi-lock-fill me-1"></i>Locked</span>`
+                    : `<button type="button" class="btn btn-primary btn-sm rounded-pill px-3 btn-update-activity" data-id="${item.id}" data-status="${escapeHtml(item.status || "Pending")}" data-remark="${escapeHtml(item.updateRemark || "")}"><i class="bi bi-pencil-square me-1"></i> Update</button>`;
+                const dateHtml = item.activityDate
+                    ? `<div class="oa-dt"><div class="fw-semibold text-dark text-nowrap">${escapeHtml(item.activityDate)}</div><div class="small text-muted">${escapeHtml(item.activityTime || "")}</div></div>`
+                    : escapeHtml(formatDate(item.createdDate));
+                const remarks = `
+                    <div class="oa-remark"><span class="oa-remark-label">Initial</span> ${escapeHtml(item.initialRemark || "-")}</div>
+                    <div class="oa-remark"><span class="oa-remark-label">Update</span> ${escapeHtml(item.updateRemark || "-")}${item.updatedOn ? `<div class="small text-muted">${escapeHtml(item.updatedOn)}</div>` : ""}</div>`;
+
+                html += `
+                    <tr>
+                        <td class="ps-3 text-muted oa-sr" data-label="#">${i + 1}</td>
+                        <td class="oa-date" data-label="Date">${dateHtml}</td>
+                        <td class="oa-main" data-label="Activity">
+                            <div>
+                                <div class="fw-semibold text-dark">${escapeHtml(item.activityName)}</div>
+                                <div class="small text-muted"><i class="bi bi-building me-1"></i>${escapeHtml(item.schoolName || "-")}</div>
+                            </div>
+                        </td>
+                        <td data-label="Location"><span class="small text-muted">${escapeHtml(location || "-")}</span></td>
+                        <td data-label="Visit Reason">${escapeHtml(item.visitReason || "-")}</td>
+                        <td class="oa-remarks" data-label="Remarks">${remarks}</td>
+                        <td data-label="Status">${getStatusBadge(item.status)}</td>
+                        <td data-label="Image">${imageHtml}</td>
+                        <td class="text-end pe-3 oa-action" data-label="Action">${actionBtn}</td>
+                    </tr>`;
+            });
+            tbody.innerHTML = html;
         }
 
         async function createActivity(event) {
@@ -959,6 +1062,8 @@
                 toggleExpenseRelation();
             });
             document.getElementById("btnRefreshActivities").addEventListener("click", loadActivities);
+            document.getElementById("oaSearch").addEventListener("input", renderActivities);
+            document.getElementById("oaStatus").addEventListener("change", renderActivities);
             document.getElementById("btnRefreshExpenses").addEventListener("click", loadExpenses);
             document.getElementById("filterExpenseMonth").addEventListener("change", loadExpenses);
             document.getElementById("activitiesTabBtn").addEventListener("click", showActivities);

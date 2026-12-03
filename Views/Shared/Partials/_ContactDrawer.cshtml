@@ -1,5 +1,11 @@
-﻿@* Views/Shared/Partials/_ContactDrawer.cshtml *@
-<div class="offcanvas offcanvas-end shadow-lg" tabindex="-1" id="contactDrawer" aria-labelledby="contactDrawerLabel" style="width: 420px; border-top-left-radius: 20px; border-bottom-left-radius: 20px;">
+﻿@* Views/Shared/Partials/_ContactDrawer.cshtml – included once in _Layout so "Contact Us" works on every page *@
+@inject HemFoundation.Services.SiteSettings.SiteSettingsService SiteSettings
+@{
+    var site = await SiteSettings.GetAsync();
+    var wa = site.Digits("contact_whatsapp");
+    var map = site.Map();
+}
+<div class="offcanvas offcanvas-end shadow-lg" tabindex="-1" id="contactDrawer" aria-labelledby="contactDrawerLabel">
 
     <!-- Header -->
     <div class="offcanvas-header text-white px-4 py-3" style="background: linear-gradient(135deg, #4b2c73, #311b5e);">
@@ -17,15 +23,15 @@
             <h5 class="fw-bold mb-2" style="color: #4b2c73;">HEMA Foundation</h5>
             <p class="text-muted small mb-3" style="line-height: 1.6;">
                 <i class="bi bi-geo-alt-fill text-danger me-2 fs-5"></i>
-                Ram Ratna House, Oasis Complex, Pandurang Budhkar Marg, Worli, Mumbai, Maharashtra 400013
+                @site["contact_address"]
             </p>
 
             <!-- Quick Action Buttons -->
             <div class="d-flex gap-2">
-                <a href="https://wa.me/917228001342" target="_blank" class="btn btn-sm btn-outline-success flex-fill rounded-pill fw-semibold py-2">
+                <a href="https://wa.me/@wa" target="_blank" class="btn btn-sm btn-outline-success flex-fill rounded-pill fw-semibold py-2">
                     <i class="bi bi-whatsapp me-1"></i> WhatsApp Us
                 </a>
-                <a href="mailto:admin@hemafoundation.org" class="btn btn-sm btn-outline-primary flex-fill rounded-pill fw-semibold py-2">
+                <a href="mailto:@site["contact_email"]" class="btn btn-sm btn-outline-primary flex-fill rounded-pill fw-semibold py-2">
                     <i class="bi bi-envelope-fill me-1"></i> Mail Us
                 </a>
             </div>
@@ -37,7 +43,7 @@
                 <span class="fw-bold text-dark small text-uppercase tracking-wider">
                     <i class="bi bi-map-fill text-primary me-1"></i> Location Map
                 </span>
-                <a href="https://www.google.com/maps/dir/?api=1&destination=19.004618822546863,72.82675180808754"
+                <a href="https://www.google.com/maps/dir/?api=1&destination=@map"
                    target="_blank"
                    class="btn btn-sm btn-danger rounded-pill px-3 py-1 fw-bold shadow-sm text-white text-decoration-none"
                    style="font-size: 12px; transition: transform 0.2s;">
@@ -47,7 +53,7 @@
 
             <!-- Responsive Embedded Map -->
             <div class="map-container rounded-4 overflow-hidden border shadow-sm position-relative" style="height: 180px;">
-                <iframe src="https://maps.google.com/maps?q=19.004618822546863,72.82675180808754&z=15&output=embed"
+                <iframe src="https://maps.google.com/maps?q=@map&z=15&output=embed"
                         width="100%"
                         height="100%"
                         style="border:0;"
@@ -71,7 +77,7 @@
                     </div>
                     <div>
                         <span class="text-muted d-block" style="font-size: 11px;">WhatsApp Support</span>
-                        <a href="https://wa.me/917228001342" target="_blank" class="text-dark fw-bold text-decoration-none" style="font-size: 14px;">+91 7228001342</a>
+                        <a href="https://wa.me/@wa" target="_blank" class="text-dark fw-bold text-decoration-none" style="font-size: 14px;">+@wa</a>
                     </div>
                 </li>
 
@@ -82,7 +88,7 @@
                     </div>
                     <div>
                         <span class="text-muted d-block" style="font-size: 11px;">Official E-Mail</span>
-                        <a href="mailto:admin@hemafoundation.org" class="text-dark fw-bold text-decoration-none" style="font-size: 13px;">admin@hemafoundation.org</a>
+                        <a href="mailto:@site["contact_email"]" class="text-dark fw-bold text-decoration-none" style="font-size: 13px;">@site["contact_email"]</a>
                     </div>
                 </li>
 
@@ -104,15 +110,24 @@
 </div>
 
 <style>
-    .shadow-xs {
-        box-shadow: 0 2px 6px rgba(0,0,0,0.02);
-    }
-
-    .offcanvas {
+    /* Scoped to the Contact Us panel only (it is now part of every public page) */
+    #contactDrawer {
+        width: 420px;
+        max-width: 100vw;
+        border-top-left-radius: 20px;
+        border-bottom-left-radius: 20px;
         transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    .btn-danger:hover {
+    #contactDrawer .shadow-xs {
+        box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+    }
+
+    #contactDrawer .btn-danger:hover {
         transform: scale(1.03);
+    }
+
+    @@media (max-width: 575.98px) {
+        #contactDrawer { width: 100vw; border-radius: 0; }
     }
 </style>

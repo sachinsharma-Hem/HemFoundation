@@ -1,4 +1,6 @@
-﻿<footer class="hf-footer" id="contact">
+﻿@inject HemFoundation.Services.SiteSettings.SiteSettingsService SiteSettings
+@{ var site = await SiteSettings.GetAsync(); }
+<footer class="hf-footer" id="contact">
 
     <div class="container-fluid">
         <div class="row gy-4">
@@ -18,49 +20,49 @@
                 </div>
 
                 <p class="footer-about mt-3">
-                    HEMA Foundation is committed to building a value-based society by empowering educators and nurturing young minds.
+                    @site["footer_about"]
 
                 </p>
 
                 <div class="footer-social">
 
-                    <a href="https://play.google.com/store/apps/details?id=com.wHemVirtues_17809685&pcampaignid=web_share"
-                       target="_blank">
+                    <a href="@site.Url("social_playstore")"
+                       target="_blank" rel="noopener">
 
                         <i class="bi bi-google-play"></i>
 
                     </a>
 
-                    <a href="https://www.facebook.com/hemafoundation"
-                       target="_blank">
+                    <a href="@site.Url("social_facebook")"
+                       target="_blank" rel="noopener">
 
                         <i class="bi bi-facebook"></i>
 
                     </a>
 
-                    <a href="https://www.instagram.com/hema_foundation/?hl=en"
-                       target="_blank">
+                    <a href="@site.Url("social_instagram")"
+                       target="_blank" rel="noopener">
 
                         <i class="bi bi-instagram"></i>
 
                     </a>
 
-                    <a href="https://www.linkedin.com/in/hema-foundation-a921b51bb"
-                       target="_blank">
+                    <a href="@site.Url("social_linkedin")"
+                       target="_blank" rel="noopener">
 
                         <i class="bi bi-linkedin"></i>
 
                     </a>
 
-                    <a href="https://twitter.com/Hemafoundation"
-                       target="_blank">
+                    <a href="@site.Url("social_twitter")"
+                       target="_blank" rel="noopener">
 
                         <i class="bi bi-twitter-x"></i>
 
                     </a>
 
-                    <a href="https://www.youtube.com/hemafoundation"
-                       target="_blank">
+                    <a href="@site.Url("social_youtube")"
+                       target="_blank" rel="noopener">
 
                         <i class="bi bi-youtube"></i>
 
@@ -212,7 +214,7 @@
 
                         <i class="bi bi-telephone-fill"></i>
 
-                        +91 72280 01342
+                        <a href="tel:@(site["contact_phone"].Replace(" ", ""))" class="text-reset text-decoration-none">@site["contact_phone"]</a>
 
                     </li>
 
@@ -220,7 +222,7 @@
 
                         <i class="bi bi-envelope-fill"></i>
 
-                        admin@hemafoundation.org
+                        <a href="mailto:@site["contact_email"]" class="text-reset text-decoration-none">@site["contact_email"]</a>
 
                     </li>
 
@@ -229,11 +231,7 @@
                         <i class="bi bi-geo-alt-fill"></i>
 
                         <div>
-
-                            HEMA Foundation,PB Marg, Worli,<br>
-
-                            Mumbai - 400013
-
+                            @Html.Raw(string.Join("<br />", site.Lines("footer_address").Select(l => System.Net.WebUtility.HtmlEncode(l))))
                         </div>
 
                     </li>
@@ -260,13 +258,13 @@
 
             <div class="col-md-6 text-center text-md-end mt-2 mt-md-0">
 
-                <a href="https://www.hemafoundation.org"
-                   target="_blank"
+                <a href="@site.Url("website_url")"
+                   target="_blank" rel="noopener"
                    class="footer-site">
 
                     <i class="bi bi-globe"></i>
 
-                    www.hemafoundation.org
+                    @site.WebsiteLabel()
 
                 </a>
 

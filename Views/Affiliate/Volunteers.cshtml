@@ -5,19 +5,19 @@
 <partial name="Partials/_VolunteerStatsCards" />
 <partial name="Partials/_AssignSchoolModal" />
 <div class="container-fluid py-4">
-    <div class="d-flex align-items-center justify-content-between mb-4">
+    <div class="vol-head d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4">
         <div>
             <h3 class="fw-bold text-dark m-0"><i class="bi bi-people-fill text-primary me-2"></i> Volunteers</h3>
             <p class="text-muted small m-0">Register single volunteers or bulk upload via Excel to assign them to your schools.</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="vol-actions d-flex flex-wrap gap-2">
             <button class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm" onclick="openAssignSchoolModal()">
                 <i class="bi bi-building-add me-1"></i> Volunteer School Assign
             </button>
             <button class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold shadow-sm" onclick="$('#bulkModal').modal('show')">
                 <i class="bi bi-file-earmark-excel me-1"></i> Bulk Upload
             </button>
-            <button class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm" onclick="openVolModal()">
+            <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm vol-add" onclick="openVolModal()">
                 <i class="bi bi-plus-lg me-1"></i> Add Volunteer
             </button>
         </div>
@@ -46,7 +46,7 @@
 </div>
 
 <div class="modal fade" id="volModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog model-xl modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
         <div class="modal-content rounded-4 border-0 shadow-lg p-3 bg-white">
             <div class="modal-header border-bottom pb-3">
                 <h5 class="fw-bold text-dark m-0" id="volModalTitle">Register Volunteer</h5>
@@ -186,6 +186,16 @@
         .select2-search__field {
             outline: none !important;
             border-radius: 4px !important;
+        }
+
+        /* Header buttons on phones: Add Volunteer first and full width, the other two side by side */
+        @@media (max-width: 767.98px) {
+            .vol-actions { width: 100%; }
+            .vol-actions .btn { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.25; padding: .5rem .6rem; font-size: .8rem; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+            .vol-actions .vol-add { order: -1; flex-basis: 100%; font-size: .95rem; padding: .65rem 1rem; }
+        }
+        @@media (max-width: 359.98px) {
+            .vol-actions .btn { flex-basis: 100%; }
         }
     </style>
 

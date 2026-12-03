@@ -258,9 +258,14 @@
                     signingCredentials: new SigningCredentials(bAuthSigningKey, SecurityAlgorithms.HmacSha256)
                 );
 
+                // Parent role may be named "HF_PARENT" or "Parent": menus given to either name apply.
+                var menuRoleNames = rolesList.ToList();
+                if (rolesList.Any(HemFoundation.Common.Utility.IsParentRole))
+                    menuRoleNames.AddRange(HemFoundation.Common.Utility.ParentRoleNames);
+
                 // Fetch exact Role IDs for the user's roles
                 var bRoleIds = await _context.Roles
-                    .Where(r => rolesList.Contains(r.Name!))
+                    .Where(r => menuRoleNames.Contains(r.Name!))
                     .Select(r => r.Id)
                     .ToListAsync();
 
@@ -276,7 +281,17 @@
                 var dashboardMapping = await _context.RoleDashboardMappings
                     .FirstOrDefaultAsync(r => r.RoleName == bPrimaryRole && r.IsActive);
 
-                string bRedirectUrl = dashboardMapping != null && !string.IsNullOrEmpty(dashboardMapping.RedirectUrl) ? dashboardMapping.RedirectUrl : "/Home/Index";
+                bool isParentLogin = HemFoundation.Common.Utility.IsParentRole(bPrimaryRole);
+                if (isParentLogin && (dashboardMapping == null || string.IsNullOrEmpty(dashboardMapping.RedirectUrl)))
+                {
+                    var parentNames = HemFoundation.Common.Utility.ParentRoleNames;
+                    dashboardMapping = await _context.RoleDashboardMappings
+                        .FirstOrDefaultAsync(r => parentNames.Contains(r.RoleName) && r.IsActive && r.RedirectUrl != null && r.RedirectUrl != "");
+                }
+
+                string bRedirectUrl = dashboardMapping != null && !string.IsNullOrEmpty(dashboardMapping.RedirectUrl)
+                    ? dashboardMapping.RedirectUrl
+                    : (isParentLogin ? "/Parent/Dashboard" : "/Home/Index");
                 string dynamicDashboardController = "Home";
 
                 if (!string.IsNullOrEmpty(bRedirectUrl))
