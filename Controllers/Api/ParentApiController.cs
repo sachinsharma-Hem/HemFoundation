@@ -80,16 +80,21 @@ namespace HemFoundation.Controllers.Api
                 summary = new
                 {
                     d.TotalCourses, d.CoursesDone, d.CoursesInProgress, d.CoursesNotStarted, d.Certificates,
-                    d.TotalMarks, d.MarksGained, d.Mcq, d.Practical, d.FamilyProjects, d.GroupProjects, d.Surveys,
+                    d.TotalMarks, d.MarksGained, d.Mcq, d.Practical, d.FamilyProjects, d.IndividualProjects, d.IndividualEvaluated, d.GroupProjects, d.Surveys,
                     d.ClassRank, d.ClassSize, d.GeneratedAt
                 },
                 courses = d.Courses.Select(x => new
                 {
-                    x.CourseName, x.Mcq, x.Practical, x.FamilyProject, x.GroupProject, x.Survey,
+                    x.CourseName, x.Mcq, x.Practical, x.FamilyProject, x.IndividualProject, x.GroupProject, x.Survey,
                     x.McqPoints, x.PracticalPoints, x.PblPoints, x.Marks, maxMarks = ParentService.CourseRow.MaxMarks,
                     x.Certified, x.Status, x.LastActivity
                 }),
-                recent = d.Recent
+                recent = d.Recent,
+                individualProjects = d.IndividualProjectList.Select(x => new
+                {
+                    x.Id, x.Title, x.CourseName, x.MainCourse, x.UploadedOn, x.Status, x.FileName, x.FileLink,
+                    x.Evaluated, x.Marks, x.EvalColor, x.Remarks
+                })
             });
         });
     }
