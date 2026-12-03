@@ -96,6 +96,7 @@
                 <div class="pd-act"><i class="bi bi-ui-checks"></i><b id="aMcq">0</b><small>MCQ tests</small></div>
                 <div class="pd-act"><i class="bi bi-tools"></i><b id="aPrac">0</b><small>Practicals</small></div>
                 <div class="pd-act"><i class="bi bi-house-heart"></i><b id="aFam">0</b><small>Family projects</small></div>
+                <a class="pd-act is-link" href="#pdIndCard" id="aIndLink"><i class="bi bi-person-workspace"></i><b id="aInd">0</b><small>Individual projects</small></a>
                 <div class="pd-act"><i class="bi bi-people"></i><b id="aGrp">0</b><small>Group projects</small></div>
                 <div class="pd-act"><i class="bi bi-clipboard-data"></i><b id="aSur">0</b><small>Surveys</small></div>
             </div>
@@ -122,7 +123,16 @@
                 </div>
             </div>
 
-            <p class="pd-note"><i class="bi bi-info-circle"></i> Each value course is out of 100 (MCQ 50, Practical 30, Project 20), the same as the report card. A course is <b>completed</b> when it is certified, or its family project, group project and survey are done.</p>
+            <!-- individual projects (hf_tbl_uploadindividualproject) -->
+            <div class="pd-card pd-ind-card" id="pdIndCard">
+                <div class="pd-card-head">
+                    <h4><i class="bi bi-person-workspace"></i> Individual projects</h4>
+                    <span class="pd-sub" id="pdIndSub"></span>
+                </div>
+                <div id="pdInd" class="pd-ind"></div>
+            </div>
+
+            <p class="pd-note"><i class="bi bi-info-circle"></i> Each value course is out of 100 (MCQ 50, Practical 30, Project 20), the same as the report card. A course is <b>completed</b> when it is certified, or its family or individual project, group project and survey are done.</p>
         </section>
     }
 </div>

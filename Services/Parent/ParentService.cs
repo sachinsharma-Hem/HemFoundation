@@ -16,6 +16,7 @@ namespace HemFoundation.Services.Parent
         private readonly string _cs;
         private readonly ILogger<ParentService> _logger;
         private readonly IMemoryCache _cache;
+        private readonly string _fileBase;   // host of the in-house file server (uploaded project files)
         private static readonly TimeSpan DashboardCache = TimeSpan.FromMinutes(2);
 
         public ParentService(IConfiguration configuration, ILogger<ParentService> logger, IMemoryCache cache)
@@ -23,6 +24,21 @@ namespace HemFoundation.Services.Parent
             _cs = configuration.GetConnectionString("DefaultConnection") ?? "";
             _logger = logger;
             _cache = cache;
+            _fileBase = Uri.TryCreate(configuration["FileSettings:InHouseUploadUrl"] ?? "", UriKind.Absolute, out var u)
+                ? $"{u.Scheme}://{u.Authority}" : "";
+        }
+
+        /// <summary>Same rule as the project evaluation pages: stored paths point to the in-house file server.</summary>
+        private string FileUrl(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return "";
+            string n = path.Replace("\\", "/").Trim();
+            if (n.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || n.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return n;
+            if (string.IsNullOrEmpty(_fileBase)) return n.StartsWith("/") ? n : "";
+            int i = n.IndexOf("Uploads/", StringComparison.OrdinalIgnoreCase);
+            if (i >= 0) return _fileBase + "/" + n.Substring(i);
+            if (n.StartsWith("/")) return _fileBase + n;
+            return "";
         }
 
         private NpgsqlConnection Open() => new(_cs);
@@ -58,6 +74,7 @@ namespace HemFoundation.Services.Parent
             public int Mcq { get; set; }
             public int Practical { get; set; }
             public int FamilyProject { get; set; }
+            public int IndividualProject { get; set; }
             public int GroupProject { get; set; }
             public int Survey { get; set; }
             public decimal McqPoints { get; set; }
@@ -68,8 +85,8 @@ namespace HemFoundation.Services.Parent
             public decimal Marks => McqPoints + PracticalPoints + PblPoints;
             public const decimal MaxMarks = 100m;   // MCQ 50 + Practical 30 + PBL 20, as on the report card
             public string Status =>
-                Certified > 0 || (FamilyProject > 0 && GroupProject > 0 && Survey > 0) ? "Completed"
-                : Mcq + Practical + FamilyProject + GroupProject + Survey > 0 ? "In progress" : "Not started";
+                Certified > 0 || ((FamilyProject > 0 || IndividualProject > 0) && GroupProject > 0 && Survey > 0) ? "Completed"
+                : Mcq + Practical + FamilyProject + IndividualProject + GroupProject + Survey > 0 ? "In progress" : "Not started";
         }
 
         public class RecentActivity
@@ -81,11 +98,31 @@ namespace HemFoundation.Services.Parent
             public DateTime? Date { get; set; }
         }
 
+        /// <summary>One upload of the child in hf_tbl_uploadindividualproject, with its evaluation if any.</summary>
+        public class IndividualProjectRow
+        {
+            public int Id { get; set; }
+            public string Title { get; set; } = "";
+            public string? CourseName { get; set; }
+            public string? MainCourse { get; set; }
+            public DateTime? UploadedOn { get; set; }
+            public string? Status { get; set; }
+            public string? FileName { get; set; }
+            public string? FileLink { get; set; }
+            public int? Marks { get; set; }
+            public string? EvalColor { get; set; }
+            public string? Remarks { get; set; }
+            public bool Evaluated => Marks.HasValue;
+        }
+
         public class Dashboard
         {
             public Child Child { get; set; } = new();
             public List<CourseRow> Courses { get; set; } = new();
             public List<RecentActivity> Recent { get; set; } = new();
+            public List<IndividualProjectRow> IndividualProjectList { get; set; } = new();
+            public int IndividualProjects => IndividualProjectList.Count;
+            public int IndividualEvaluated => IndividualProjectList.Count(x => x.Evaluated);
             public int TotalCourses => Courses.Count;
             public int CoursesDone => Courses.Count(c => c.Status == "Completed");
             public int CoursesInProgress => Courses.Count(c => c.Status == "In progress");
@@ -249,7 +286,7 @@ namespace HemFoundation.Services.Parent
                 SELECT l.maincoursename AS CourseName,
                        count(*) FILTER (WHERE l.activity_type = 'MCQ')::int AS Mcq,
                        count(*) FILTER (WHERE l.activity_type IN ('Pratical', 'Practical'))::int AS Practical,
-                       count(*) FILTER (WHERE l.activity_type IN ('Individual PBL', 'Family PBL'))::int AS FamilyProject,
+                       count(*) FILTER (WHERE l.activity_type = 'Family PBL')::int AS FamilyProject,
                        count(*) FILTER (WHERE l.activity_type = 'Group PBL')::int AS GroupProject,
                        count(*) FILTER (WHERE l.activity_type = 'Survey')::int AS Survey,
                        coalesce(sum(" + pts + @") FILTER (WHERE l.activity_type = 'MCQ'), 0) AS McqPoints,
@@ -294,6 +331,61 @@ namespace HemFoundation.Services.Parent
                 _logger.LogWarning(ex, "Parent: syllabus not available");
             }
 
+            // Individual projects uploaded by the child (hf_tbl_uploadindividualproject.iscreatedby = student).
+            var individual = new List<IndividualProjectRow>();
+            try
+            {
+                individual = (await c.QueryAsync<IndividualProjectRow>(@"
+                    SELECT i.id AS Id,
+                           coalesce(nullif(btrim(i.title), ''), nullif(btrim(i.coursename), ''), 'Individual project') AS Title,
+                           btrim(i.coursename) AS CourseName, s.maincoursename AS MainCourse,
+                           i.iscreateddate AS UploadedOn, i.status AS Status, i.filename AS FileName, i.filelink AS FileLink
+                    FROM hf_tbl_uploadindividualproject i
+                    LEFT JOIN LATERAL (
+                        -- the upload keeps the course name (main or sub course) and maincourseid (= syllabus courseid, as in the PBL report)
+                        SELECT v.maincoursename FROM view_wj_syllabus v
+                        WHERE v.maincoursename IS NOT NULL
+                          AND (lower(btrim(v.maincoursename)) = lower(btrim(i.coursename))
+                               OR lower(btrim(v.coursename)) = lower(btrim(i.coursename))
+                               OR v.courseid = i.maincourseid)
+                        ORDER BY (lower(btrim(v.maincoursename)) = lower(btrim(i.coursename))) DESC,
+                                 (lower(btrim(v.coursename)) = lower(btrim(i.coursename))) DESC
+                        LIMIT 1
+                    ) s ON true
+                    WHERE i.iscreatedby = @studentId
+                    ORDER BY i.iscreateddate DESC NULLS LAST, i.id DESC", new { studentId })).ToList();
+
+                if (individual.Count > 0)
+                {
+                    // Teacher / admin evaluation of each upload (ProjectEvaluations, type individual-projects)
+                    try
+                    {
+                        var evals = await c.QueryAsync<(int ProjectId, int Marks, string? Color, string? Remarks)>(@"
+                            SELECT DISTINCT ON (""ProjectID"") ""ProjectID"", ""Marks"", ""StatusColor"", ""Description""
+                            FROM ""ProjectEvaluations""
+                            WHERE ""ProjectType"" = 'individual-projects' AND ""ProjectID"" = ANY(@ids)
+                            ORDER BY ""ProjectID"", ""EvaluationID"" DESC", new { ids = individual.Select(x => x.Id).ToArray() });
+                        var byId = evals.ToDictionary(e => e.ProjectId);
+                        foreach (var x in individual)
+                            if (byId.TryGetValue(x.Id, out var e)) { x.Marks = e.Marks; x.EvalColor = e.Color; x.Remarks = e.Remarks; }
+                    }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Parent: project evaluations not available"); }
+                }
+
+                foreach (var x in individual)
+                {
+                    x.FileLink = FileUrl(x.FileLink);
+                    if (string.IsNullOrEmpty(x.MainCourse) && x.CourseName != null && courseOf.TryGetValue(x.CourseName, out var m)) x.MainCourse = m;
+                    var row = (x.MainCourse == null ? null : courses.FirstOrDefault(r => r.CourseName.Equals(x.MainCourse, StringComparison.OrdinalIgnoreCase)))
+                              ?? (x.CourseName == null ? null : courses.FirstOrDefault(r => r.CourseName.Equals(x.CourseName, StringComparison.OrdinalIgnoreCase)));
+                    if (row != null) row.IndividualProject++;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Parent: individual projects not available");
+            }
+
             foreach (var name in certs)
                 if (courseOf.TryGetValue(name, out var main))
                 {
@@ -306,6 +398,7 @@ namespace HemFoundation.Services.Parent
                 Child = child,
                 Courses = courses.OrderBy(x => x.Status == "Not started").ThenBy(x => x.CourseName).ToList(),
                 Recent = recent,
+                IndividualProjectList = individual,
                 Certificates = certs.Count
             };
 

@@ -130,10 +130,36 @@
         $('kLast').textContent = last ? when(last) : 'Not yet';
         $('kLastSub').textContent = last ? date(last) : 'no activity recorded';
 
-        $('aMcq').textContent = s.mcq; $('aPrac').textContent = s.practical; $('aFam').textContent = s.familyProjects; $('aGrp').textContent = s.groupProjects; $('aSur').textContent = s.surveys;
+        $('aMcq').textContent = s.mcq; $('aPrac').textContent = s.practical; $('aFam').textContent = s.familyProjects; $('aInd').textContent = s.individualProjects || 0; $('aGrp').textContent = s.groupProjects; $('aSur').textContent = s.surveys;
 
         renderCourses();
         renderRecent(j.recent || []);
+        renderIndividual(j.individualProjects || []);
+    }
+
+    // ------------------------------------------------------------ individual projects
+    function renderIndividual(list) {
+        var done = list.filter(function (x) { return x.evaluated; }).length;
+        $('pdIndSub').textContent = list.length ? list.length + ' uploaded · ' + done + ' checked by teacher' : '';
+        if (!list.length) {
+            $('pdInd').innerHTML = '<div class="pd-none"><i class="bi bi-cloud-arrow-up"></i> No individual project uploaded yet. Your child can upload one from the course page.</div>';
+            return;
+        }
+        $('pdInd').innerHTML = list.map(function (x) {
+            var course = [x.mainCourse, x.courseName && x.courseName !== x.mainCourse ? x.courseName : ''].filter(Boolean).join(' · ');
+            var evalHtml = x.evaluated
+                ? '<span class="pd-status is-done"><i class="bi bi-check2-circle"></i> Checked · ' + esc(x.marks) + ' marks</span>'
+                : '<span class="pd-status is-prog"><i class="bi bi-hourglass-split"></i> Waiting for review</span>';
+            return '<article class="pd-ind-row">' +
+                '<span class="pd-ind-ic"><i class="bi bi-file-earmark-richtext"></i></span>' +
+                '<div class="pd-ind-main"><b>' + esc(x.title) + '</b>' +
+                '<small>' + esc(course || 'Value course') + (x.uploadedOn ? ' · uploaded ' + esc(date(x.uploadedOn)) : '') + '</small>' +
+                (x.remarks ? '<small class="pd-ind-rem"><i class="bi bi-chat-left-quote"></i> ' + esc(x.remarks) + '</small>' : '') +
+                '</div>' +
+                '<div class="pd-ind-side">' + evalHtml +
+                (x.fileLink ? '<a class="pd-btn is-outline sm" href="' + esc(x.fileLink) + '" target="_blank" rel="noopener"><i class="bi bi-eye"></i> View</a>' : '') +
+                '</div></article>';
+        }).join('');
     }
 
     var statusCls = { 'Completed': 'is-done', 'In progress': 'is-prog', 'Not started': 'is-not' };
@@ -151,7 +177,7 @@
                 '<div class="pd-course-marks"><div class="pd-bar"><i style="width:' + p + '%"></i></div><b>' + num(x.marks) + '<em>/' + num(x.maxMarks, 0) + '</em></b></div>' +
                 '<div class="pd-course-chips">' +
                 chip('bi-ui-checks', 'MCQ tests', x.mcq) + chip('bi-tools', 'Practicals', x.practical) +
-                chip('bi-house-heart', 'Family projects', x.familyProject) + chip('bi-people', 'Group projects', x.groupProject) +
+                chip('bi-house-heart', 'Family projects', x.familyProject) + chip('bi-person-workspace', 'Individual projects', x.individualProject || 0) + chip('bi-people', 'Group projects', x.groupProject) +
                 chip('bi-clipboard-data', 'Surveys', x.survey) +
                 (x.certified ? '<span class="pd-c-chip cert"><i class="bi bi-patch-check-fill"></i> Certified</span>' : '') +
                 '</div>' +
@@ -167,7 +193,7 @@
         if (state.data) renderCourses();
     });
 
-    var typeIcon = { 'MCQ': 'bi-ui-checks', 'Pratical': 'bi-tools', 'Practical': 'bi-tools', 'Survey': 'bi-clipboard-data', 'Group PBL': 'bi-people', 'Individual PBL': 'bi-house-heart', 'Family PBL': 'bi-house-heart', 'Quiz': 'bi-question-circle', 'HEM Project': 'bi-lightbulb' };
+    var typeIcon = { 'MCQ': 'bi-ui-checks', 'Pratical': 'bi-tools', 'Practical': 'bi-tools', 'Survey': 'bi-clipboard-data', 'Group PBL': 'bi-people', 'Individual PBL': 'bi-person-workspace', 'Family PBL': 'bi-house-heart', 'Quiz': 'bi-question-circle', 'HEM Project': 'bi-lightbulb' };
     function renderRecent(list) {
         if (!list.length) { $('pdRecent').innerHTML = '<li class="pd-none"><i class="bi bi-hourglass"></i> No activity yet.</li>'; return; }
         $('pdRecent').innerHTML = list.map(function (r) {
@@ -182,8 +208,8 @@
 
     $('pdExport').addEventListener('click', function () {
         var d = state.data; if (!d) return;
-        var rows = [['Course', 'Status', 'Marks', 'Out of', 'MCQ tests', 'Practicals', 'Family projects', 'Group projects', 'Surveys', 'Certified']];
-        d.courses.forEach(function (x) { rows.push([x.courseName, x.status, x.marks, x.maxMarks, x.mcq, x.practical, x.familyProject, x.groupProject, x.survey, x.certified ? 'Yes' : 'No']); });
+        var rows = [['Course', 'Status', 'Marks', 'Out of', 'MCQ tests', 'Practicals', 'Family projects', 'Individual projects', 'Group projects', 'Surveys', 'Certified']];
+        d.courses.forEach(function (x) { rows.push([x.courseName, x.status, x.marks, x.maxMarks, x.mcq, x.practical, x.familyProject, x.individualProject || 0, x.groupProject, x.survey, x.certified ? 'Yes' : 'No']); });
         var csv = '﻿' + rows.map(function (r) { return r.map(function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');
         var a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
