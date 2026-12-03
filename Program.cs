@@ -129,6 +129,11 @@ builder.Services.AddScoped<HemFoundation.Services.Parent.ParentService>();
 builder.Services.AddScoped<HemFoundation.Services.HemStore.HemStoreBridge>();
 builder.Services.AddSingleton<HemFoundation.Services.SingleLogin.SingleLoginService>();
 builder.Services.AddSingleton<HemFoundation.Services.SiteSettings.SiteSettingsService>();
+// Inventory Management (admin): Data/Scripts/RunOnce_Inventory_2026_12_05.sql
+builder.Services.AddSingleton<HemFoundation.Services.Inventory.InventoryService>();
+builder.Services.AddSingleton<HemFoundation.Services.Inventory.InventoryReports>();
+builder.Services.AddSingleton<HemFoundation.Services.Inventory.InventoryAccess>();
+builder.Services.AddSingleton<HemFoundation.Services.Inventory.InventoryFiles>();
 // Affiliate incentive: month-wise summaries (batched database access)
 builder.Services.AddScoped<HemFoundation.Services.AffiliateIncentive.AffiliateIncentiveService>();
 builder.Services.AddAntiforgery(o => o.HeaderName = "RequestVerificationToken");

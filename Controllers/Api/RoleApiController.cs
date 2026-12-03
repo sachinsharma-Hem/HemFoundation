@@ -1,4 +1,4 @@
-﻿using HemFoundation.Data;
+﻿﻿using HemFoundation.Data;
 using HemFoundation.DTOs;
 using HemFoundation.Models.Entities;
 using HemFoundation.Models.Identity;
@@ -297,7 +297,9 @@ namespace HemFoundation.Controllers.Api
                     CanView = right != null && right.CanView,
                     CanAdd = right != null && right.CanAdd,
                     CanEdit = right != null && right.CanEdit,
-                    CanDelete = right != null && right.CanDelete
+                    CanDelete = right != null && right.CanDelete,
+                    CanExport = right != null && right.CanExport,
+                    CanPrint = right != null && right.CanPrint
                 };
             }).ToList();
 
@@ -321,7 +323,7 @@ namespace HemFoundation.Controllers.Api
                 var newRights = new List<RoleMenuRight>();
                 foreach (var item in payload.Rights)
                 {
-                    if (item.CanView || item.CanAdd || item.CanEdit || item.CanDelete)
+                    if (item.CanView || item.CanAdd || item.CanEdit || item.CanDelete || item.CanExport || item.CanPrint)
                     {
                         newRights.Add(new RoleMenuRight
                         {
@@ -331,6 +333,8 @@ namespace HemFoundation.Controllers.Api
                             CanAdd = item.CanAdd,
                             CanEdit = item.CanEdit,
                             CanDelete = item.CanDelete,
+                            CanExport = item.CanExport,
+                            CanPrint = item.CanPrint,
                             IsActive = true,
                             IsDeleted = false,
                             CreatedOn = DateTime.UtcNow

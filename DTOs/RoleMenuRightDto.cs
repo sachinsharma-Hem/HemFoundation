@@ -1,4 +1,4 @@
-﻿namespace HemFoundation.DTOs
+﻿﻿namespace HemFoundation.DTOs
 {
     public class RoleMenuRightDto
     {
@@ -8,6 +8,8 @@
         public bool CanAdd { get; set; }
         public bool CanEdit { get; set; }
         public bool CanDelete { get; set; }
+        public bool CanExport { get; set; }
+        public bool CanPrint { get; set; }
     }
 
     public class SaveRoleRightsPayload

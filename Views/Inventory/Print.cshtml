@@ -1,0 +1,54 @@
+@model HemFoundation.Services.Inventory.InventoryReports.Result
+@using HemFoundation.Services.Inventory
+@{
+    Layout = null;
+    var cols = Model.Def.Cols;
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@Model.Def.Title – HEM Virtues</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: "Segoe UI", Arial, sans-serif; color: #1e293b; margin: 24px; font-size: 12px; background: #fff; }
+        .top { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #4b2c73; padding-bottom: 8px; margin-bottom: 10px; gap: 12px; flex-wrap: wrap; }
+        h1 { margin: 0; font-size: 20px; color: #4b2c73; }
+        .muted { color: #64748b; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #4b2c73; color: #fff; text-align: left; padding: 6px; font-weight: 600; }
+        td { padding: 5px 6px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+        tr:nth-child(even) td { background: #f8fafc; }
+        .n { text-align: right; white-space: nowrap; }
+        tfoot td { font-weight: 700; background: #ede9fe !important; border-top: 2px solid #4b2c73; }
+        .bar { margin-bottom: 12px; }
+        .bar button { background: #4b2c73; color: #fff; border: 0; padding: 8px 16px; border-radius: 6px; cursor: pointer; }
+        @@media print { .bar { display: none; } body { margin: 0; } @@page { size: A4 landscape; margin: 12mm; } thead { display: table-header-group; } }
+    </style>
+</head>
+<body>
+    <div class="bar"><button onclick="window.print()">Print</button> <button onclick="window.close()" style="background:#64748b">Close</button></div>
+    <div class="top">
+        <div><h1>@Model.Def.Title</h1><div class="muted">HEM Virtues · Inventory Management</div></div>
+        <div class="muted" style="text-align:right">@ViewData["Filter"]<br />@Model.Total rows</div>
+    </div>
+    <table>
+        <thead><tr><th>#</th>@foreach (var c in cols) { <th class="@(c.Kind is "num" or "money" ? "n" : "")">@c.Header</th> }</tr></thead>
+        <tbody>
+            @{ var i = 0; }
+            @foreach (var row in Model.Rows)
+            {
+                i++;
+                <tr><td>@i</td>@foreach (var c in cols) { <td class="@(c.Kind is "num" or "money" ? "n" : "")">@InventoryReports.Text(row.TryGetValue(c.Field, out var v) ? v : null, c.Kind)</td> }</tr>
+            }
+            @if (!Model.Rows.Any()) { <tr><td colspan="@(cols.Length + 1)" class="muted" style="text-align:center;padding:20px">No data for these filters.</td></tr> }
+        </tbody>
+        @if (cols.Any(c => c.Sum) && Model.Rows.Any())
+        {
+            <tfoot><tr><td></td>@for (var k = 0; k < cols.Length; k++) { var c = cols[k]; <td class="@(c.Sum ? "n" : "")">@(k == 0 && !c.Sum ? "Total" : c.Sum ? InventoryReports.Text(Model.Totals.TryGetValue(c.Field, out var t) ? t : null, c.Kind) : "")</td> }</tr></tfoot>
+        }
+    </table>
+    <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>
+</body>
+</html>

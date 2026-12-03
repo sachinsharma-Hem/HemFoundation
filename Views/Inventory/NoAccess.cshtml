@@ -1,0 +1,13 @@
+@{
+    Layout = "~/Views/Shared/Layouts/_AdminLayout.cshtml";
+}
+@section Styles { <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" /> }
+<div class="inv">
+    <partial name="_InvTop" />
+    <div class="inv-card"><div class="inv-card-body inv-empty">
+        <i class="bi bi-shield-lock"></i>
+        <b>You do not have access to this page.</b>
+        <div class="small mt-1">Ask the super admin to give your role the View right for this menu on the Role rights page.</div>
+    </div></div>
+</div>
+@section Scripts { <script src="~/js/inventory.js" asp-append-version="true" data-page="none"></script> }
