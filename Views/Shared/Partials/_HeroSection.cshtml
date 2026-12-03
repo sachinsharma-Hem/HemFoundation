@@ -1,4 +1,6 @@
-﻿@model HemFoundation.Models.HemHomeModel
+﻿@inject HemFoundation.Services.SiteSettings.SiteSettingsService HeroSiteSettings
+@{ var heroSite = await HeroSiteSettings.GetAsync(); }
+@model HemFoundation.Models.HemHomeModel
 
 <section class="hero-section">
     <!-- Desktop Right Image -->
@@ -1087,7 +1089,7 @@
 
                         <!-- Card 1: Watch Films -->
                         <div class="col-6 col-sm-4 col-xl-2 hem-app-col">
-                            <a href="https://www.youtube.com/playlist?list=PL_cukav0qxOe9anlQd2w8PFrPP9yDqth2"
+                            <a href="@heroSite.Url("app_video_1")"
                                target="_blank"
                                rel="noopener noreferrer"
                                class="text-decoration-none d-block h-100">
@@ -1103,7 +1105,7 @@
 
                         <!-- Card 2: Complete MCQs -->
                         <div class="col-6 col-sm-4 col-xl-2 hem-app-col">
-                            <a href="https://www.youtube.com/playlist?list=PL_cukav0qxOe9anlQd2w8PFrPP9yDqth2"
+                            <a href="@heroSite.Url("app_video_2")"
                                target="_blank"
                                rel="noopener noreferrer"
                                class="text-decoration-none d-block h-100">
@@ -1119,7 +1121,7 @@
 
                         <!-- Card 3: Do PBL Activities -->
                         <div class="col-6 col-sm-4 col-xl-2 hem-app-col">
-                            <a href="https://www.youtube.com/playlist?list=PL_cukav0qxOe9anlQd2w8PFrPP9yDqth2"
+                            <a href="@heroSite.Url("app_video_3")"
                                target="_blank"
                                rel="noopener noreferrer"
                                class="text-decoration-none d-block h-100">
@@ -1135,7 +1137,7 @@
 
                         <!-- Card 4: Earn Points -->
                         <div class="col-6 col-sm-4 col-xl-2 hem-app-col">
-                            <a href="https://www.youtube.com/playlist?list=PL_cukav0qxOe9anlQd2w8PFrPP9yDqth2"
+                            <a href="@heroSite.Url("app_video_4")"
                                target="_blank"
                                rel="noopener noreferrer"
                                class="text-decoration-none d-block h-100">
@@ -1151,7 +1153,7 @@
 
                         <!-- Card 5: Get Badge -->
                         <div class="col-6 col-sm-4 col-xl-2 hem-app-col">
-                            <a href="https://www.youtube.com/playlist?list=PL_cukav0qxOe9anlQd2w8PFrPP9yDqth2"
+                            <a href="@heroSite.Url("app_video_5")"
                                target="_blank"
                                rel="noopener noreferrer"
                                class="text-decoration-none d-block h-100">
@@ -1167,7 +1169,7 @@
 
                         <!-- Card 6: Grow Values -->
                         <div class="col-6 col-sm-4 col-xl-2 hem-app-col">
-                            <a href="https://www.youtube.com/playlist?list=PL_cukav0qxOe9anlQd2w8PFrPP9yDqth2"
+                            <a href="@heroSite.Url("app_video_6")"
                                target="_blank"
                                rel="noopener noreferrer"
                                class="text-decoration-none d-block h-100">

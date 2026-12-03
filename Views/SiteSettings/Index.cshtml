@@ -1,0 +1,252 @@
+@{
+    ViewData["Title"] = "Site Settings";
+    Layout = "~/Views/Shared/Layouts/_AdminLayout.cshtml";
+}
+
+<div class="container-fluid py-3 px-3 px-md-4 ss-page">
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <div>
+            <h2 class="fw-bold text-dark mb-1"><i class="bi bi-sliders text-primary me-2"></i>Site Settings</h2>
+            <p class="text-muted small mb-0">Change the home page contact details, footer, app videos and school names. Leave a box empty to use the default.</p>
+        </div>
+        <a href="/" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm rounded-pill px-3"><i class="bi bi-box-arrow-up-right me-1"></i>Open home page</a>
+    </div>
+
+    <div class="alert alert-warning d-none" id="ssNoTable">
+        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+        The <code>site_settings</code> table is not created yet, so the site shows the default values and changes cannot be saved.
+        Please run <code>Data/Scripts/RunOnce_Update_2026_12_04.sql</code> once.
+    </div>
+
+    <ul class="nav nav-pills ss-tabs gap-2 mb-3" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#ssHome" type="button"><i class="bi bi-house-door me-1"></i>Home page &amp; contact</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#ssVideos" type="button"><i class="bi bi-play-btn me-1"></i>App videos</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#ssSchools" type="button" id="ssSchoolsTab"><i class="bi bi-building me-1"></i>School names</button></li>
+    </ul>
+
+    <div class="tab-content">
+
+        <!-- Home page & contact -->
+        <div class="tab-pane fade show active" id="ssHome">
+            <form class="ss-form" data-groups="contact,footer" novalidate>
+                <div class="card border-0 shadow-sm rounded-4 mb-3">
+                    <div class="card-body p-3 p-md-4">
+                        <h5 class="fw-bold mb-1">Contact details</h5>
+                        <p class="text-muted small mb-3">Shown in the footer of every page and in the <b>Contact Us</b> panel.</p>
+                        <div class="row g-3" data-group="contact"></div>
+                    </div>
+                </div>
+                <div class="card border-0 shadow-sm rounded-4 mb-3">
+                    <div class="card-body p-3 p-md-4">
+                        <h5 class="fw-bold mb-1">Footer text &amp; social links</h5>
+                        <p class="text-muted small mb-3">The about text and the icons under the logo in the footer.</p>
+                        <div class="row g-3" data-group="footer"></div>
+                    </div>
+                </div>
+                <div class="ss-save-bar">
+                    <button type="submit" class="btn btn-primary rounded-pill px-4"><i class="bi bi-check2-circle me-1"></i>Save changes</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- App videos -->
+        <div class="tab-pane fade" id="ssVideos">
+            <form class="ss-form" data-groups="videos" novalidate>
+                <div class="card border-0 shadow-sm rounded-4 mb-3">
+                    <div class="card-body p-3 p-md-4">
+                        <h5 class="fw-bold mb-1">HEM VIRTUES APP – 6 videos</h5>
+                        <p class="text-muted small mb-3">The 6 cards below <b>Our Partner Schools &amp; Institutions</b> on the home page. Paste a YouTube video or playlist link for each card.</p>
+                        <div class="row g-3" data-group="videos"></div>
+                    </div>
+                </div>
+                <div class="ss-save-bar">
+                    <button type="submit" class="btn btn-primary rounded-pill px-4"><i class="bi bi-check2-circle me-1"></i>Save videos</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- School names -->
+        <div class="tab-pane fade" id="ssSchools">
+            <div class="card border-0 shadow-sm rounded-4">
+                <div class="card-body p-3 p-md-4">
+                    <div class="d-flex flex-column flex-md-row gap-2 justify-content-between align-items-md-center mb-3">
+                        <div>
+                            <h5 class="fw-bold mb-1">School names</h5>
+                            <p class="text-muted small mb-0">Search a school, correct its name and press Save. The new name shows everywhere the school appears.</p>
+                        </div>
+                        <div class="input-group ss-school-search">
+                            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                            <input type="search" class="form-control" id="ssSchoolQ" placeholder="School name, ID, city or mobile" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table align-middle ss-school-table mb-0">
+                            <thead class="table-light">
+                                <tr><th style="width:90px">ID</th><th>School name</th><th style="width:160px">City</th><th style="width:110px" class="text-end">Action</th></tr>
+                            </thead>
+                            <tbody id="ssSchoolBody"><tr><td colspan="4" class="text-center text-muted py-4">Loading…</td></tr></tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mt-3 small">
+                        <span class="text-muted" id="ssSchoolInfo"></span>
+                        <div class="btn-group btn-group-sm">
+                            <button class="btn btn-outline-secondary" id="ssPrev" type="button"><i class="bi bi-chevron-left"></i> Prev</button>
+                            <button class="btn btn-outline-secondary" id="ssNext" type="button">Next <i class="bi bi-chevron-right"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .ss-tabs .nav-link { border-radius: 50rem; font-weight: 600; color: #475569 !important; background: #f1f5f9 !important; }
+    .ss-tabs .nav-link.active { color: #fff !important; background: #4b2c73 !important; }
+    .ss-tabs .nav-link.active i { color: #fff !important; }
+    .ss-form .form-label { font-weight: 600; font-size: .88rem; margin-bottom: .25rem; }
+    .ss-form .form-text { font-size: .78rem; }
+    .ss-default { font-size: .75rem; color: #64748b; overflow-wrap: anywhere; }
+    .ss-save-bar { position: sticky; bottom: 0; background: rgba(248,250,252,.95); padding: .75rem 0; z-index: 5; text-align: right; }
+    .ss-school-search { max-width: 360px; }
+    .ss-school-table td { font-size: .9rem; }
+    .ss-video-preview { font-size: .8rem; }
+
+    @@media (max-width: 767.98px) {
+        .ss-tabs { flex-wrap: wrap; }
+        .ss-tabs .nav-link { white-space: nowrap; font-size: .85rem; padding: .45rem .8rem; }
+        .ss-save-bar .btn { width: 100%; }
+        .ss-school-search { max-width: none; }
+        .ss-school-table thead { display: none; }
+        .ss-school-table, .ss-school-table tbody, .ss-school-table tr, .ss-school-table td { display: block; width: 100%; }
+        .ss-school-table tr { border: 1px solid #e2e8f0; border-radius: 12px; padding: .6rem .75rem; margin-bottom: .6rem; }
+        .ss-school-table td { border: 0; padding: .2rem 0; text-align: left !important; }
+        .ss-school-table td.ss-id { font-size: .75rem; color: #64748b; }
+        .ss-school-table td.ss-act .btn { width: 100%; margin-top: .35rem; }
+    }
+</style>
+
+@section Scripts {
+<script>
+(function () {
+    const H = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const toast = (icon, title, text) => window.Swal ? Swal.fire({ icon, title, text, timer: icon === 'success' ? 1800 : undefined, showConfirmButton: icon !== 'success' }) : alert(title + (text ? '\n' + text : ''));
+
+    let tableReady = true;
+
+    function fieldHtml(f) {
+        const id = 'ss_' + f.key;
+        const wide = f.kind === 'textarea' || f.group === 'videos';
+        const type = { url: 'url', email: 'email', phone: 'tel' }[f.kind] || 'text';
+        const input = f.kind === 'textarea'
+            ? `<textarea class="form-control" id="${id}" name="${esc(f.key)}" rows="3" placeholder="${esc(f.defaultValue)}">${esc(f.value)}</textarea>`
+            : `<input type="${type}" class="form-control" id="${id}" name="${esc(f.key)}" value="${esc(f.value)}" placeholder="${esc(f.defaultValue)}" autocomplete="off">`;
+        const preview = f.kind === 'url'
+            ? ` <a class="ss-video-preview ms-1" href="${esc(f.value || f.defaultValue)}" target="_blank" rel="noopener" data-preview="${id}">Open <i class="bi bi-box-arrow-up-right"></i></a>` : '';
+        return `<div class="${wide ? 'col-12' : 'col-12 col-md-6'}">
+            <label class="form-label" for="${id}">${esc(f.label)}${preview}</label>
+            ${input}
+            ${f.help ? `<div class="form-text">${esc(f.help)}</div>` : ''}
+            <div class="ss-default">Default: ${esc(f.defaultValue).replace(/,?\n/g, ', ')}</div>
+        </div>`;
+    }
+
+    async function loadSettings() {
+        try {
+            const r = await fetch('/api/site-settings', { headers: H });
+            const j = await r.json();
+            if (!j.success) throw new Error(j.message);
+            tableReady = j.tableReady;
+            document.getElementById('ssNoTable').classList.toggle('d-none', tableReady);
+            document.querySelectorAll('[data-group]').forEach(box => {
+                box.innerHTML = j.fields.filter(f => f.group === box.dataset.group).map(fieldHtml).join('');
+            });
+            document.querySelectorAll('.ss-form input[type=url]').forEach(inp => inp.addEventListener('input', () => {
+                const a = document.querySelector(`[data-preview="${inp.id}"]`);
+                if (a) a.href = inp.value || inp.placeholder;
+            }));
+        } catch (e) {
+            toast('error', 'Could not load settings', e.message || '');
+        }
+    }
+
+    document.querySelectorAll('.ss-form').forEach(form => form.addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const body = {};
+        form.querySelectorAll('[name]').forEach(el => body[el.name] = el.value);
+        const btn = form.querySelector('[type=submit]'), old = btn.innerHTML;
+        btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving…';
+        try {
+            const r = await fetch('/api/site-settings', { method: 'PUT', headers: H, body: JSON.stringify(body) });
+            const j = await r.json().catch(() => ({}));
+            if (r.ok && j.success) { toast('success', 'Saved', j.message); document.getElementById('ssNoTable').classList.add('d-none'); }
+            else toast('error', 'Not saved', j.message || 'Please try again.');
+        } catch { toast('error', 'Not saved', 'Network error. Please try again.'); }
+        finally { btn.disabled = false; btn.innerHTML = old; }
+    }));
+
+    // ---------------- School names ----------------
+    let page = 1, total = 0, size = 20, timer = null, loaded = false;
+
+    async function loadSchools() {
+        const body = document.getElementById('ssSchoolBody');
+        body.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-1"></span>Loading…</td></tr>';
+        const q = document.getElementById('ssSchoolQ').value.trim();
+        try {
+            const r = await fetch(`/api/site-settings/schools?page=${page}&q=${encodeURIComponent(q)}`, { headers: H });
+            const j = await r.json();
+            if (!j.success) throw new Error(j.message);
+            total = j.total; size = j.pageSize;
+            body.innerHTML = j.data.length ? j.data.map(s => `
+                <tr data-id="${s.id}">
+                    <td class="ss-id">#${s.id}${s.active ? '' : ' <span class="badge bg-secondary-subtle text-secondary">Inactive</span>'}</td>
+                    <td><input type="text" class="form-control form-control-sm ss-name" maxlength="200" value="${esc(s.name)}" data-old="${esc(s.name)}" aria-label="School name"></td>
+                    <td class="small text-muted">${esc(s.city || '-')}</td>
+                    <td class="text-end ss-act"><button class="btn btn-sm btn-primary rounded-pill px-3 ss-save" type="button" disabled><i class="bi bi-check2 me-1"></i>Save</button></td>
+                </tr>`).join('') : '<tr><td colspan="4" class="text-center text-muted py-4">No school found.</td></tr>';
+            const from = total ? (page - 1) * size + 1 : 0, to = Math.min(page * size, total);
+            document.getElementById('ssSchoolInfo').textContent = total ? `${from}–${to} of ${total} schools` : '';
+            document.getElementById('ssPrev').disabled = page <= 1;
+            document.getElementById('ssNext').disabled = page * size >= total;
+        } catch (e) {
+            body.innerHTML = `<tr><td colspan="4" class="text-center text-danger py-4">${esc(e.message || 'Could not load schools.')}</td></tr>`;
+        }
+    }
+
+    const body = document.getElementById('ssSchoolBody');
+    body.addEventListener('input', e => {
+        if (!e.target.classList.contains('ss-name')) return;
+        const tr = e.target.closest('tr');
+        tr.querySelector('.ss-save').disabled = e.target.value.trim() === e.target.dataset.old || e.target.value.trim().length < 3;
+    });
+    body.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && e.target.classList.contains('ss-name')) { e.preventDefault(); e.target.closest('tr').querySelector('.ss-save').click(); }
+    });
+    body.addEventListener('click', async e => {
+        const btn = e.target.closest('.ss-save');
+        if (!btn || btn.disabled) return;
+        const tr = btn.closest('tr'), input = tr.querySelector('.ss-name'), name = input.value.trim();
+        const ok = window.Swal
+            ? (await Swal.fire({ icon: 'question', title: 'Change school name?', html: `<div class="text-start small"><b>From:</b> ${esc(input.dataset.old || '-')}<br><b>To:</b> ${esc(name)}</div>`, showCancelButton: true, confirmButtonText: 'Yes, save' })).isConfirmed
+            : confirm('Change school name to "' + name + '"?');
+        if (!ok) return;
+        btn.disabled = true;
+        try {
+            const r = await fetch('/api/site-settings/schools/' + tr.dataset.id, { method: 'PUT', headers: H, body: JSON.stringify({ name }) });
+            const j = await r.json().catch(() => ({}));
+            if (r.ok && j.success) { input.value = j.name; input.dataset.old = j.name; toast('success', 'Saved', j.message); }
+            else { btn.disabled = false; toast('error', 'Not saved', j.message || 'Please try again.'); }
+        } catch { btn.disabled = false; toast('error', 'Not saved', 'Network error. Please try again.'); }
+    });
+
+    document.getElementById('ssSchoolQ').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { page = 1; loadSchools(); }, 350); });
+    document.getElementById('ssPrev').addEventListener('click', () => { if (page > 1) { page--; loadSchools(); } });
+    document.getElementById('ssNext').addEventListener('click', () => { if (page * size < total) { page++; loadSchools(); } });
+    document.getElementById('ssSchoolsTab').addEventListener('shown.bs.tab', () => { if (!loaded) { loaded = true; loadSchools(); } });
+
+    loadSettings();
+})();
+</script>
+}

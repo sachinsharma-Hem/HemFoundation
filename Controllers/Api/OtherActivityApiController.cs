@@ -73,8 +73,35 @@ namespace HemFoundation.Controllers.Api
                 .OrderByDescending(x => x.Id)
                 .ToListAsync();
 
-            return Ok(new { success = true, data = list });
+            // Dates are saved in UTC; show them to the user in India time.
+            var data = list.Select(x => new
+            {
+                x.Id, x.AffiliateId, x.ActivityName, x.SchoolName, x.Address, x.Pincode, x.City, x.State,
+                x.VisitReason, x.InitialRemark, x.UpdateRemark, x.ImagePath, x.Status,
+                x.CreatedDate, x.UpdateDate, x.ModifiedDate, x.IsActive,
+                activityDate = ToIndiaTime(x.CreatedDate).ToString("dd MMM yyyy"),
+                activityTime = ToIndiaTime(x.CreatedDate).ToString("hh:mm tt"),
+                activitySort = x.CreatedDate.ToString("yyyy-MM-ddTHH:mm:ss"),
+                updatedOn = x.UpdateDate.HasValue ? ToIndiaTime(x.UpdateDate.Value).ToString("dd MMM yyyy, hh:mm tt") : null
+            });
+
+            return Ok(new { success = true, data });
         }
+
+        private static readonly TimeZoneInfo IndiaZone = ResolveIndiaZone();
+
+        private static TimeZoneInfo ResolveIndiaZone()
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata"); }
+            catch
+            {
+                try { return TimeZoneInfo.FindSystemTimeZoneById("India Standard Time"); }
+                catch { return TimeZoneInfo.CreateCustomTimeZone("IST", TimeSpan.FromMinutes(330), "IST", "IST"); }
+            }
+        }
+
+        private static DateTime ToIndiaTime(DateTime utc) =>
+            TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), IndiaZone);
 
         [HttpPost("create")]
         public async Task<IActionResult> CreateActivity([FromBody] ActivityCreateModel model)

@@ -32,6 +32,22 @@ namespace HemFoundation.Common
               .Select(s => s[random.Next(s.Length)]).ToArray());
         }
 
+        /// <summary>The two names a parent role can have in the database.</summary>
+        public static readonly string[] ParentRoleNames = { "HF_PARENT", "Parent" };
+
+        public static bool IsParentRole(string? roleName) =>
+            !string.IsNullOrEmpty(roleName) && ParentRoleNames.Contains(roleName, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The parent role that exists in aspnetroles: "HF_PARENT" when present, else "Parent"; null when neither exists.
+        /// </summary>
+        public static async Task<string?> ResolveParentRoleAsync(ApplicationDbContext context)
+        {
+            foreach (var name in ParentRoleNames)
+                if (await CheckRoleExistsAsync(context, name)) return name;
+            return null;
+        }
+
         public static async Task<bool> CheckRoleExistsAsync(ApplicationDbContext context, string roleName)
         {
             using (var command = context.Database.GetDbConnection().CreateCommand())

@@ -29,8 +29,8 @@
                                 <i class="bi bi-whatsapp fs-5"></i>
                             </div>
                             <div>
-                                <h6 class="fw-bold text-dark mb-1 fs-6">Instant WhatsApp OTP Verification</h6>
-                                <p class="text-muted small mb-0">A secure 4-digit verification code is instantly dispatched to your registered WhatsApp number.</p>
+                                <h6 class="fw-bold text-dark mb-1 fs-6">OTP Verification – Via Email and WhatsApp</h6>
+                                <p class="text-muted small mb-0">A secure 4-digit verification code is sent <b>via Email and WhatsApp</b> to your registered email address and WhatsApp number.</p>
                             </div>
                         </div>
 
@@ -95,7 +95,7 @@
                                         class="btn btn-primary btn-lg rounded-pill fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2"
                                         style="min-height: 48px; font-size: 14px;"
                                         onclick="SendOTP()">
-                                    <i class="fa-solid fa-paper-plane"></i> Send OTP via WhatsApp
+                                    <i class="fa-solid fa-paper-plane"></i> Send OTP via Email and WhatsApp
                                 </button>
                             </div>
                         </div>
@@ -104,7 +104,7 @@
                         <div id="headerotp" class="text-center mb-3" style="display: none;">
                             <h5 class="fw-bold text-dark fs-6">Enter Verification OTP</h5>
                             <p class="text-muted small mb-0">
-                                Enter the 4-digit OTP sent to your WhatsApp.
+                                Enter the 4-digit OTP sent to your Email and WhatsApp.
                             </p>
                         </div>
 
@@ -170,7 +170,7 @@
 
         Swal.fire({
             title: "Sending OTP...",
-            text: "Please wait while we send OTP via WhatsApp.",
+            text: "Please wait while we send OTP via Email and WhatsApp.",
             allowOutsideClick: false,
             didOpen: () => { Swal.showLoading(); }
         });
@@ -187,7 +187,7 @@
                     $('#headermibolno').hide();
                     $('#contentotp').show();
                     $('#headerotp').show();
-                    Swal.fire("Success!", "OTP has been sent to your WhatsApp number.", "success");
+                    Swal.fire("Success!", "OTP has been sent via Email and WhatsApp.", "success");
                 } else {
                     Swal.fire("Error!", response.message, "error");
                 }
