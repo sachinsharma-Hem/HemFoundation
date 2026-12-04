@@ -418,6 +418,14 @@ namespace HemFoundation.Controllers.Api
             _context.AffiliateExpenses.Add(expense);
             await _context.SaveChangesAsync();
 
+            var expAff = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == affId);
+            string expAffName = HemFoundation.Services.Notifications.AdminAlerts.Name(expAff?.FirstName, expAff?.LastName, "Affiliate " + affId);
+            await HemFoundation.Services.Notifications.AdminAlerts.SendAsync(HttpContext, "affiliate_expense",
+                $"affiliate-expense:{expense.Id}",
+                $"Expense added by {expAffName}",
+                $"{expAffName} added an expense of {HemFoundation.Services.Notifications.AdminAlerts.Money(expense.Amount)} dated {expense.ExpenseDate:dd MMM yyyy}: {(finalDetail.Length > 160 ? finalDetail[..160] + "…" : finalDetail)}. Submitted on {HemFoundation.Services.Notifications.NotificationService.NowIst():dd MMM yyyy, hh:mm tt}.",
+                $"/admin/ManageBillings?tab=expenses&affiliate={affId}", affId, expAffName);
+
             return Ok(new { success = true, message = "Expense submitted successfully." });
         }
 
@@ -535,6 +543,13 @@ namespace HemFoundation.Controllers.Api
                 expenseBill.GeneratedPdfUrl = pdfUrl;
                 await _context.SaveChangesAsync();
 
+                string ebName = HemFoundation.Services.Notifications.AdminAlerts.Name(affiliate?.FirstName, affiliate?.LastName, "Affiliate " + affId);
+                await HemFoundation.Services.Notifications.AdminAlerts.SendAsync(HttpContext, "affiliate_expense",
+                    $"affiliate-expense-bill:{expenseBill.Id}:generated",
+                    $"Monthly expense bill added by {ebName}",
+                    $"{ebName} added the monthly expense bill for {expenseBill.MonthYear}: {HemFoundation.Services.Notifications.AdminAlerts.Money(expenseBill.TotalAmount)} ({expenses.Count} expense{(expenses.Count == 1 ? "" : "s")}). Submitted on {HemFoundation.Services.Notifications.NotificationService.NowIst():dd MMM yyyy, hh:mm tt}.",
+                    $"/admin/ManageBillings?tab=expenses&expenseBill={expenseBill.Id}", affId, ebName);
+
                 return Ok(new { success = true, message = "Expense bill generated successfully.", pdfUrl });
             }
             catch (Exception ex)
@@ -635,6 +650,14 @@ namespace HemFoundation.Controllers.Api
                 bill.ModifiedDate = DateTime.UtcNow;
 
                 await _context.SaveChangesAsync();
+
+                var sAff = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == bill.AffiliateId);
+                string sAffName = HemFoundation.Services.Notifications.AdminAlerts.Name(sAff?.FirstName, sAff?.LastName, "Affiliate " + bill.AffiliateId);
+                await HemFoundation.Services.Notifications.AdminAlerts.SendAsync(HttpContext, "affiliate_expense",
+                    $"affiliate-expense-bill:{bill.Id}:signed:{bill.ModifiedDate:yyyyMMddHHmmss}",
+                    $"Signed expense bill submitted by {sAffName}",
+                    $"{sAffName} submitted the signed monthly expense bill for {bill.MonthYear} ({HemFoundation.Services.Notifications.AdminAlerts.Money(bill.TotalAmount)}) on {HemFoundation.Services.Notifications.NotificationService.NowIst():dd MMM yyyy, hh:mm tt}. It is ready for approval.",
+                    $"/admin/ManageBillings?tab=expenses&expenseBill={bill.Id}", bill.AffiliateId, sAffName);
 
                 return Ok(new
                 {

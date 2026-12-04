@@ -1,3 +1,4 @@
+using HemFoundation.Services.Notifications;
 using HemFoundation.Services.TeacherMcq;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -14,13 +15,15 @@ namespace HemFoundation.Controllers.Api
     public class TeacherMcqApiController : ControllerBase, IAsyncActionFilter
     {
         private readonly TeacherMcqService _mcq;
+        private readonly NotificationService _notify;
         private readonly ILogger<TeacherMcqApiController> _logger;
         private TeacherInfo? _teacher;
         private StudentInfo? _student;
 
-        public TeacherMcqApiController(TeacherMcqService mcq, ILogger<TeacherMcqApiController> logger)
+        public TeacherMcqApiController(TeacherMcqService mcq, NotificationService notify, ILogger<TeacherMcqApiController> logger)
         {
             _mcq = mcq;
+            _notify = notify;
             _logger = logger;
         }
 
@@ -111,7 +114,22 @@ namespace HemFoundation.Controllers.Api
         public Task<IActionResult> Create([FromBody] NewAssignment model) => Run(async () =>
         {
             if (model == null) return Fail(400, "Invalid request.");
-            int id = await _mcq.CreateAsync(_teacher!, model);
+            var (id, studentIds) = await _mcq.CreateAsync(_teacher!, model);
+            // notify the students (after the test is saved; event key = one notification per test)
+            var a = await _mcq.AssignmentAsync(id);
+            string due = a?.DueDate != null ? $" Last date: {a.DueDate:dd MMM yyyy}." : "";
+            await _notify.TryPublishAsync(new NotificationRequest
+            {
+                Category = "mcq_assigned",
+                EventKey = $"mcq-assigned:{id}",
+                Title = $"New MCQ test: {a?.Title ?? model.Title}",
+                Message = $"{_teacher!.Name} assigned you an MCQ test \"{a?.Title ?? model.Title}\" ({a?.QuestionCount} questions, {a?.TotalMarks} marks).{due} Tap to start.",
+                Link = $"/Student/McqTests?open={id}",
+                Targets = studentIds.Select(sid => NotificationTarget.Student(sid)).ToList(),
+                CreatedByKind = NotificationViewer.User,
+                CreatedById = _teacher.TeacherId,
+                CreatedByName = _teacher.Name
+            });
             return Ok(new { success = true, id, message = "The test has been assigned." });
         });
 
@@ -252,6 +270,20 @@ namespace HemFoundation.Controllers.Api
                 case "overdue": return Fail(400, "The last date for this test has passed.");
             }
             var r = await _mcq.SubmitAsync(id, _student!.StudentId, body?.Answers ?? new(), body?.StartedAt);
+            // tell the teacher (once per student and test)
+            string cls = string.Join("-", new[] { _student.Standard, _student.Division }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            await _notify.TryPublishAsync(new NotificationRequest
+            {
+                Category = "mcq_submitted",
+                EventKey = $"mcq-submitted:{id}:{_student.StudentId}",
+                Title = $"{_student.Name} submitted \"{a.Title}\"",
+                Message = $"{_student.Name}{(cls.Length > 0 ? $" (Std {cls}{(string.IsNullOrWhiteSpace(_student.RollNo) ? "" : ", Roll " + _student.RollNo)})" : "")} completed the MCQ test \"{a.Title}\" and scored {r.Score} out of {r.Total} ({r.Correct} of {r.Count} correct).",
+                Link = $"/Teacher/McqTests?open={id}",
+                Targets = new() { NotificationTarget.User(a.TeacherId) },
+                CreatedByKind = NotificationViewer.User,
+                CreatedById = _student.StudentId,
+                CreatedByName = _student.Name
+            });
             return Ok(new
             {
                 success = true,

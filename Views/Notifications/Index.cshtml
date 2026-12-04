@@ -1,0 +1,42 @@
+@{
+    ViewData["Title"] = "Notifications";
+    Layout = ViewBag.Layout as string;
+    bool ready = ViewBag.Ready as bool? ?? false;
+    bool isAdmin = ViewBag.IsAdmin as bool? ?? false;
+}
+<div class="nf" id="nfInbox">
+    <header class="nf-head">
+        <div>
+            <span class="nf-eyebrow"><i class="bi bi-bell"></i> Notifications</span>
+            <h2>All notifications</h2>
+            <p>Everything sent to you, newest first. Click one to open it.</p>
+        </div>
+        <div class="nf-head-actions">
+            @if (isAdmin)
+            {
+                <a class="nf-btn is-light" href="/Notifications/Manage"><i class="bi bi-send"></i> Send notification</a>
+            }
+            <button type="button" class="nf-btn is-light" id="nfReadAll" @(ready ? "" : "disabled")><i class="bi bi-check2-all"></i> Mark all as read</button>
+        </div>
+    </header>
+    @if (!ready)
+    {
+        <div class="nf-setup"><i class="bi bi-database-exclamation"></i><div><b>Not set up yet</b><span>Run <code>Data/Scripts/RunOnce_Notifications_2026_12_04.sql</code> on the database.</span></div></div>
+    }
+    else
+    {
+        <div class="nf-card">
+            <div class="nf-toolbar">
+                <div class="nf-seg" role="tablist">
+                    <button type="button" class="active" data-f="all">All <span class="n" id="nfTotal"></span></button>
+                    <button type="button" data-f="unread">Unread <span class="n" id="nfUnread"></span></button>
+                </div>
+            </div>
+            <div id="nfList" class="nf-list"><div class="hfn-empty">Loading…</div></div>
+            <div class="nf-pager" id="nfPager"></div>
+        </div>
+    }
+</div>
+@section Scripts {
+    <script src="~/js/notification-pages.js" asp-append-version="true" defer></script>
+}

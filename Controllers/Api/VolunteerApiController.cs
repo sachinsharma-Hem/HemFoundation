@@ -954,6 +954,20 @@ namespace HemFoundation.Controllers.Api
                     }
                 }
 
+                // Tell the admin team about the bulk upload (same rows sent again = no second notification)
+                if (addedCount > 0)
+                {
+                    string affName = HemFoundation.Services.Notifications.AdminAlerts.Name(aff.FirstName, aff.LastName, "Affiliate " + aff.UserID);
+                    string rowsKey = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(
+                        string.Join(",", request.ValidData.Select(v => v.MobileNo).OrderBy(x => x)))))[..16];
+                    string file = string.IsNullOrWhiteSpace(request.FileName) ? "" : $" from \"{Path.GetFileName(request.FileName)}\"";
+                    await HemFoundation.Services.Notifications.AdminAlerts.SendAsync(HttpContext, "bulk_upload",
+                        $"bulk-upload:affiliate:{aff.UserID}:{rowsKey}",
+                        $"Bulk volunteer upload by {affName}",
+                        $"{affName} (affiliate) uploaded volunteers in bulk{file} on {HemFoundation.Services.Notifications.NotificationService.NowIst():dd MMM yyyy, hh:mm tt}. Status: processed – {addedCount} added, {failedCount} failed or skipped.",
+                        "/admin/ManageVolunteers", aff.UserID, affName);
+                }
+
                 // ============================================================
                 // FINAL RESPONSE
                 // ============================================================
@@ -1783,6 +1797,8 @@ namespace HemFoundation.Controllers.Api
     public class BulkSaveRequestDto
     {
         public int InstituteId { get; set; }
+        /// <summary>Name of the Excel file the rows came from (shown in the admin notification).</summary>
+        public string? FileName { get; set; }
         public List<VolunteerExcelDto> ValidData { get; set; } = new List<VolunteerExcelDto>();
     }
 }

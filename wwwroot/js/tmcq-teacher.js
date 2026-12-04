@@ -218,7 +218,7 @@
     // ------------------------------------------------------------ builder
     function showBuilder(on) {
         $('tmListView').hidden = on; $('tmBuilder').hidden = !on; $('tmNew').hidden = on;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        [document.scrollingElement, document.documentElement, document.body].forEach(function (el) { if (el) el.scrollTop = 0; });
     }
     function resetBuilder() {
         state.picked = []; state.chosen = {}; state.setId = null; state.bankQs = [];
@@ -448,5 +448,11 @@
         });
     });
 
-    loadList();
+    // opened from a notification: /Teacher/McqTests?open=<test id> shows that test's results
+    var openId = +(new URLSearchParams(location.search).get('open') || 0);
+    loadList().then(function () {
+        if (!openId) return;
+        history.replaceState(null, '', location.pathname);
+        if (state.tests.some(function (t) { return t.id === openId; })) openTest(openId);
+    });
 })();

@@ -373,7 +373,8 @@ namespace HemFoundation.Services.TeacherMcq
         // =====================================================================
         // Teacher: create and manage tests
         // =====================================================================
-        public async Task<int> CreateAsync(TeacherInfo t, NewAssignment m)
+        /// <summary>Creates the test. Returns its id and the students it went to (for their notification).</summary>
+        public async Task<(int Id, List<int> StudentIds)> CreateAsync(TeacherInfo t, NewAssignment m)
         {
             string title = (m.Title ?? "").Trim();
             if (title.Length == 0) throw new McqException("Please give the test a title.");
@@ -476,7 +477,7 @@ namespace HemFoundation.Services.TeacherMcq
                 await db.ExecuteAsync("INSERT INTO hf_tmcq_target (assignment_id, student_id) VALUES (@id, @sid) ON CONFLICT DO NOTHING", new { id, sid }, tx);
 
             await tx.CommitAsync();
-            return id;
+            return (id, mode == "selected" ? picked : classStudents.Select(x => x.StudentId).ToList());
         }
 
         /// <summary>Students a test is meant for (whole class now, or the selected ones). SQL with @aid.</summary>

@@ -762,6 +762,13 @@ namespace HemFoundation.Controllers.Api
 
                 await _context.SaveChangesAsync();
 
+                string schoolName = string.IsNullOrWhiteSpace(institute.institute_name) ? "School " + institute.instituteid : institute.institute_name!;
+                await HemFoundation.Services.Notifications.AdminAlerts.SendAsync(HttpContext, "bulk_upload",
+                    $"bulk-upload:school:{log.LogID}",
+                    $"Bulk upload from {schoolName}",
+                    $"{schoolName} (school) uploaded a {uploadType} bulk file \"{excelFile.FileName}\" on {HemFoundation.Services.Notifications.NotificationService.NowIst():dd MMM yyyy, hh:mm tt}. Status: {log.Status}.",
+                    $"/admin/ManageBulkReport?log={log.LogID}", institute.instituteid, schoolName);
+
                 return Ok(new
                 {
                     success = true,

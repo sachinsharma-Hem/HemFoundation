@@ -1406,7 +1406,9 @@
 
         function loadAdminDashboardCounts() {
 
-            $.ajax({
+            // Last counts are painted at once from this browser, then replaced by the server's (also cached) answer.
+            const countsKey = 'hf_admin_dashboard_counts';
+            const opts = ({
 
                 url: '/api/admin/overall-dashboard-counts',
 
@@ -1520,6 +1522,17 @@
                 }
 
             });
+
+            const paint = opts.success;
+            try {
+                const saved = JSON.parse(localStorage.getItem(countsKey) || 'null');
+                if (saved && saved.success && saved.data) paint(saved);
+            } catch (e) { }
+            opts.success = function (res) {
+                paint(res);
+                try { if (res && res.success && res.data) localStorage.setItem(countsKey, JSON.stringify(res)); } catch (e) { }
+            };
+            $.ajax(opts);
 
         }
         

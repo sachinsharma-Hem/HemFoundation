@@ -465,7 +465,8 @@
 
             let saveRequest = {
                 InstituteId: parseInt($('#ddlBulkSchool').val()) || 0,
-                ValidData: hemValidPayload
+                ValidData: hemValidPayload,
+                FileName: ($('#fileExcel')[0] && $('#fileExcel')[0].files[0]) ? $('#fileExcel')[0].files[0].name : null
             };
 
             $.ajax({
