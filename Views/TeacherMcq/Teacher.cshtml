@@ -1,0 +1,218 @@
+@{
+    ViewData["Title"] = "MCQ Tests";
+    Layout = "~/Views/Shared/Layouts/_TeacherLayout.cshtml";
+    bool ready = ViewBag.TableReady as bool? ?? false;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/tmcq.css" asp-append-version="true" />
+}
+
+<div class="tm" id="tmTeacher">
+
+    <header class="tm-head">
+        <div>
+            <span class="tm-eyebrow"><i class="bi bi-ui-checks"></i> Teacher · MCQ tests</span>
+            <h2 id="tmTitle">MCQ tests for my students</h2>
+            <p id="tmIntro">Pick questions from the MCQ bank or write your own, then assign the test to a whole class or to chosen students.</p>
+        </div>
+        <div class="tm-head-actions">
+            <button type="button" class="tm-btn is-light" id="tmNew" @(ready ? "" : "disabled")><i class="bi bi-plus-circle"></i> Create new test</button>
+        </div>
+    </header>
+
+    @if (!ready)
+    {
+        <div class="tm-setup">
+            <i class="bi bi-database-exclamation"></i>
+            <div>
+                <b>One-time setup needed</b>
+                <span>Run <code>Data/Scripts/RunOnce_TeacherMcq_2026_12_04.sql</code> on the database, then reload this page.</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- ======================= list view ======================= -->
+        <section id="tmListView">
+            <div class="tm-kpis">
+                <div class="tm-kpi"><span class="ic"><i class="bi bi-journal-check"></i></span><div><small>Tests created</small><b id="kTests">0</b></div></div>
+                <div class="tm-kpi"><span class="ic is-blue"><i class="bi bi-broadcast"></i></span><div><small>Open now</small><b id="kActive">0</b></div></div>
+                <div class="tm-kpi"><span class="ic is-amber"><i class="bi bi-send-check"></i></span><div><small>Submissions</small><b id="kSubs">0</b></div></div>
+                <div class="tm-kpi"><span class="ic is-pink"><i class="bi bi-trophy"></i></span><div><small>Points given</small><b><span id="kPoints">0</span> <em>to <span id="kStudents">0</span> students</em></b></div></div>
+            </div>
+
+            <div class="tm-tabs" role="tablist">
+                <button type="button" class="active" data-tab="tests" role="tab"><i class="bi bi-list-check"></i> My tests <span class="n" id="nTests">0</span></button>
+                <button type="button" data-tab="points" role="tab"><i class="bi bi-trophy"></i> Student points</button>
+            </div>
+
+            <div id="tabTests">
+                <div class="tm-list" id="tmList"><div class="tm-skel"></div><div class="tm-skel"></div></div>
+                <div class="tm-empty" id="tmEmpty" hidden>
+                    <div class="art"><i class="bi bi-ui-checks-grid"></i></div>
+                    <h3>No tests yet</h3>
+                    <p>Create your first MCQ test. You can pick questions from the existing MCQ sets and add your own.</p>
+                    <button type="button" class="tm-btn" id="tmEmptyNew"><i class="bi bi-plus-circle"></i> Create new test</button>
+                </div>
+            </div>
+
+            <div id="tabPoints" hidden>
+                <div class="tm-card">
+                    <div class="tm-card-head">
+                        <h4><i class="bi bi-trophy"></i> Teacher MCQ points</h4>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <input type="search" class="tm-input" id="tmPointsSearch" placeholder="Search student" style="max-width:220px" aria-label="Search student" />
+                            <button type="button" class="tm-btn is-outline sm" id="tmPointsCsv"><i class="bi bi-download"></i> Download</button>
+                        </div>
+                    </div>
+                    <p class="tm-sub mb-3">Points your students earned in the tests you assigned. These are kept separate from course MCQ marks.</p>
+                    <div class="tm-table-wrap">
+                        <table class="tm-table">
+                            <thead><tr><th>#</th><th>Student</th><th>Class</th><th class="num">Tests</th><th class="num">Points</th><th class="num">Score %</th></tr></thead>
+                            <tbody id="tmPoints"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ======================= builder ======================= -->
+        <section id="tmBuilder" hidden>
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <button type="button" class="tm-icon-btn" id="tmBack" title="Back to my tests" aria-label="Back to my tests"><i class="bi bi-arrow-left"></i></button>
+                <h4 class="m-0 fw-bold">Create new test</h4>
+            </div>
+
+            <div class="tm-builder">
+                <div class="tm-steps">
+
+                    <!-- 1. details -->
+                    <div class="tm-card">
+                        <div class="tm-card-head"><h4><span class="tm-step-no">1</span> Test details</h4></div>
+                        <div class="tm-grid">
+                            <label class="tm-field full"><span>Title <em>*</em></span>
+                                <input class="tm-input" id="fTitle" maxlength="200" placeholder="e.g. Honesty – weekly quiz" /></label>
+                            <label class="tm-field full"><span>Instructions for students</span>
+                                <textarea class="tm-input" id="fInstr" maxlength="2000" rows="2" placeholder="Optional. e.g. Read each question carefully."></textarea></label>
+                            <label class="tm-field"><span>Standard <em>*</em></span>
+                                <select class="tm-input" id="fStd"></select></label>
+                            <label class="tm-field"><span>Division</span>
+                                <select class="tm-input" id="fDiv"></select></label>
+                            <label class="tm-field"><span>Last date</span>
+                                <input type="date" class="tm-input" id="fDue" /></label>
+                            <label class="tm-field"><span>Marks for each bank question</span>
+                                <select class="tm-input" id="fMarks"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+                            <label class="tm-check full"><input type="checkbox" id="fShow" checked /> Show the right answers to students after they submit</label>
+                        </div>
+                    </div>
+
+                    <!-- 2. who -->
+                    <div class="tm-card">
+                        <div class="tm-card-head"><h4><span class="tm-step-no">2</span> Who gets this test</h4><span class="tm-sub" id="whoSub"></span></div>
+                        <div class="tm-choice">
+                            <label><input type="radio" name="fMode" value="standard" checked /><div><b>All students of the class</b><small id="allSub">Everyone in the chosen standard / division</small></div></label>
+                            <label><input type="radio" name="fMode" value="selected" /><div><b>Selected students</b><small>Choose the students yourself</small></div></label>
+                        </div>
+                        <div id="pickWrap" hidden>
+                            <div class="tm-pick-tools">
+                                <input type="search" class="tm-input" id="stuSearch" placeholder="Search by name or roll no." aria-label="Search students" />
+                                <button type="button" class="tm-btn is-outline sm" id="stuAll">Select all</button>
+                                <button type="button" class="tm-btn is-outline sm" id="stuNone">Clear</button>
+                            </div>
+                            <div class="tm-hint mb-2"><b id="stuCount">0</b> selected</div>
+                            <div class="tm-students" id="stuList"></div>
+                        </div>
+                    </div>
+
+                    <!-- 3. questions -->
+                    <div class="tm-card">
+                        <div class="tm-card-head"><h4><span class="tm-step-no">3</span> Questions</h4></div>
+                        <div class="tm-src-tabs">
+                            <button type="button" class="active" data-src="bank"><i class="bi bi-collection"></i> From MCQ sets</button>
+                            <button type="button" data-src="new"><i class="bi bi-pencil-square"></i> Write a new question</button>
+                        </div>
+
+                        <div id="srcBank">
+                            <input type="search" class="tm-input mb-2" id="setSearch" placeholder="Search MCQ sets by course or topic" aria-label="Search MCQ sets" />
+                            <div class="tm-sets" id="setList"></div>
+                            <div id="bankWrap" hidden>
+                                <div class="tm-pick-tools">
+                                    <b class="me-auto" id="bankTitle"></b>
+                                    <button type="button" class="tm-btn is-outline sm" id="bankAll">Pick all</button>
+                                    <button type="button" class="tm-btn is-outline sm" id="bankNone">Remove all</button>
+                                </div>
+                                <div class="tm-bankq" id="bankList"></div>
+                            </div>
+                        </div>
+
+                        <div id="srcNew" hidden>
+                            <div class="tm-grid">
+                                <label class="tm-field full"><span>Question <em>*</em></span>
+                                    <textarea class="tm-input" id="nqText" maxlength="2000" rows="2" placeholder="Type the question"></textarea></label>
+                                <div class="tm-field full"><span>Options <em>*</em> <small class="fw-normal">(tick the right answer)</small></span>
+                                    <div class="tm-newopts" id="nqOpts"></div>
+                                    <button type="button" class="tm-btn is-outline sm mt-1" id="nqAddOpt" style="width:fit-content"><i class="bi bi-plus"></i> Add option</button>
+                                </div>
+                                <label class="tm-field"><span>Marks</span>
+                                    <select class="tm-input" id="nqMarks"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+                                <label class="tm-field"><span>Explanation (shown after submit)</span>
+                                    <input class="tm-input" id="nqExpl" maxlength="1000" placeholder="Optional" /></label>
+                            </div>
+                            <div class="tm-err mt-2" id="nqErr"></div>
+                            <button type="button" class="tm-btn mt-2" id="nqAdd"><i class="bi bi-plus-lg"></i> Add to test</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- summary -->
+                <aside class="tm-summary">
+                    <div class="tm-card">
+                        <div class="tm-card-head"><h4><i class="bi bi-clipboard-check"></i> This test</h4></div>
+                        <div class="tm-sum-stats">
+                            <div><b id="sQ">0</b><small>Questions</small></div>
+                            <div><b id="sM">0</b><small>Total marks</small></div>
+                            <div><b id="sS">0</b><small>Students</small></div>
+                        </div>
+                        <div class="tm-hint my-2" id="sMix"></div>
+                        <div class="tm-picked" id="sList"></div>
+                        <div class="tm-err mt-2" id="sErr"></div>
+                        <button type="button" class="tm-btn w-100 mt-3" id="tmAssign"><i class="bi bi-send"></i> Assign test</button>
+                    </div>
+                </aside>
+            </div>
+        </section>
+    }
+</div>
+
+<!-- test results -->
+<dialog class="tm-dialog" id="tmDialog" aria-labelledby="dTitle">
+    <div class="tm-dialog-inner">
+        <div class="tm-dialog-head">
+            <div style="min-width:0">
+                <h3 id="dTitle">Test</h3>
+                <div class="tm-meta" id="dMeta"></div>
+            </div>
+            <button type="button" class="tm-icon-btn" id="dClose" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="tm-dialog-body">
+            <div class="tm-kpis" id="dKpis"></div>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div class="tm-tabs mb-0" role="tablist">
+                    <button type="button" class="active" data-dtab="res"><i class="bi bi-people"></i> Results</button>
+                    <button type="button" data-dtab="qs"><i class="bi bi-list-ol"></i> Questions</button>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="tm-btn is-outline sm" id="dCsv"><i class="bi bi-download"></i> Download</button>
+                    <button type="button" class="tm-btn is-danger sm" id="dToggle"></button>
+                </div>
+            </div>
+            <div id="dRes"></div>
+            <div id="dQs" hidden></div>
+        </div>
+    </div>
+</dialog>
+
+@section Scripts {
+    <script src="~/js/tmcq-teacher.js" asp-append-version="true"></script>
+}
