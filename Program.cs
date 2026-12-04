@@ -126,6 +126,7 @@ builder.Services.AddScoped<HemFoundation.Services.HemSampark.HemSamparkAccess>()
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<HemFoundation.Services.Academic.AcademicService>();
 builder.Services.AddScoped<HemFoundation.Services.Parent.ParentService>();
+builder.Services.AddScoped<HemFoundation.Services.TeacherMcq.TeacherMcqService>();
 builder.Services.AddScoped<HemFoundation.Services.HemStore.HemStoreBridge>();
 builder.Services.AddSingleton<HemFoundation.Services.SingleLogin.SingleLoginService>();
 builder.Services.AddSingleton<HemFoundation.Services.SiteSettings.SiteSettingsService>();

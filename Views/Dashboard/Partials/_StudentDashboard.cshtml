@@ -41,6 +41,38 @@
                 <div class="col-lg-3 col-sm-6"><div class="card border-0 shadow-sm p-3 rounded-3 h-100"><div class="text-muted small fw-bold text-uppercase"><i class="bi bi-patch-check-fill text-purple fs-5 me-1 align-middle" style="color: #8b5cf6;"></i> Certificates</div><h4 class="fw-bolder mt-2 m-0 text-dark">@ViewBag.CertificatesEarned Earned</h4></div></div>
             </div>
 
+            <!-- MCQ tests assigned by the teacher (points kept separately: hf_tmcq_*) -->
+            <div class="card border-0 shadow-sm rounded-3 p-3 p-md-4 mb-4" id="tmcqCard" style="border-left: 5px solid #0f766e !important;">
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center text-white flex-shrink-0" style="width: 52px; height: 52px; background: linear-gradient(135deg, #14a38b, #0f766e);">
+                        <i class="bi bi-ui-checks fs-4"></i>
+                    </div>
+                    <div class="flex-grow-1" style="min-width: 180px;">
+                        <h6 class="fw-bold text-dark mb-1">MCQ Tests from my Teacher</h6>
+                        <div class="text-muted small" id="tmcqText">Tests your teacher assigned to you.</div>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <span class="badge rounded-pill px-3 py-2" style="background:#fef3c7;color:#92400e;font-size:.8rem;"><i class="bi bi-hourglass-split me-1"></i><span id="tmcqPending">0</span> to do</span>
+                        <span class="badge rounded-pill px-3 py-2" style="background:#e6f6f2;color:#0f766e;font-size:.8rem;"><i class="bi bi-trophy-fill me-1"></i><span id="tmcqPoints">0</span> MCQ points</span>
+                    </div>
+                    <a href="/Student/McqTests" class="btn btn-sm rounded-pill px-4 fw-semibold text-white" style="background:#0f766e;">Open tests <i class="bi bi-arrow-right"></i></a>
+                </div>
+            </div>
+            <script>
+                (function () {
+                    fetch('/api/teacher-mcq/student/summary', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (j) {
+                            if (!j || !j.success) return;
+                            document.getElementById('tmcqPending').textContent = j.pending;
+                            document.getElementById('tmcqPoints').textContent = j.points + ' / ' + j.maxPoints;
+                            document.getElementById('tmcqText').textContent = j.pending > 0
+                                ? 'You have ' + j.pending + ' test' + (j.pending > 1 ? 's' : '') + ' to do. ' + j.completed + ' completed.'
+                                : (j.completed ? 'All tests done. ' + j.completed + ' completed.' : 'No test from your teacher yet.');
+                        }).catch(function () { });
+                })();
+            </script>
+
             <div class="alert bg-white border shadow-sm rounded-3 p-4 d-flex align-items-start" style="border-left: 5px solid #0d6efd !important;">
                 <i class="bi bi-quote fs-1 text-primary me-3 opacity-50" style="line-height: 0;"></i>
                 <div>

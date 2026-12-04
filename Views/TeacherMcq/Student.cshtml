@@ -1,0 +1,86 @@
+@{
+    ViewData["Title"] = "My MCQ Tests";
+    Layout = "~/Views/Shared/Layouts/_TeacherLayout.cshtml";
+    bool ready = ViewBag.TableReady as bool? ?? false;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/tmcq.css" asp-append-version="true" />
+}
+
+<div class="tm" id="tmStudent">
+
+    <header class="tm-head">
+        <div>
+            <span class="tm-eyebrow"><i class="bi bi-ui-checks"></i> My MCQ tests</span>
+            <h2>Tests from my teacher</h2>
+            <p>Take the MCQ tests your teacher assigned. Each test can be submitted once.</p>
+        </div>
+        <div class="tm-points" aria-live="polite">
+            <i class="bi bi-trophy-fill"></i>
+            <div><small>Teacher MCQ points</small><b><span id="sPoints">0</span> <em>/ <span id="sMax">0</span></em></b></div>
+        </div>
+    </header>
+
+    @if (!ready)
+    {
+        <div class="tm-setup">
+            <i class="bi bi-database-exclamation"></i>
+            <div>
+                <b>Not available yet</b>
+                <span>MCQ tests from teachers will appear here soon.</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <section id="tmHome">
+            <div class="tm-kpis">
+                <div class="tm-kpi"><span class="ic is-amber"><i class="bi bi-hourglass-split"></i></span><div><small>To do</small><b id="kPending">0</b></div></div>
+                <div class="tm-kpi"><span class="ic"><i class="bi bi-check2-circle"></i></span><div><small>Completed</small><b id="kDone">0</b></div></div>
+                <div class="tm-kpi"><span class="ic is-pink"><i class="bi bi-trophy"></i></span><div><small>Points</small><b id="kPts">0</b></div></div>
+                <div class="tm-kpi"><span class="ic is-blue"><i class="bi bi-percent"></i></span><div><small>Score</small><b id="kPct">0%</b></div></div>
+            </div>
+
+            <div class="tm-tabs" role="tablist">
+                <button type="button" class="active" data-tab="todo"><i class="bi bi-hourglass-split"></i> To do <span class="n" id="nTodo">0</span></button>
+                <button type="button" data-tab="done"><i class="bi bi-check2-circle"></i> Completed <span class="n" id="nDone">0</span></button>
+            </div>
+
+            <div class="tm-list" id="tmList"><div class="tm-skel"></div><div class="tm-skel"></div></div>
+            <div class="tm-empty" id="tmEmpty" hidden>
+                <div class="art"><i class="bi bi-emoji-smile"></i></div>
+                <h3 id="emptyTitle">All done!</h3>
+                <p id="emptyText">There is no test for you right now.</p>
+            </div>
+        </section>
+
+        <section id="tmPaper" hidden>
+            <div class="tm-paper">
+                <div class="tm-paper-head">
+                    <div class="d-flex align-items-center gap-2" style="min-width:0">
+                        <button type="button" class="tm-icon-btn" id="pBack" title="Back to my tests" aria-label="Back to my tests"><i class="bi bi-arrow-left"></i></button>
+                        <div style="min-width:0">
+                            <h3 id="pTitle"></h3>
+                            <div class="tm-meta" id="pMeta"></div>
+                        </div>
+                    </div>
+                </div>
+                <div id="pResult"></div>
+                <div class="tm-instr" id="pInstr" hidden></div>
+                <div class="tm-sticky" id="pProgress" hidden>
+                    <b><span id="pAnswered">0</span> / <span id="pTotal">0</span> answered</b>
+                    <div class="tm-bar"><i id="pBar"></i></div>
+                </div>
+                <div id="pQuestions" class="d-grid gap-3"></div>
+                <div id="pFoot" class="d-flex justify-content-end gap-2" hidden>
+                    <button type="button" class="tm-btn is-accent" id="pSubmit"><i class="bi bi-send-check"></i> Submit test</button>
+                </div>
+            </div>
+        </section>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/tmcq-student.js" asp-append-version="true"></script>
+}
