@@ -98,7 +98,7 @@
     // ------------------------------------------------------------ paper
     function show(paper) {
         $('tmHome').hidden = paper; $('tmPaper').hidden = !paper;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollers().forEach(function (el) { el.scrollTop = 0; });
     }
     function dirty() { return state.test && state.test.assignment.status === 'pending' && Object.keys(state.answers).length > 0; }
     $('pBack').addEventListener('click', function () {
@@ -170,6 +170,21 @@
         var total = (state.test && state.test.questions || []).length, n = Object.keys(state.answers).length;
         $('pAnswered').textContent = n; $('pBar').style.width = pct(n, total) + '%';
     }
+    // Choosing an answer must never move the page: keep the scroll position the user had.
+    // (the layout scrolls <body>, not the window, so remember every scroller)
+    var keep = null;
+    function scrollers() { return [document.scrollingElement, document.documentElement, document.body].filter(function (x, i, a) { return x && a.indexOf(x) === i; }); }
+    function snap() { return scrollers().map(function (el) { return [el, el.scrollTop]; }); }
+    function restore(k) { k.forEach(function (p) { if (p[0].scrollTop !== p[1]) p[0].scrollTop = p[1]; }); }
+    $('pQuestions').addEventListener('pointerdown', function (e) { if (e.target.closest('.tm-answer')) keep = snap(); }, true);
+    $('pQuestions').addEventListener('click', function (e) {
+        var lab = e.target.closest('.tm-answer'); if (!lab || state.test.assignment.status !== 'pending') return;
+        var input = lab.querySelector('input'); if (!input || input.disabled) return;
+        e.preventDefault();                          // no default label → focus jump
+        if (!input.checked) { input.checked = true; input.dispatchEvent(new Event('change', { bubbles: true })); }
+        try { input.focus({ preventScroll: true }); } catch (er) { }
+        if (keep) { var k = keep; keep = null; restore(k); requestAnimationFrame(function () { restore(k); }); }
+    });
     $('pQuestions').addEventListener('change', function (e) {
         if (e.target.type !== 'radio') return;
         var qid = +e.target.name.slice(1);
@@ -200,5 +215,13 @@
         });
     });
 
-    load();
+    // opened from a notification: /Student/McqTests?open=<test id>
+    var openId = +(new URLSearchParams(location.search).get('open') || 0);
+    load().then(function () {
+        if (!openId) return;
+        history.replaceState(null, '', location.pathname);
+        var a = state.list.filter(function (x) { return x.id === openId; })[0];
+        if (a && (a.status === 'pending' || a.status === 'submitted')) openTest(openId);
+        else toast('info', a ? 'This test is closed.' : 'This test is no longer available.');
+    });
 })();

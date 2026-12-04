@@ -462,6 +462,14 @@ namespace HemFoundation.Controllers.Api
 
                 await _context.SaveChangesAsync();
 
+                // Notify the admin team (once per bill; editing the same bill again does not repeat it)
+                string affName = HemFoundation.Services.Notifications.AdminAlerts.Name(affiliate.FirstName, affiliate.LastName, "Affiliate " + affId);
+                await HemFoundation.Services.Notifications.AdminAlerts.SendAsync(HttpContext, "affiliate_bill",
+                    $"affiliate-bill:{bill.Id}:generated",
+                    $"Monthly bill added by {affName}",
+                    $"{affName} added monthly bill #{bill.BillNumber} for {HemFoundation.Services.Notifications.AdminAlerts.Money(bill.TotalAmount)} (bill date {bill.BillDate:dd MMM yyyy}, billed to {org.OrgName}). Submitted on {HemFoundation.Services.Notifications.NotificationService.NowIst():dd MMM yyyy, hh:mm tt}.",
+                    $"/admin/ManageBillings?tab=bills&bill={bill.Id}", affId, affName);
+
                 return Ok(new
                 {
                     success = true,
@@ -556,6 +564,14 @@ namespace HemFoundation.Controllers.Api
                 bill.Status = "Uploaded";
                 bill.ModifiedDate = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
+
+                var billAff = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == bill.AffiliateId);
+                string billAffName = HemFoundation.Services.Notifications.AdminAlerts.Name(billAff?.FirstName, billAff?.LastName, "Affiliate " + bill.AffiliateId);
+                await HemFoundation.Services.Notifications.AdminAlerts.SendAsync(HttpContext, "affiliate_bill",
+                    $"affiliate-bill:{bill.Id}:signed:{bill.ModifiedDate:yyyyMMddHHmmss}",
+                    $"Signed monthly bill submitted by {billAffName}",
+                    $"{billAffName} submitted the signed monthly bill #{bill.BillNumber} for {HemFoundation.Services.Notifications.AdminAlerts.Money(bill.TotalAmount)} (bill date {bill.BillDate:dd MMM yyyy}) on {HemFoundation.Services.Notifications.NotificationService.NowIst():dd MMM yyyy, hh:mm tt}. It is ready for approval.",
+                    $"/admin/ManageBillings?tab=bills&bill={bill.Id}", bill.AffiliateId, billAffName);
 
                 return Ok(new { success = true, message = "Signed bill uploaded successfully!" });
             }

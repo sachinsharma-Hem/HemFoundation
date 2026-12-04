@@ -20,15 +20,34 @@
     </div>
 
     <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
+        <div class="mn-help mb-3">
+            <i class="bi bi-info-circle"></i>
+            <div>
+                <b>Who sees a menu?</b> A menu shows in the sidebar only for the roles ticked for it in
+                <a href="/role">Role Management → Rights</a>. The <span class="mn-role is-admin">blue</span> roles are used by admin panel accounts
+                (Admin and the roles picked in User Management → Admin accounts); <span class="mn-role">grey</span> roles are portal users
+                (schools, teachers, students, affiliates, parents…). Super admin sees every menu that any role has.
+                <br /><b>Order:</b> each number is used once inside a group. Use the <i class="bi bi-arrow-up"></i><i class="bi bi-arrow-down"></i> arrows to swap places.
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <input type="search" id="mnSearch" class="form-control form-control-sm shadow-none" style="max-width:260px" placeholder="Search menu or route" />
+            <select id="mnRole" class="form-select form-select-sm shadow-none" style="max-width:260px">
+                <option value="">All roles</option>
+                <option value="__admin">Admin panel menus</option>
+                <option value="__portal">Portal menus</option>
+                <option value="__none">Not given to any role</option>
+            </select>
+        </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0" id="menuTable">
                 <thead class="table-light text-secondary small text-uppercase">
                     <tr>
-                        <th style="width: 60px;">Order</th>
+                        <th style="width: 120px;">Order</th>
                         <th>Menu Name</th>
                         <th>Hierarchy / Type</th>
                         <th>Route / Controller</th>
-                        <th>Icon</th>
+                        <th>Shown to</th>
                         <th>Status</th>
                         <th class="text-end" style="width: 160px;">Actions</th>
                     </tr>
@@ -103,6 +122,7 @@
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary">Display Order</label>
                             <input type="number" class="form-control rounded-3 shadow-none border" id="displayOrder" value="1" min="1" required />
+                            <div class="form-text small" id="orderHint">Must be a free number in this group.</div>
                         </div>
 
                         <div class="col-12 mt-4 d-flex gap-4 p-3 bg-light rounded-3 border">
@@ -130,9 +150,28 @@
     </div>
 </div>
 
+@section Styles {
+    <style>
+        .mn-help { display:flex; gap:.6rem; background:#f1f8f4; border:1px solid #d3eadb; border-radius:.75rem; padding:.75rem .9rem; font-size:.85rem; color:#35473c; }
+        .mn-help > i { color:#198754; font-size:1.1rem; }
+        .mn-role { display:inline-block; font-size:.72rem; padding:.12rem .5rem; border-radius:999px; background:#eef0f2; color:#495057; border:1px solid #dee2e6; margin:0 .2rem .2rem 0; white-space:nowrap; }
+        .mn-role.is-admin { background:#e7f0ff; color:#0b5ed7; border-color:#c6dafc; }
+        .mn-role.is-none { background:#fff4e5; color:#9a5b00; border-color:#ffe0b2; }
+        .mn-ord { display:flex; align-items:center; gap:.3rem; }
+        .mn-ord .btn { padding:.1rem .35rem; line-height:1; }
+        .mn-ord b { min-width:1.6rem; text-align:center; }
+    </style>
+}
+
 @section Scripts {
     <script>
         let allMenusList = [];
+        let adminRoleSet = new Set();
+        let editing = null; // { parentId, order } of the menu being edited
+
+        function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+        const pidOf = m => m.parentId || 0;
+        const byOrder = (a, b) => a.displayOrder - b.displayOrder || a.id - b.id;
 
         $(document).ready(function () {
             loadMenus();
@@ -140,7 +179,7 @@
             // Live Icon Preview in Modal
             $('#menuIcon').on('input', function () {
                 let iconClass = $(this).val() || 'bi bi-folder';
-                $('#iconPreview').html(`<i class="${iconClass}"></i>`);
+                $('#iconPreview').html(`<i class="${esc(iconClass)}"></i>`);
             });
 
             // Handle Form Submit (Save / Update)
@@ -148,6 +187,9 @@
                 e.preventDefault();
                 saveMenu();
             });
+
+            $('#mnSearch, #mnRole').on('input change', () => renderMenuTable(allMenusList));
+            $('#parentId').on('change', syncOrderField);
         });
 
         // =========================================================================
@@ -160,6 +202,8 @@
                 success: function (response) {
                     if (response.success) {
                         allMenusList = response.data;
+                        adminRoleSet = new Set((response.adminRoles || []).map(r => r.toLowerCase()));
+                        fillRoleFilter();
                         renderMenuTable(allMenusList);
                         populateParentDropdown(allMenusList);
                     }
@@ -168,6 +212,27 @@
                     $('#menuTableBody').html(`<tr><td colspan="7" class="text-center py-4 text-danger"><i class="bi bi-exclamation-triangle-fill me-2"></i> Failed to load menus from server.</td></tr>`);
                 }
             });
+        }
+
+        function fillRoleFilter() {
+            const cur = $('#mnRole').val();
+            const roles = [...new Set(allMenusList.flatMap(m => m.roles || []))].sort();
+            $('#mnRole').find('option.r').remove();
+            roles.forEach(r => $('#mnRole').append(`<option class="r" value="${esc(r)}">Role: ${esc(r)}</option>`));
+            $('#mnRole').val(cur && $('#mnRole option').filter((i, o) => o.value === cur).length ? cur : '');
+        }
+
+        const isAdminRole = r => adminRoleSet.has(String(r).toLowerCase());
+        function matches(m) {
+            const q = ($('#mnSearch').val() || '').trim().toLowerCase();
+            const f = $('#mnRole').val();
+            const roles = m.roles || [];
+            if (q && !(`${m.menuName} ${m.routeUrl || ''} ${m.controller || ''}/${m.action || ''}`.toLowerCase().includes(q))) return false;
+            if (!f) return true;
+            if (f === '__admin') return roles.some(isAdminRole);
+            if (f === '__portal') return roles.some(r => !isAdminRole(r));
+            if (f === '__none') return roles.length === 0;
+            return roles.includes(f);
         }
 
         // =========================================================================
@@ -180,50 +245,67 @@
             }
 
             let html = '';
-            const parents = menus.filter(m => m.parentId === null || m.parentId === 0);
+            const parents = menus.filter(m => !pidOf(m)).sort(byOrder);
+            const ids = new Set(menus.map(m => m.id));
+            const filtered = !!(($('#mnSearch').val() || '').trim() || $('#mnRole').val());
 
-            parents.forEach(parent => {
-                // Render Parent Row
-                html += generateRowHtml(parent, false);
-
-                // Render Submenus under this Parent
-                const submenus = menus.filter(m => m.parentId === parent.id);
-                submenus.forEach(sub => {
-                    html += generateRowHtml(sub, true, parent.menuName);
+            parents.forEach((parent, pi) => {
+                const submenus = menus.filter(m => m.parentId === parent.id).sort(byOrder);
+                const showKids = submenus.filter(matches);
+                if (!matches(parent) && !showKids.length) return;
+                html += generateRowHtml(parent, false, '', pi === 0, pi === parents.length - 1, filtered && !matches(parent));
+                (filtered ? showKids : submenus).forEach(sub => {
+                    const si = submenus.indexOf(sub);
+                    html += generateRowHtml(sub, true, parent.menuName, si === 0, si === submenus.length - 1);
                 });
             });
+            // submenus whose parent is missing/deleted
+            menus.filter(m => pidOf(m) && !ids.has(m.parentId) && matches(m)).forEach(m => html += generateRowHtml(m, true, '(missing parent)', true, true));
 
-            $('#menuTableBody').html(html);
+            $('#menuTableBody').html(html || `<tr><td colspan="7" class="text-center py-4 text-muted">No menu matches this filter.</td></tr>`);
         }
 
-        function generateRowHtml(menu, isSubmenu, parentName = '') {
+        function generateRowHtml(menu, isSubmenu, parentName = '', first = false, last = false, dim = false) {
             let badgeType = isSubmenu
-                ? `<span class="badge bg-light text-secondary border fw-normal"><i class="bi bi-arrow-return-right me-1"></i> Submenu of <b>${parentName}</b></span>`
+                ? `<span class="badge bg-light text-secondary border fw-normal"><i class="bi bi-arrow-return-right me-1"></i> Submenu of <b>${esc(parentName)}</b></span>`
                 : `<span class="badge bg-primary-subtle text-primary fw-semibold"><i class="bi bi-folder-fill me-1"></i> Parent Module</span>`;
 
             let statusBadge = menu.isActive
                 ? `<span class="badge bg-success-subtle text-success px-3 py-1 rounded-pill small">Active</span>`
                 : `<span class="badge bg-danger-subtle text-danger px-3 py-1 rounded-pill small">Inactive</span>`;
+            if (!menu.isVisible) statusBadge += ` <span class="badge bg-light text-secondary border px-2 py-1 rounded-pill small">Hidden</span>`;
+
+            const roles = menu.roles || [];
+            const roleHtml = roles.length
+                ? roles.slice().sort((a, b) => (isAdminRole(b) - isAdminRole(a)) || a.localeCompare(b))
+                    .map(r => `<span class="mn-role${isAdminRole(r) ? ' is-admin' : ''}">${esc(r)}</span>`).join('')
+                : `<span class="mn-role is-none">No role yet</span>`;
 
             let routeText = menu.routeUrl || `/${menu.controller || '-'}/${menu.action || '-'}`;
             let indentStyle = isSubmenu ? 'ps-5' : 'fw-bold text-dark';
 
             return `
-                        <tr>
-                            <td class="fw-bold text-muted">${menu.displayOrder}</td>
+                        <tr${dim ? ' class="opacity-50"' : ''}>
+                            <td>
+                                <div class="mn-ord">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary shadow-none" title="Move up" aria-label="Move ${esc(menu.menuName)} up" ${first ? 'disabled' : ''} onclick="moveMenu(${menu.id}, 'up', this)"><i class="bi bi-arrow-up"></i></button>
+                                    <b class="text-muted">${menu.displayOrder}</b>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary shadow-none" title="Move down" aria-label="Move ${esc(menu.menuName)} down" ${last ? 'disabled' : ''} onclick="moveMenu(${menu.id}, 'down', this)"><i class="bi bi-arrow-down"></i></button>
+                                </div>
+                            </td>
                             <td class="${indentStyle}">
-                                <i class="${menu.icon || 'bi bi-folder'} text-success me-2 fs-6"></i>
-                                <span>${menu.menuName}</span>
+                                <i class="${esc(menu.icon || 'bi bi-folder')} text-success me-2 fs-6"></i>
+                                <span>${esc(menu.menuName)}</span>
                             </td>
                             <td>${badgeType}</td>
-                            <td><code class="text-secondary bg-light px-2 py-1 rounded small">${routeText}</code></td>
-                            <td><i class="${menu.icon} fs-5 text-dark"></i></td>
+                            <td><code class="text-secondary bg-light px-2 py-1 rounded small">${esc(routeText)}</code></td>
+                            <td style="max-width:260px">${roleHtml}</td>
                             <td>${statusBadge}</td>
-                            <td class="text-end">
+                            <td class="text-end text-nowrap">
                                 <button class="btn btn-sm btn-outline-primary rounded-pill px-3 me-1 shadow-none" onclick="openEditModal(${menu.id})">
                                     <i class="bi bi-pencil-square"></i> Edit
                                 </button>
-                                <button class="btn btn-sm btn-outline-danger rounded-pill px-3 shadow-none" onclick="deleteMenu(${menu.id}, '${menu.menuName}')">
+                                <button class="btn btn-sm btn-outline-danger rounded-pill px-3 shadow-none" onclick="deleteMenu(${menu.id})">
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </td>
@@ -231,15 +313,43 @@
                     `;
         }
 
+        // Swap with the neighbour above/below (the only way to change order inside a group).
+        function moveMenu(id, direction, btn) {
+            $(btn).prop('disabled', true);
+            $.ajax({
+                url: `/api/menu/${id}/move`,
+                type: 'POST',
+                contentType: 'application/json',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                data: JSON.stringify({ direction }),
+                success: () => loadMenus(),
+                error: xhr => { $(btn).prop('disabled', false); showToast(xhr.responseJSON?.message || 'Could not move the menu.', 'danger'); }
+            });
+        }
+
+        // New menu: suggest the next free number. Existing menu: number is fixed (arrows swap it),
+        // unless it moves to another parent, where it needs a free number there.
+        function syncOrderField() {
+            const pid = parseInt($('#parentId').val()) || 0;
+            if (editing && editing.parentId === pid) {
+                $('#displayOrder').val(editing.order).prop('readonly', true);
+                $('#orderHint').text('To change the order, use the up/down arrows in the list.');
+                return;
+            }
+            $('#displayOrder').prop('readonly', false);
+            $('#orderHint').text('Must be a free number in this group.');
+            $.get('/api/menu/next-order', { parentId: pid }, r => { if (r.success) $('#displayOrder').val(r.order); });
+        }
+
         // =========================================================================
         // 3. POPULATE PARENT DROPDOWN
         // =========================================================================
         function populateParentDropdown(menus) {
-            const parents = menus.filter(m => m.parentId === null || m.parentId === 0);
+            const parents = menus.filter(m => !pidOf(m)).sort(byOrder);
             let options = `<option value="0">-- None (This is a Parent Menu) --</option>`;
 
             parents.forEach(p => {
-                options += `<option value="${p.id}">${p.menuName}</option>`;
+                options += `<option value="${p.id}">${esc(p.menuName)}</option>`;
             });
 
             $('#parentId').html(options);
@@ -254,6 +364,8 @@
             $('#parentId').val('0').prop('disabled', false);
             $('#iconPreview').html('<i class="bi bi-folder"></i>');
             $('#modalTitleText').text('Add New Menu');
+            editing = null;
+            syncOrderField();
             $('#menuModal').modal('show');
         }
 
@@ -281,6 +393,8 @@
                         $('#menuIcon').val(m.icon || 'bi bi-folder');
                         $('#iconPreview').html(`<i class="${m.icon || 'bi bi-folder'}"></i>`);
                         $('#displayOrder').val(m.displayOrder);
+                        editing = { parentId: m.parentId || 0, order: m.displayOrder };
+                        syncOrderField();
                         $('#isActive').prop('checked', m.isActive);
                         $('#isVisible').prop('checked', m.isVisible);
 
@@ -345,7 +459,8 @@
         // =========================================================================
         // 7. DELETE MENU VIA AJAX WITH SWEETALERT CONFIRMATION
         // =========================================================================
-        function deleteMenu(id, name) {
+        function deleteMenu(id) {
+            const name = (allMenusList.find(m => m.id === id) || {}).menuName || 'this menu';
             Swal.fire({
                 title: 'Are you sure?',
                 text: `You want to delete "${name}"? This action cannot be undone.`,

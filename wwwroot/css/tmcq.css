@@ -214,9 +214,9 @@ textarea.tm-input { resize: vertical; min-height: 70px; }
 .tm-question-top .no { font-weight: 700; color: var(--tm-main); font-size: .85rem; }
 .tm-question h6 { font-size: 1rem; font-weight: 600; margin: 0 0 12px; white-space: pre-line; word-break: break-word; line-height: 1.45; }
 .tm-answers { display: grid; gap: 8px; }
-.tm-answer { display: flex; gap: 12px; align-items: center; padding: 11px 14px; border: 2px solid var(--tm-line); border-radius: 14px; cursor: pointer; transition: border-color .12s, background .12s; font-size: .94rem; word-break: break-word; }
+.tm-answer { position: relative; display: flex; gap: 12px; align-items: center; padding: 11px 14px; border: 2px solid var(--tm-line); border-radius: 14px; cursor: pointer; transition: border-color .12s, background .12s; font-size: .94rem; word-break: break-word; }
 .tm-answer:hover { border-color: #A7DCCF; }
-.tm-answer input { position: absolute; opacity: 0; pointer-events: none; }
+.tm-answer input { position: absolute; left: 14px; top: 50%; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
 .tm-answer .key { width: 30px; height: 30px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; background: #EEF2F6; font-weight: 700; font-size: .85rem; color: #475569; }
 .tm-answer:has(input:checked) { border-color: var(--tm-main); background: var(--tm-soft); }
 .tm-answer:has(input:checked) .key { background: var(--tm-main); color: #fff; }

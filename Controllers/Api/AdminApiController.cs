@@ -1247,103 +1247,34 @@ namespace HemFoundation.Controllers.Api
         }
 
         [HttpGet("overall-dashboard-counts")]
-        public async Task<IActionResult> GetOverallDashboardCounts()
+        public async Task<IActionResult> GetOverallDashboardCounts(bool refresh = false)
         {
             try
             {
-                string connString = _configuration.GetConnectionString("DefaultConnection");
-
-                int performanceSchoolCount = 0;
-                int performanceTotalStudents = 0;
-                int performanceActiveStudents = 0;
-                int performanceTotalTeachers = 0;
-                int performanceActiveTeachers = 0;
-                int performanceTotalSelProjects = 0;
-                int performanceFamilyProjects = 0;
-                int performanceIndividualProjects = 0;
-                int performanceGroupPbl = 0;
-
-                int focusedSchoolCount = 0;
-                int focusedTotalStudents = 0;
-                int focusedActiveStudents = 0;
-                int focusedTotalTeachers = 0;
-                int focusedActiveTeachers = 0;
-                int focusedTotalSelProjects = 0;
-                int focusedFamilyProjects = 0;
-                int focusedIndividualProjects = 0;
-                int focusedGroupPbl = 0;
-
-                using (var conn = new Npgsql.NpgsqlConnection(connString))
+                // Slow database function: served from memory, refreshed in the background (Services/AdminDashboardCounts.cs).
+                var counts = HttpContext.RequestServices.GetRequiredService<HemFoundation.Services.AdminDashboardCounts>();
+                var snap = await counts.GetAsync(refresh);
+                static object Shape(HemFoundation.Services.AdminDashboardCounts.Row r) => new
                 {
-                    await conn.OpenAsync();
-
-                    string dashboardSql = "SELECT metric_type, schoolcount, totalstudents, activestudents, totalteachers, activeteachers, totalselprojects, familyprojects, individualprojects, grouppbl FROM public.get_overall_dashboardupdated_summary()";
-
-                    using (var cmd = new Npgsql.NpgsqlCommand(dashboardSql, conn))
-                    {
-                        using (var reader = await cmd.ExecuteReaderAsync())
-                        {
-                            while (await reader.ReadAsync())
-                            {
-                                string metricType = reader.GetString(0);
-                                if (metricType == "Performance")
-                                {
-                                    performanceSchoolCount = reader.GetInt32(1);
-                                    performanceTotalStudents = reader.GetInt32(2);
-                                    performanceActiveStudents = reader.GetInt32(3);
-                                    performanceTotalTeachers = reader.GetInt32(4);
-                                    performanceActiveTeachers = reader.GetInt32(5);
-                                    performanceTotalSelProjects = reader.GetInt32(6);
-                                    performanceFamilyProjects = reader.GetInt32(7);
-                                    performanceIndividualProjects = reader.GetInt32(8);
-                                    performanceGroupPbl = reader.GetInt32(9);
-                                }
-                                else if (metricType == "Focused")
-                                {
-                                    focusedSchoolCount = reader.GetInt32(1);
-                                    focusedTotalStudents = reader.GetInt32(2);
-                                    focusedActiveStudents = reader.GetInt32(3);
-                                    focusedTotalTeachers = reader.GetInt32(4);
-                                    focusedActiveTeachers = reader.GetInt32(5);
-                                    focusedTotalSelProjects = reader.GetInt32(6);
-                                    focusedFamilyProjects = reader.GetInt32(7);
-                                    focusedIndividualProjects = reader.GetInt32(8);
-                                    focusedGroupPbl = reader.GetInt32(9);
-                                }
-                            }
-                        }
-                    }
-                }
+                    schoolCount = r.SchoolCount,
+                    totalStudents = r.TotalStudents,
+                    activeStudents = r.ActiveStudents,
+                    totalTeachers = r.TotalTeachers,
+                    activeTeachers = r.ActiveTeachers,
+                    totalSelProjects = r.TotalSelProjects,
+                    familyProjects = r.FamilyProjects,
+                    individualProjects = r.IndividualProjects,
+                    groupPbl = r.GroupPbl
+                };
 
                 return Ok(new
                 {
                     success = true,
+                    updatedOn = snap.TakenUtc,
                     data = new
                     {
-                        performance = new
-                        {
-                            schoolCount = performanceSchoolCount,
-                            totalStudents = performanceTotalStudents,
-                            activeStudents = performanceActiveStudents,
-                            totalTeachers = performanceTotalTeachers,
-                            activeTeachers = performanceActiveTeachers,
-                            totalSelProjects = performanceTotalSelProjects,
-                            familyProjects = performanceFamilyProjects,
-                            individualProjects = performanceIndividualProjects,
-                            groupPbl = performanceGroupPbl
-                        },
-                        focused = new
-                        {
-                            schoolCount = focusedSchoolCount,
-                            totalStudents = focusedTotalStudents,
-                            activeStudents = focusedActiveStudents,
-                            totalTeachers = focusedTotalTeachers,
-                            activeTeachers = focusedActiveTeachers,
-                            totalSelProjects = focusedTotalSelProjects,
-                            familyProjects = focusedFamilyProjects,
-                            individualProjects = focusedIndividualProjects,
-                            groupPbl = focusedGroupPbl
-                        }
+                        performance = Shape(snap.Performance),
+                        focused = Shape(snap.Focused)
                     }
                 });
             }

@@ -764,4 +764,13 @@
             }
         }
     </script>
+    <script>
+        // Opened from a notification: /admin/ManageBillings?tab=expenses (or bills) shows that tab.
+        (function () {
+            var tab = new URLSearchParams(location.search).get('tab');
+            if (tab !== 'expenses') return;
+            var t = document.getElementById('tab-expenses');
+            if (t && window.bootstrap) { bootstrap.Tab.getOrCreateInstance(t).show(); if (typeof loadAdminExpenseBills === 'function') loadAdminExpenseBills(); }
+        })();
+    </script>
 }

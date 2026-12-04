@@ -1,0 +1,30 @@
+@* Notification bell (used by _AdminLayout and _TeacherLayout). Data: /api/notifications/summary. *@
+<div class="hfn" id="hfnBell" hidden>
+    <button type="button" class="hfn-btn" id="hfnToggle" aria-haspopup="true" aria-expanded="false" aria-controls="hfnPanel" title="Notifications">
+        <i class="bi bi-bell"></i>
+        <span class="hfn-count" id="hfnCount" hidden>0</span>
+        <span class="visually-hidden" id="hfnSr">Notifications</span>
+    </button>
+    <div class="hfn-panel" id="hfnPanel" role="dialog" aria-label="Notifications" hidden>
+        <div class="hfn-head">
+            <b>Notifications</b>
+            <span class="hfn-sub" id="hfnSub"></span>
+            <button type="button" class="hfn-link" id="hfnAll">Mark all as read</button>
+        </div>
+        <div class="hfn-list" id="hfnList"><div class="hfn-empty">Loading…</div></div>
+        <a class="hfn-foot" href="/Notifications">View all notifications <i class="bi bi-arrow-right"></i></a>
+    </div>
+</div>
+<dialog class="hfn-dialog" id="hfnDialog" aria-labelledby="hfnDTitle">
+    <div class="hfn-dialog-in">
+        <div class="hfn-dialog-head">
+            <div style="min-width:0"><span class="hfn-cat" id="hfnDCat"></span><h3 id="hfnDTitle"></h3><small id="hfnDMeta"></small></div>
+            <button type="button" class="hfn-x" id="hfnDClose" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="hfn-dialog-body" id="hfnDBody"></div>
+        <div class="hfn-dialog-foot">
+            <button type="button" class="hfn-btn2 is-light" id="hfnDUnread">Mark as unread</button>
+            <a class="hfn-btn2" id="hfnDGo" href="#" hidden>Open <i class="bi bi-arrow-right"></i></a>
+        </div>
+    </div>
+</dialog>

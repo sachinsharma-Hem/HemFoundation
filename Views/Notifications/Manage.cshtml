@@ -1,0 +1,127 @@
+@{
+    ViewData["Title"] = "Manage Notifications";
+    Layout = "~/Views/Shared/Layouts/_AdminLayout.cshtml";
+    bool ready = ViewBag.Ready as bool? ?? false;
+}
+<div class="nf" id="nfManage">
+    <header class="nf-head">
+        <div>
+            <span class="nf-eyebrow"><i class="bi bi-broadcast"></i> Admin · Notifications</span>
+            <h2>Manage notifications</h2>
+            <p>Send a notification to a role, a school, students or single users, and see who has read it.</p>
+        </div>
+        <div class="nf-head-actions"><a class="nf-btn is-light" href="/Notifications"><i class="bi bi-inbox"></i> My notifications</a></div>
+    </header>
+
+    @if (!ready)
+    {
+        <div class="nf-setup"><i class="bi bi-database-exclamation"></i><div><b>One-time setup needed</b><span>Run <code>Data/Scripts/RunOnce_Notifications_2026_12_04.sql</code> on the database, then reload this page.</span></div></div>
+    }
+    else
+    {
+        <div class="nf-tabs" role="tablist">
+            <button type="button" class="active" data-tab="send"><i class="bi bi-send"></i> Send</button>
+            <button type="button" data-tab="history"><i class="bi bi-clock-history"></i> History &amp; tracking</button>
+        </div>
+
+        <!-- ================= send ================= -->
+        <section id="nfSend" class="nf-grid">
+            <div class="nf-card">
+                <h4 class="nf-h"><span class="nf-no">1</span> Who gets it</h4>
+                <div class="nf-types" role="radiogroup" aria-label="Target type">
+                    <label><input type="radio" name="nfType" value="role" checked /><span><i class="bi bi-people"></i><b>Role</b><small>Everyone with a role</small></span></label>
+                    <label><input type="radio" name="nfType" value="institute" /><span><i class="bi bi-building"></i><b>School</b><small>Users of a school</small></span></label>
+                    <label><input type="radio" name="nfType" value="student" /><span><i class="bi bi-mortarboard"></i><b>Student</b><small>Chosen students</small></span></label>
+                    <label><input type="radio" name="nfType" value="user" /><span><i class="bi bi-person"></i><b>User</b><small>Any portal user</small></span></label>
+                    <label><input type="radio" name="nfType" value="admin" /><span><i class="bi bi-shield-lock"></i><b>Admin user</b><small>Admin panel accounts</small></span></label>
+                </div>
+                <div class="nf-field" id="nfAudWrap" hidden>
+                    <span>Send to</span>
+                    <select class="nf-input" id="nfAud">
+                        <option value="all">Everyone in the school (students, teachers, school login)</option>
+                        <option value="students">Students only</option>
+                        <option value="teachers">Teachers only</option>
+                        <option value="school">School login only</option>
+                    </select>
+                </div>
+                <div class="nf-field">
+                    <span id="nfPickLabel">Pick roles</span>
+                    <div class="nf-picker">
+                        <input type="search" class="nf-input" id="nfSearch" placeholder="Search…" autocomplete="off" aria-label="Search recipients" />
+                        <div class="nf-options" id="nfOptions" hidden></div>
+                    </div>
+                    <div class="nf-chips" id="nfChips"></div>
+                    <small class="nf-hint" id="nfReach"></small>
+                </div>
+            </div>
+
+            <div class="nf-card">
+                <h4 class="nf-h"><span class="nf-no">2</span> Message</h4>
+                <label class="nf-field"><span>Title <em>*</em></span><input class="nf-input" id="nfTitle" maxlength="200" placeholder="e.g. Holiday on Friday" /></label>
+                <label class="nf-field"><span>Message <em>*</em></span><textarea class="nf-input" id="nfMsg" rows="5" maxlength="4000" placeholder="Write the message"></textarea><small class="nf-hint"><span id="nfMsgN">0</span> / 4000</small></label>
+                <label class="nf-field"><span>Link when clicked <small>(optional)</small></span><input class="nf-input" id="nfLink" maxlength="500" placeholder="/Student/McqTests or https://…" /></label>
+                <div class="nf-preview">
+                    <small>Preview</small>
+                    <div class="hfn-item is-unread" style="cursor:default;border:0">
+                        <span class="hfn-ic"><i class="bi bi-megaphone"></i></span>
+                        <span class="hfn-txt"><b id="pvTitle">Title</b><span id="pvMsg">Message</span><small>Just now · Announcement</small></span>
+                    </div>
+                </div>
+                <div class="nf-err" id="nfErr"></div>
+                <button type="button" class="nf-btn w-100" id="nfSendBtn"><i class="bi bi-send"></i> Send notification</button>
+            </div>
+        </section>
+
+        <!-- ================= history ================= -->
+        <section id="nfHistory" hidden>
+            <div class="nf-card">
+                <div class="nf-toolbar">
+                    <input type="search" class="nf-input" id="hSearch" placeholder="Search title, message or recipients" aria-label="Search history" />
+                    <select class="nf-input" id="hCat" aria-label="Type" style="max-width:220px">
+                        <option value="">All types</option>
+                        <option value="manual">Sent by admin</option>
+                        <option value="mcq_assigned">Teacher MCQ assigned</option>
+                        <option value="mcq_submitted">Teacher MCQ submitted</option>
+                        <option value="affiliate_bill">Affiliate monthly bill</option>
+                        <option value="affiliate_expense">Affiliate expense</option>
+                        <option value="bulk_upload">Bulk upload</option>
+                    </select>
+                </div>
+                <div class="nf-table-wrap">
+                    <table class="nf-table">
+                        <thead><tr><th>Notification</th><th>Sent to</th><th>Date</th><th class="num">Recipients</th><th>Read</th><th>Status</th></tr></thead>
+                        <tbody id="hRows"></tbody>
+                    </table>
+                </div>
+                <div class="nf-pager" id="hPager"></div>
+            </div>
+        </section>
+    }
+</div>
+
+<dialog class="hfn-dialog nf-track" id="tDialog" aria-labelledby="tTitle">
+    <div class="hfn-dialog-in">
+        <div class="hfn-dialog-head">
+            <div style="min-width:0"><span class="hfn-cat" id="tCat"></span><h3 id="tTitle"></h3><small id="tMeta"></small></div>
+            <button type="button" class="hfn-x" id="tClose" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="hfn-dialog-body" style="white-space:normal">
+            <div class="nf-msg" id="tMsg"></div>
+            <div class="nf-stats" id="tStats"></div>
+            <div class="nf-toolbar">
+                <div class="nf-seg">
+                    <button type="button" class="active" data-rf="">All</button>
+                    <button type="button" data-rf="read">Read</button>
+                    <button type="button" data-rf="unread">Unread</button>
+                </div>
+                <input type="search" class="nf-input" id="tSearch" placeholder="Search recipient" aria-label="Search recipient" />
+            </div>
+            <div class="nf-table-wrap"><table class="nf-table"><thead><tr><th>Recipient</th><th>Type</th><th>Delivered</th><th>Status</th></tr></thead><tbody id="tRows"></tbody></table></div>
+            <div class="nf-pager" id="tPager"></div>
+        </div>
+    </div>
+</dialog>
+
+@section Scripts {
+    <script src="~/js/notification-pages.js" asp-append-version="true" defer></script>
+}

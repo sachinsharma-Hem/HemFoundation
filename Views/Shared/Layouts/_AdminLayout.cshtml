@@ -24,6 +24,7 @@
 
     <partial name="~/Views/Shared/Partials/_Styles.cshtml" />
     <link rel="stylesheet" href="~/css/admin-layout.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/notifications.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
 <body>
@@ -49,6 +50,7 @@
                     </button>
 
                     <div class="ms-auto d-flex align-items-center gap-3">
+                        <partial name="~/Views/Shared/Partials/_NotificationBell.cshtml" />
                         <div class="d-flex align-items-center border rounded-pill px-3 py-1 shadow-sm" style="background-color: var(--card-bg);">
                             <span class="small me-2 text-warning"><i class="bi bi-sun-fill fs-6"></i></span>
                             <div class="form-check form-switch m-0 d-flex align-items-center">
@@ -103,6 +105,7 @@
 
     <partial name="~/Views/Shared/Partials/_Scripts.cshtml" />
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="~/js/notifications.js" asp-append-version="true" defer></script>
     <script>
         $(document).ready(function () {
             // 1. Retrieve session & profile info safely

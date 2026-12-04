@@ -1,4 +1,4 @@
-using HemFoundation.Common;
+﻿using HemFoundation.Common;
 using HemFoundation.Data;
 using HemFoundation.Data.Seed;
 using HemFoundation.Helpers;
@@ -127,6 +127,11 @@ builder.Services.AddMemoryCache();
 builder.Services.AddScoped<HemFoundation.Services.Academic.AcademicService>();
 builder.Services.AddScoped<HemFoundation.Services.Parent.ParentService>();
 builder.Services.AddScoped<HemFoundation.Services.TeacherMcq.TeacherMcqService>();
+builder.Services.AddSingleton<HemFoundation.Services.Notifications.NotificationQueue>();
+builder.Services.AddScoped<HemFoundation.Services.Notifications.NotificationService>();
+builder.Services.AddHostedService<HemFoundation.Services.Notifications.NotificationWorker>();
+builder.Services.AddSingleton<HemFoundation.Services.AdminDashboardCounts>();
+builder.Services.AddHostedService<HemFoundation.Services.AdminDashboardWarmup>();
 builder.Services.AddScoped<HemFoundation.Services.HemStore.HemStoreBridge>();
 builder.Services.AddSingleton<HemFoundation.Services.SingleLogin.SingleLoginService>();
 builder.Services.AddSingleton<HemFoundation.Services.SiteSettings.SiteSettingsService>();
