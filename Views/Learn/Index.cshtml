@@ -488,6 +488,10 @@
         flex-shrink: 0;
     }
 
+    .tmcq-banner { border-left-color: #0f766e !important; align-items: center !important; flex-wrap: wrap; text-decoration: none !important; color: inherit; }
+    .tmcq-banner:hover { box-shadow: 0 8px 18px -8px rgba(15,118,110,.35); }
+    .tmcq-banner .tmcq-ic { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg,#14a38b,#0f766e); color: #fff; font-size: 20px; flex-shrink: 0; }
+    .tmcq-banner .tmcq-go { background: #0f766e; color: #fff; border-radius: 999px; padding: 7px 16px; font-weight: 700; font-size: 13px; white-space: nowrap; }
     .motivation-quote-banner {
         background: #ffffff;
         border-left: 5px solid var(--brand-blue);
@@ -805,6 +809,21 @@
         var activeCourseDataCache = null;
         var activeWeekGlobalIndex = 1;
         var isStudent = @isStudentBool.ToString().ToLower();
+
+        // Teacher MCQ banner on the workspace desk (replaced the old "Tip for Today").
+        function fillTeacherMcqBanner() {
+            if (!isStudent || !document.querySelector('.tmcq-banner')) return;
+            fetch('/api/teacher-mcq/student/summary', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (j) {
+                    if (!j || !j.success) return;
+                    var t = j.pending > 0
+                        ? 'You have ' + j.pending + ' test' + (j.pending > 1 ? 's' : '') + ' to do. ' + j.completed + ' completed.'
+                        : (j.completed > 0 ? 'All done! ' + j.completed + ' test' + (j.completed > 1 ? 's' : '') + ' completed.' : 'No tests from your teacher yet.');
+                    document.querySelectorAll('.tmcq-banner .tmcq-text').forEach(function (el) { el.textContent = t; });
+                }).catch(function () { });
+        }
+        $(fillTeacherMcqBanner);
         var allMainCoursesData = {};
         var activeMainCourseId = null;
         // Capture server-side metrics globally for client-side workspace reset
@@ -1602,17 +1621,21 @@
                 '</div>' +
                 '</div>' +
 
-                '<div class="motivation-quote-banner">' +
-                '<i class="fa fa-quote-left text-primary" style="font-size:20px; color:var(--brand-blue); opacity:0.6;"></i>' +
-                '<div>' +
-                '<h4 style="font-weight:800; margin:0 0 4px 0; font-size:15px; color:var(--slate-900);">Tip for Today:</h4>' +
-                '<p style="margin:0; font-size:14px; color:#475569; line-height:1.5;">Check your marked results inside sub-tabs. Completing practical labs unlocks reward coins, while mandatory week-end MCQs expand your path to certificates.</p>' +
-                '</div>' +
-                '</div>' +
+                (isStudent
+                    ? '<a class="motivation-quote-banner tmcq-banner" href="/Student/McqTests">' +
+                      '<span class="tmcq-ic"><i class="bi bi-ui-checks"></i></span>' +
+                      '<div style="flex:1; min-width:0;">' +
+                      '<h4 style="font-weight:800; margin:0 0 4px 0; font-size:15px; color:var(--slate-900);">Teacher MCQ</h4>' +
+                      '<p class="tmcq-text" style="margin:0; font-size:14px; color:#475569; line-height:1.5;">Tests your teacher assigned to you.</p>' +
+                      '</div>' +
+                      '<span class="tmcq-go">Open <i class="fa fa-arrow-right"></i></span>' +
+                      '</a>'
+                    : '') +
                 '</div>';
 
             $('#workspaceStage').html(html);
             $('.week-nav-card').removeClass('active-track');
+            fillTeacherMcqBanner();
         }
     </script>
 }
