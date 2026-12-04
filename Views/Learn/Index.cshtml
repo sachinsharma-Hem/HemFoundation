@@ -719,13 +719,17 @@
                     </div>
                 </div>
 
-                <div class="motivation-quote-banner">
-                    <i class="fa fa-quote-left text-primary" style="font-size:20px; color:var(--brand-blue); opacity:0.6;"></i>
-                    <div>
-                        <h4 style="font-weight:800; margin:0 0 4px 0; font-size:15px; color:var(--slate-900);">Tip for Today:</h4>
-                        <p style="margin:0; font-size:14px; color:#475569; line-height:1.5;">Check your marked results inside sub-tabs. Completing practical labs unlocks reward coins, while mandatory week-end MCQs expand your path to certificates.</p>
-                    </div>
-                </div>
+                @if (isStudentBool)
+                {
+                    <a class="motivation-quote-banner tmcq-banner" href="/Student/McqTests">
+                        <span class="tmcq-ic"><i class="bi bi-ui-checks"></i></span>
+                        <div style="flex:1; min-width:0;">
+                            <h4 style="font-weight:800; margin:0 0 4px 0; font-size:15px; color:var(--slate-900);">Teacher MCQ</h4>
+                            <p class="tmcq-text" style="margin:0; font-size:14px; color:#475569; line-height:1.5;">Tests your teacher assigned to you.</p>
+                        </div>
+                        <span class="tmcq-go">Open <i class="fa fa-arrow-right"></i></span>
+                    </a>
+                }
 
             </div>
         </main>
