@@ -3,6 +3,7 @@
 namespace HemFoundation.Controllers
 {
     [Route("usermanagement")]
+    [HemFoundation.Filters.AdminPanelPage]
     public class UserManagementController : Controller
     {
         [HttpGet("index")]

@@ -3,6 +3,7 @@
 namespace HemFoundation.Controllers
 {
     [Route("role")]
+    [HemFoundation.Filters.AdminPanelPage]
     public class RoleController : Controller
     {
         [HttpGet("index")]
