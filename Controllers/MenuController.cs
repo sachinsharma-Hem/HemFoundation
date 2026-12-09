@@ -3,6 +3,7 @@
 namespace HemFoundation.Controllers
 {
     [Route("menu")]
+    [HemFoundation.Filters.AdminPanelPage]
     public class MenuController : Controller
     {
         [HttpGet("index")]

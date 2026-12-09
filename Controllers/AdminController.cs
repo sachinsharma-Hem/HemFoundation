@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace HemFoundation.Controllers
 {
     [Route("admin")]
+    [HemFoundation.Filters.AdminPanelPage]
     public class AdminController : Controller
     {
         private readonly ApplicationDbContext _context;

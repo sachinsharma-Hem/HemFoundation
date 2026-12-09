@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace HemFoundation.Controllers
 {
     [Route("admin")]
+    [HemFoundation.Filters.AdminPanelPage]
     public class DbmanagerController : Controller
     {
         [HttpGet("{path}")]
