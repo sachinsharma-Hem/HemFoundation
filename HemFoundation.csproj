@@ -57,6 +57,7 @@
 		<Folder Include="Enums\" />
 		<Folder Include="Interfaces\" />
 		<Folder Include="Models\Masters\" />
+		<Folder Include="obj\Release\net10.0\PubTmp\Out\wwwroot\images\congratulations\" />
 		<Folder Include="ViewModels\" />
 		<Folder Include="Views\Learn\Shared\" />
 		<Folder Include="wwwroot\Content\img\" />
@@ -83,7 +84,10 @@
 	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
 	  </Content>
 	</ItemGroup>
-
+	<ItemGroup>
+		<Content Update="wwwroot\images\congratulations\anniversary-template.jpg" CopyToPublishDirectory="Never" />
+		<Content Update="wwwroot\images\congratulations\birthday-template.jpg" CopyToPublishDirectory="Never" />
+	</ItemGroup>
 	<ProjectExtensions><VisualStudio><UserProperties properties_4launchsettings_1json__JsonSchema="" /></VisualStudio></ProjectExtensions>
 
 </Project>
