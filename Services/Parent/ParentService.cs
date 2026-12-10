@@ -24,22 +24,53 @@ namespace HemFoundation.Services.Parent
             _cs = configuration.GetConnectionString("DefaultConnection") ?? "";
             _logger = logger;
             _cache = cache;
-            _fileBase = Uri.TryCreate(configuration["FileSettings:InHouseUploadUrl"] ?? "", UriKind.Absolute, out var u)
-                ? $"{u.Scheme}://{u.Authority}" : "";
+
+            string baseUrl = configuration["FileSettings:BaseUrl"] ?? "";
+            if (!string.IsNullOrWhiteSpace(baseUrl) && Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri))
+            {
+                _fileBase = $"{baseUri.Scheme}://{baseUri.Authority}";
+            }
+            else if (Uri.TryCreate(configuration["FileSettings:InHouseUploadUrl"] ?? "", UriKind.Absolute, out var uploadUri))
+            {
+                _fileBase = $"{uploadUri.Scheme}://{uploadUri.Authority}";
+            }
+            else
+            {
+                _fileBase = "";
+            }
         }
 
-        /// <summary>Same rule as the project evaluation pages: stored paths point to the in-house file server.</summary>
+        /// <summary>Resolves central file server URLs across Uploads/, Upload/, CourseMaterials/, and Certificates/.</summary>
         private string FileUrl(string? path)
         {
             if (string.IsNullOrWhiteSpace(path)) return "";
-            string n = path.Replace("\\", "/").Trim();
-            if (n.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || n.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return n;
-            if (string.IsNullOrEmpty(_fileBase)) return n.StartsWith("/") ? n : "";
-            int i = n.IndexOf("Uploads/", StringComparison.OrdinalIgnoreCase);
-            if (i >= 0) return _fileBase + "/" + n.Substring(i);
-            if (n.StartsWith("/")) return _fileBase + n;
-            return "";
+
+            string n = path.Replace("~", "").Replace("\\", "/").Trim();
+            if (Uri.TryCreate(n, UriKind.Absolute, out _)) return n;
+
+            if (string.IsNullOrEmpty(_fileBase))
+                return n.StartsWith('/') ? n : "/" + n;
+
+            string trimmedBase = _fileBase.TrimEnd('/');
+
+            int uploadsIdx = n.IndexOf("Uploads/", StringComparison.OrdinalIgnoreCase);
+            if (uploadsIdx >= 0) return $"{trimmedBase}/{n[uploadsIdx..].TrimStart('/')}";
+
+            int uploadIdx = n.IndexOf("Upload/", StringComparison.OrdinalIgnoreCase);
+            if (uploadIdx >= 0) return $"{trimmedBase}/{n[uploadIdx..].TrimStart('/')}";
+
+            int courseIdx = n.IndexOf("CourseMaterials/", StringComparison.OrdinalIgnoreCase);
+            if (courseIdx >= 0) return $"{trimmedBase}/{n[courseIdx..].TrimStart('/')}";
+
+            int certIdx = n.IndexOf("Certificates/", StringComparison.OrdinalIgnoreCase);
+            if (certIdx >= 0) return $"{trimmedBase}/{n[certIdx..].TrimStart('/')}";
+
+            if (n.StartsWith('/')) return $"{trimmedBase}{n}";
+
+            return $"{trimmedBase}/{n}";
         }
+
+        public void InvalidateChildCache(int studentId) => _cache.Remove("parent-dash:" + studentId);
 
         private NpgsqlConnection Open() => new(_cs);
 
@@ -200,6 +231,12 @@ namespace HemFoundation.Services.Parent
                 LEFT JOIN act ON act.studentid = s.studentid
                 LEFT JOIN cert ON cert.userid = s.studentid
                 ORDER BY k.mappedon, s.studentid", new { parentId })).ToList();
+
+            foreach (var kid in list)
+            {
+                kid.PhotoUrl = string.IsNullOrWhiteSpace(kid.PhotoUrl) ? null : FileUrl(kid.PhotoUrl);
+            }
+
             return list;
         }
 
@@ -234,6 +271,12 @@ namespace HemFoundation.Services.Parent
                   AND NOT EXISTS (SELECT 1 FROM hf_tbl_parentchildassociation p WHERE p.parentid = @parentId AND p.childid = s.studentid)
                 ORDER BY s.studentid
                 LIMIT 50", new { parentId, digits })).ToList();
+
+            foreach (var kid in list)
+            {
+                kid.PhotoUrl = string.IsNullOrWhiteSpace(kid.PhotoUrl) ? null : FileUrl(kid.PhotoUrl);
+            }
+
             return (mobile, list);
         }
 
@@ -277,6 +320,8 @@ namespace HemFoundation.Services.Parent
                 LEFT JOIN aspnetusers an ON an.id = u.aspnetuserid
                 WHERE s.studentid = @studentId", new { studentId });
             if (child == null) return null;
+
+            child.PhotoUrl = string.IsNullOrWhiteSpace(child.PhotoUrl) ? null : FileUrl(child.PhotoUrl);
 
             string standard = (child.Standard ?? "").Trim();
             const string pts = @"CASE WHEN l.points::text ~ '^\s*-?\d+(\.\d+)?\s*$' THEN l.points::text::numeric ELSE 0 END";

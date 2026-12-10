@@ -18,7 +18,7 @@ namespace HemFoundation.Controllers.Api
             _context = context;
             _fileStorage = fileStorage;
         }
-
+        
         [HttpGet("dropdowns")]
         public async Task<IActionResult> GetDropdowns()
         {
@@ -51,10 +51,23 @@ namespace HemFoundation.Controllers.Api
             }
         }
 
-        [HttpGet("syllabus/list")]
-        public async Task<IActionResult> GetSyllabusList() => Ok(new { success = true, data = await _context.CourseSyllabuses.ToListAsync() });
+        // --- 1. SYLLABUS ---
+        // [HttpGet("syllabus/list")]
+        //public async Task<IActionResult> GetSyllabusList() => Ok(new { success = true, data = await _context.CourseSyllabuses.Where(x => !x.IsDeleted).ToListAsync() });
 
-       
+
+        [HttpGet("syllabus/list")]
+        public async Task<IActionResult> GetSyllabusList()
+        {
+            var data = await _context.CourseSyllabusView
+                .AsNoTracking()
+                .OrderBy(x => x.OrderNo)
+                .ThenBy(x => x.SyllabusId)
+                .ToListAsync();
+
+            return Ok(new { success = true, data });
+        }
+
         [HttpGet("course/list")]
         public async Task<IActionResult> GetCourseList() => Ok(new { success = true, data = await _context.Courses.Where(x => x.IsActive).OrderByDescending(x =>x.CourseID).ToListAsync() });
 

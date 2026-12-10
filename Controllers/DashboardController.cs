@@ -6,69 +6,103 @@ using HemFoundation.Models.Entities;
 using HemFoundation.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Internal;
-using System.ComponentModel.DataAnnotations.Schema;
 using System.Security.Claims;
+
 namespace HemFoundation.Controllers
 {
     public class DashboardController : Controller
     {
         private readonly ApplicationDbContext _context;
-        private readonly IWebHostEnvironment _env;
         private readonly IFileStorageService _fileStorage;
         private readonly IConfiguration _configuration;
+
         public DashboardController(
             ApplicationDbContext context,
-            IWebHostEnvironment env,
-            IFileStorageService fileStorage, IConfiguration configuration)
+            IFileStorageService fileStorage,
+            IConfiguration configuration)
         {
             _context = context;
-            _env = env;
             _fileStorage = fileStorage;
             _configuration = configuration;
+        }
+
+        private bool IsUserSessionValid()
+        {
+            var isLoggedIn = HttpContext.Session.GetString("IsAdminLoggedIn");
+            return !string.IsNullOrEmpty(isLoggedIn) && isLoggedIn == "true";
+        }
+
+        private string FormatCentralFileUrl(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return string.Empty;
+
+            string normalized = path.Replace("~", "").Replace("\\", "/").Trim();
+
+            if (Uri.TryCreate(normalized, UriKind.Absolute, out _))
+                return normalized;
+
+            string baseUrl = _configuration["FileSettings:BaseUrl"] ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(baseUrl) &&
+                Uri.TryCreate(_configuration["FileSettings:InHouseUploadUrl"], UriKind.Absolute, out var uploadUri))
+            {
+                baseUrl = $"{uploadUri.Scheme}://{uploadUri.Authority}";
+            }
+
+            if (string.IsNullOrWhiteSpace(baseUrl))
+                return normalized;
+
+            string trimmedBase = baseUrl.TrimEnd('/');
+            string trimmedPath = normalized.TrimStart('/');
+
+            // Route central storage folders to the in-house file server
+            if (trimmedPath.StartsWith("Uploads/", StringComparison.OrdinalIgnoreCase) ||
+                trimmedPath.StartsWith("Upload/", StringComparison.OrdinalIgnoreCase) ||
+                trimmedPath.StartsWith("CourseMaterials/", StringComparison.OrdinalIgnoreCase) ||
+                trimmedPath.StartsWith("Certificates/", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{trimmedBase}/{trimmedPath}";
+            }
+
+            return normalized;
         }
 
         [HttpGet("{portal}/Dashboard")]
         public async Task<IActionResult> Index(string portal)
         {
-            var isLoggedIn = HttpContext.Session.GetString("IsAdminLoggedIn");
-            if (string.IsNullOrEmpty(isLoggedIn) || isLoggedIn != "true")
+            if (!IsUserSessionValid())
             {
                 return RedirectToAction("Index", "Home");
             }
 
             ViewData["PortalName"] = portal;
-            string? userId = HttpContext.Session.GetString("UserId") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+            string? userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? HttpContext.Session.GetString("UserId");
 
             if (!string.IsNullOrEmpty(portal) &&
-     portal.Equals("school", StringComparison.OrdinalIgnoreCase))
+                portal.Equals("school", StringComparison.OrdinalIgnoreCase))
             {
                 SchoolProfileDetailsDto? institute = null;
 
                 if (!string.IsNullOrEmpty(userId))
                 {
-
                     var currentUser = await _context.Users
                         .AsNoTracking()
-                        .FirstOrDefaultAsync(u =>
-                            u.AspNetUserID == userId);
+                        .FirstOrDefaultAsync(u => u.AspNetUserID == userId);
 
-   
                     if (currentUser != null)
                     {
                         institute = await _context.SchoolProfileDetails
                             .AsNoTracking()
-                            .FirstOrDefaultAsync(i =>
-                                i.instituteid == currentUser.UserID);
+                            .FirstOrDefaultAsync(i => i.instituteid == currentUser.UserID);
                     }
                 }
-              
 
                 if (institute != null)
                 {
                     var instituteId = institute.instituteid;
                     var knowledgePartner = await _context.KnowledgePartnersList
-         .FirstOrDefaultAsync(k => k.InstituteID == instituteId && k.FileUrl != null);
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(k => k.InstituteID == instituteId && k.FileUrl != null);
 
                     bool alreadyUploaded = knowledgePartner != null;
 
@@ -79,7 +113,7 @@ namespace HemFoundation.Controllers
                     ViewBag.ActiveTeacherCount = institute.activeteachers;
                     ViewBag.InstituteName = institute.institute_name;
                     ViewBag.hasUploadedLetter = alreadyUploaded;
-                    ViewBag.PartnershipLetterPath = knowledgePartner?.FileUrl;
+                    ViewBag.PartnershipLetterPath = FormatCentralFileUrl(knowledgePartner?.FileUrl);
                 }
                 else
                 {
@@ -91,13 +125,17 @@ namespace HemFoundation.Controllers
                     ViewBag.PartnershipLetterPath = null;
                 }
             }
-
             else if (!string.IsNullOrEmpty(portal) &&
-     portal.Equals("teacher", StringComparison.OrdinalIgnoreCase))
+                     portal.Equals("teacher", StringComparison.OrdinalIgnoreCase))
             {
                 int? teacherId = HttpContext.Session.GetInt32("UserID");
+                if (teacherId == null || teacherId <= 0)
+                {
+                    return RedirectToAction("Index", "Home");
+                }
 
-                var teacherDetails = await _context.ViewHfTeacherDetails 
+                var teacherDetails = await _context.ViewHfTeacherDetails
+                    .AsNoTracking()
                     .FirstOrDefaultAsync(t => t.TeacherID == teacherId);
 
                 if (teacherDetails == null)
@@ -116,6 +154,7 @@ namespace HemFoundation.Controllers
                     .CountAsync();
 
                 var allStudents = await _context.hf_view_studentsdetails
+                    .AsNoTracking()
                     .Where(s => s.InstituteID == instituteId)
                     .ToListAsync();
 
@@ -125,6 +164,7 @@ namespace HemFoundation.Controllers
                 );
 
                 var certifiedStudents = await _context.ValueCertifications
+                    .AsNoTracking()
                     .Where(vc => vc.InstituteID == instituteId)
                     .ToListAsync();
 
@@ -134,6 +174,7 @@ namespace HemFoundation.Controllers
                 );
 
                 var studentLogs = await _context.StudentActivityLogs
+                    .AsNoTracking()
                     .Where(log => log.InstituteID == instituteId)
                     .ToListAsync();
 
@@ -147,33 +188,34 @@ namespace HemFoundation.Controllers
                     .Count();
 
                 ViewBag.ActiveStudentsCount = activeStudentsCount;
-
-                ViewBag.TeacherName = teacherDetails.FirstName+" "+teacherDetails.LastName;
+                ViewBag.TeacherName = teacherDetails.FirstName + " " + teacherDetails.LastName;
                 ViewBag.AssignedStandards = teacherDetails.Standard;
                 ViewBag.InstituteName = teacherDetails.InstituteName;
-
                 ViewBag.McqCount = mcqCount;
                 ViewBag.TotalStudentsCount = totalStudentsCount;
                 ViewBag.CertifiedStudentsCount = certifiedStudentsCount;
             }
-
             else if (!string.IsNullOrEmpty(portal) && portal.Equals("student", StringComparison.OrdinalIgnoreCase))
             {
-                var student = await _context.Students.AsNoTracking().FirstOrDefaultAsync(s => s.AspNetUserID == userId && s.IsActive);
+                var student = await _context.Students
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.AspNetUserID == userId && s.IsActive);
 
                 if (student != null)
                 {
-                    var standardMaster = await _context.StandardMasters.FirstOrDefaultAsync(sm => sm.StandardName == student.Standard);
+                    var standardMaster = await _context.StandardMasters
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(sm => sm.StandardName == student.Standard);
                     int standardId = standardMaster?.Id ?? 0;
 
-                    int assignedCourses = await _context.StudentCourseMasters.CountAsync(c => c.StandardId == standardId && c.IsActive);
+                    int assignedCourses = await _context.StudentCourseMasters
+                        .CountAsync(c => c.StandardId == standardId && c.IsActive);
 
                     ViewBag.StudentName = $"{student.FirstName} {student.LastName}";
                     ViewBag.StandardName = student.Standard;
                     ViewBag.StandardId = standardId;
-
                     ViewBag.AssignedCourses = assignedCourses;
-                    ViewBag.CompletedModules = 0; 
+                    ViewBag.CompletedModules = 0;
                     ViewBag.TotalMarks = 0;
                     ViewBag.CertificatesEarned = 0;
                 }
@@ -187,12 +229,20 @@ namespace HemFoundation.Controllers
             return View("~/Views/Dashboard/Index.cshtml");
         }
 
-       [HttpGet("Teacher/McqHub")]
+        [HttpGet("Teacher/McqHub")]
         public async Task<IActionResult> McqHub()
         {
-            int? teacherId = HttpContext.Session.GetInt32("UserID");
+            if (!IsUserSessionValid())
+            {
+                return RedirectToAction("Index", "Home");
+            }
 
-            // FromSqlRaw ki jagah yahan Database.SqlQuery use kiya gaya hai
+            int? teacherId = HttpContext.Session.GetInt32("UserID");
+            if (teacherId == null || teacherId <= 0)
+            {
+                return RedirectToAction("Index", "Home");
+            }
+
             var quizStatusList = await _context.Database
                 .SqlQuery<TeacherQuizHubDto>($"SELECT * FROM hf_sp_get_teacher_quiz_completion_status({teacherId})")
                 .ToListAsync();
@@ -205,12 +255,16 @@ namespace HemFoundation.Controllers
         {
             try
             {
+                if (!IsUserSessionValid())
+                {
+                    return Unauthorized("Session expired. Please log in again.");
+                }
+
                 if (id <= 0)
                 {
                     return BadRequest("Invalid CourseID.");
                 }
 
-                // Main Topic
                 var mainTopic = await _context.Topics
                     .AsNoTracking()
                     .Where(t => t.CourseID == id && t.ParentTopicID == null)
@@ -222,104 +276,47 @@ namespace HemFoundation.Controllers
                     return BadRequest($"No main topic found for CourseID {id}.");
                 }
 
-                // Main Topics Count
                 int topicsCount = await _context.Topics
                     .AsNoTracking()
                     .Where(t => t.CourseID == id && t.ParentTopicID == null)
                     .CountAsync();
 
-                // Sub Topics Count
                 int subTopicsCount = await _context.Topics
                     .AsNoTracking()
-                    .Where(t =>
-                        t.CourseID == id &&
-                        t.ParentTopicID == mainTopic.TopicID)
+                    .Where(t => t.CourseID == id && t.ParentTopicID == mainTopic.TopicID)
                     .CountAsync();
 
-                // Get Quiz List
                 var quizStatusList = await _context.Database
-                    .SqlQuery<TeacherQuizHubDto>(
-                        $"SELECT * FROM hf_sp_get_teacher_quiz_completion_status({id})"
-                    )
+                    .SqlQuery<TeacherQuizHubDto>($"SELECT * FROM hf_sp_get_teacher_quiz_completion_status({id})")
                     .ToListAsync();
-
-                // ==========================================
-                // MAIN TOPIC NAME
-                // ==========================================
 
                 string topicName = (mainTopic.TopicName ?? "").Trim();
 
-                // ==========================================
-                // MATCH TOPIC NAME WITH QUIZ NAME
-                // ==========================================
-
-                var matchedQuiz = quizStatusList
-                    .FirstOrDefault(x =>
-                        string.Equals(
-                            (x.name ?? "").Trim(),
-                            topicName,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                        ||
-                        string.Equals(
-                            (x.quizname ?? "").Trim(),
-                            topicName,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                    );
-
-                // ==========================================
-                // GET MATCHED QUIZ ID
-                // ==========================================
+                var matchedQuiz = quizStatusList.FirstOrDefault(x =>
+                    string.Equals((x.name ?? "").Trim(), topicName, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals((x.quizname ?? "").Trim(), topicName, StringComparison.OrdinalIgnoreCase));
 
                 int? quizId = matchedQuiz?.quizid;
 
-                // Optional ViewBag
                 ViewBag.QuizId = quizId;
                 ViewBag.QuizName = matchedQuiz?.quizname;
-
-                ViewBag.TopicsCount = topicsCount > 0
-                    ? topicsCount
-                    : 1;
-
-                ViewBag.SubTopicsCount = subTopicsCount > 0
-                    ? subTopicsCount
-                    : 2;
-
-                // ==========================================
-                // CAPACITY VIEW MODEL
-                // ==========================================
+                ViewBag.TopicsCount = topicsCount > 0 ? topicsCount : 1;
+                ViewBag.SubTopicsCount = subTopicsCount > 0 ? subTopicsCount : 2;
 
                 var viewModel = new CapacityViewModel
                 {
                     Id = mainTopic.CourseID,
-
-                    Name = mainTopic.TopicName
-                        ?? "Cognitive Capacity",
-
-                    Description = mainTopic.Description
-                        ?? "Manage evaluations and interactive modules for this capacity.",
-
+                    Name = mainTopic.TopicName ?? "Cognitive Capacity",
+                    Description = mainTopic.Description ?? "Manage evaluations and interactive modules for this capacity.",
                     ImageUrl = !string.IsNullOrWhiteSpace(mainTopic.TrainerResource)
-                        ? mainTopic.TrainerResource
+                        ? FormatCentralFileUrl(mainTopic.TrainerResource)
                         : "/images/default-course.png",
-
-                    // Matched Quiz ID
                     QuizId = quizId,
-
-                    // Optional Quiz Name
                     QuizName = matchedQuiz?.quizname
                 };
 
-                // ==========================================
-                // SELECT PARTIAL VIEW
-                // ==========================================
-
                 string firstWord = viewModel.Name?
-                    .Split(
-                        ' ',
-                        StringSplitOptions.RemoveEmptyEntries
-                    )
+                    .Split(' ', StringSplitOptions.RemoveEmptyEntries)
                     .FirstOrDefault()?
                     .ToLowerInvariant()
                     ?? "cognitive";
@@ -336,9 +333,9 @@ namespace HemFoundation.Controllers
 
                 return PartialView(viewName, viewModel);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, $"Error: {ex.Message}");
+                return StatusCode(500, "Unable to load capacity module.");
             }
         }
 
@@ -347,6 +344,11 @@ namespace HemFoundation.Controllers
         {
             try
             {
+                if (!IsUserSessionValid())
+                {
+                    return Unauthorized(new { success = false, message = "Unauthorized." });
+                }
+
                 var mainTopic = await _context.Topics
                     .AsNoTracking()
                     .FirstOrDefaultAsync(t => t.CourseID == courseId && t.ParentTopicID == null);
@@ -359,15 +361,16 @@ namespace HemFoundation.Controllers
                     .Where(t => t.CourseID == courseId && t.ParentTopicID == mainTopic.TopicID)
                     .ToListAsync();
 
-                var subTopics = subTopicsList.Select(st => new {
+                var subTopics = subTopicsList.Select(st => new
+                {
                     id = st.TopicID,
                     subTopicName = st.TopicName ?? "Untitled Module",
                     videoLink = st.TrainerVideo ?? st.StudentVideo ?? "",
                     numberOfQuestions = st.NoOfQuestion ?? 0,
                     languageId = st.languageID ?? 1,
-                    // Sahi column (TrainerExercise) map karein aur '~' symbol hatayein jisse browser image load kar sake
-                    mcqThumbnail = !string.IsNullOrEmpty(st.TrainerExercise) ? st.TrainerExercise.Replace("~", "") :
-                                   (!string.IsNullOrEmpty(st.TrainerResource) ? st.TrainerResource.Replace("~", "") : "")
+                    mcqThumbnail = !string.IsNullOrEmpty(st.TrainerExercise)
+                        ? FormatCentralFileUrl(st.TrainerExercise)
+                        : FormatCentralFileUrl(st.TrainerResource)
                 }).ToList();
 
                 int topicsCount = await _context.Topics.CountAsync(t => t.CourseID == courseId && t.ParentTopicID == null);
@@ -377,14 +380,14 @@ namespace HemFoundation.Controllers
                 {
                     success = true,
                     courseRegId = courseId,
-                    category = new { imageUrl = (mainTopic.TrainerResource ?? "").Replace("~", "") },
+                    category = new { imageUrl = FormatCentralFileUrl(mainTopic.TrainerResource) },
                     counts = new { topicsCount, subTopicsCount },
                     subTopics = subTopics
                 });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to load capacity details." });
             }
         }
 
@@ -393,23 +396,21 @@ namespace HemFoundation.Controllers
         {
             try
             {
-                string filePath =
-                    _configuration["FileSettings:SamplePartnershipLetterPath"];
+                if (!IsUserSessionValid())
+                {
+                    return Unauthorized(new { success = false, message = "Unauthorized." });
+                }
 
+                string? filePath = _configuration["FileSettings:SamplePartnershipLetterPath"];
                 if (string.IsNullOrWhiteSpace(filePath))
                 {
-                    return NotFound(
-                        "Sample partnership letter path is not configured."
-                    );
+                    return NotFound("Sample partnership letter path is not configured.");
                 }
 
                 var file = await _fileStorage.DownloadAsync(filePath);
-
                 if (file == null || file.FileBytes == null || file.FileBytes.Length == 0)
                 {
-                    return NotFound(
-                        "Sample partnership letter not found on central file server."
-                    );
+                    return NotFound("Sample partnership letter not found on central file server.");
                 }
 
                 return File(
@@ -418,16 +419,14 @@ namespace HemFoundation.Controllers
                     "Partnership_Letter.pdf"
                 );
             }
-            catch (Exception ex)
+            catch
             {
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = ex.InnerException?.Message ?? ex.Message
+                    message = "Unable to download sample partnership letter."
                 });
             }
         }
-
-
     }
 }

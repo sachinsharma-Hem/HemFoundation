@@ -15,11 +15,13 @@
     int certificatesAwarded = CertifiedCount;
 
     bool isStudentBool = ViewBag.IsStudent != null && Convert.ToBoolean(ViewBag.IsStudent);
+    bool showHemStoreButton = false; // Set to true to enable and display the HEM Store button
+    bool showTeacherMcqButton = false; // Set to true to enable and display the Teacher MCQ banner
 }
 
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
 <style>
-    * {
+    - {
         box-sizing: border-box;
     }
 
@@ -488,10 +490,41 @@
         flex-shrink: 0;
     }
 
-    .tmcq-banner { border-left-color: #0f766e !important; align-items: center !important; flex-wrap: wrap; text-decoration: none !important; color: inherit; }
-    .tmcq-banner:hover { box-shadow: 0 8px 18px -8px rgba(15,118,110,.35); }
-    .tmcq-banner .tmcq-ic { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg,#14a38b,#0f766e); color: #fff; font-size: 20px; flex-shrink: 0; }
-    .tmcq-banner .tmcq-go { background: #0f766e; color: #fff; border-radius: 999px; padding: 7px 16px; font-weight: 700; font-size: 13px; white-space: nowrap; }
+    .tmcq-banner {
+        border-left-color: #0f766e !important;
+        align-items: center !important;
+        flex-wrap: wrap;
+        text-decoration: none !important;
+        color: inherit;
+    }
+
+        .tmcq-banner:hover {
+            box-shadow: 0 8px 18px -8px rgba(15,118,110,.35);
+        }
+
+        .tmcq-banner .tmcq-ic {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg,#14a38b,#0f766e);
+            color: #fff;
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+
+        .tmcq-banner .tmcq-go {
+            background: #0f766e;
+            color: #fff;
+            border-radius: 999px;
+            padding: 7px 16px;
+            font-weight: 700;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
     .motivation-quote-banner {
         background: #ffffff;
         border-left: 5px solid var(--brand-blue);
@@ -689,7 +722,7 @@
                             <span style="font-size:18px; font-weight:800; color:var(--slate-900);">@completedCount Modules</span>
                         </div>
                     </div>
-                    @if (isStudentBool)
+                    @if (isStudentBool && showHemStoreButton)
                     {
                         <a class="stat-metric-card points-redeem-card" href="/HemStore/Go" title="Use your points in HEM Store">
                             <div class="stat-icon-wrapper" style="background:#fef3c7; color:#d97706;"><i class="fa fa-trophy"></i></div>
@@ -719,7 +752,7 @@
                     </div>
                 </div>
 
-                @if (isStudentBool)
+                @if (isStudentBool && showTeacherMcqButton)
                 {
                     <a class="motivation-quote-banner tmcq-banner" href="/Student/McqTests">
                         <span class="tmcq-ic"><i class="bi bi-ui-checks"></i></span>
@@ -813,10 +846,12 @@
         var activeCourseDataCache = null;
         var activeWeekGlobalIndex = 1;
         var isStudent = @isStudentBool.ToString().ToLower();
+        var showHemStoreButton = @showHemStoreButton.ToString().ToLower();
+        var showTeacherMcqButton = @showTeacherMcqButton.ToString().ToLower();
 
         // Teacher MCQ banner on the workspace desk (replaced the old "Tip for Today").
         function fillTeacherMcqBanner() {
-            if (!isStudent || !document.querySelector('.tmcq-banner')) return;
+            if (!isStudent || !showTeacherMcqButton || !document.querySelector('.tmcq-banner')) return;
             fetch('/api/teacher-mcq/student/summary', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(function (r) { return r.ok ? r.json() : null; })
                 .then(function (j) {
@@ -844,10 +879,6 @@
                 targetContainer.slideDown(200);
             }
         }
-
-        // var activeCourseDataCache = null;
-        // var activeWeekGlobalIndex = 1;
-        // var isStudent = @isStudentBool.ToString().ToLower();
 
         $(document).ready(function () {
             $('.async-week-container').each(function () {
@@ -905,10 +936,8 @@
                         html = '<div class="p-sm text-center text-muted small">No weeks loaded.</div>';
                     }
                     targetContainer.html(html);
-                    // var savedCourseId = localStorage.getItem('last_active_course_id');
                     var savedMcId = localStorage.getItem('last_active_mc_id');
                     var savedWeekIndex = localStorage.getItem('last_active_week_index');
-                    /// var savedCourseJson = localStorage.getItem('last_active_course_json');
 
                     if (savedCourseId && savedMcId && savedCourseJson && parseInt(savedMcId) === parseInt(mcId)) {
                         // Check if this container contains the saved course
@@ -1003,7 +1032,6 @@
                     lowMcqScores = true;
                 }
             });
-            //  console.log("postSurveyCompleted" + postSurveyCompleted + "+gamesIncomplete" + gamesIncomplete );
             return {
                 eligible:
                     postSurveyCompleted &&
@@ -1057,11 +1085,8 @@
             $('.week-trigger-' + courseId).addClass('active-track');
 
             var showCertificateBannerHtml = '';
-            // var postSurveyCompleted = false;
-            // var quizid = 0;
             var rawRows = courseData.sqlRawRows || courseData.SqlRawRows;
             var eligibility = checkCertificateEligibility(mcId);
-            //var showCertificateBannerHtml = '';
 
             if (eligibility.eligible) {
                 showCertificateBannerHtml =
@@ -1084,56 +1109,10 @@
                     '</a>' +
                     '</div>';
             }
-            // if (rawRows && rawRows.length > 0) {
-            //     $.each(rawRows, function(idx, r) {
-            //         var subName = r.subTopicName || r.SubTopicName || '';
-            //         var isAtt = r.isAttempted !== undefined ? r.isAttempted : r.IsAttempted;
-            //         if (subName.toLowerCase().includes('post value survey') && isAtt) {
-            //             postSurveyCompleted = true;
-            //             quizid = r.quizID || r.QuizID;
-            //         }
-            //     });
-            // }
-
-            // if (postSurveyCompleted) {
-            //     showCertificateBannerHtml = '<div class="certificate-unlocked-ribbon animate__animated animate__pulse">' +
-            //         '<div>' +
-            //         '<h4 style="font-weight:800; margin:0 0 2px 0; font-size:16px;"><i class="fa fa-certificate"></i> Congratulations! Course Completed Unlocked</h4>' +
-            //         '<p style="margin:0; font-size:13px; opacity:0.9;">You have cleared all virtue assignments, labs, and evaluations mapped to this tract stream.</p>' +
-            //         '</div>' +
-            //         '<a href="/Learn/DownloadCertificate?CourseID=' + courseId + '&Quizid=' + quizid + '" class="btn btn-light btn-action-pill" style="color:#047857 !important; font-weight:bold; background:#fff !important;"><i class="fa fa-download"></i> Get Certificate</a>' +
-            //         '</div>';
-            // }
 
             var courseNameVal = courseData.courseName || courseData.CourseName;
             var courseMarksVal = courseData.courseMarks || courseData.CourseMarks || 0;
 
-            var htmlprev = '<div class="animate__animated animate__fadeIn lms-content-stage">' +
-                showCertificateBannerHtml +
-                '<div class="hero-learning-banner" style="padding-bottom:15px !important;">' +
-                '<div style="display:flex; justify-content:space-between; align-items:flex-start;">' +
-                '<div class="container-fluid mb-3"><button type="button" id="btnReturnToDesk" class="btn btn-sm btn-primary" onclick="loadStudentWorkspaceDesk();">' +
-                '<i class="glyphicon glyphicon-home"></i> Back to Student Desk' +
-                '</button>' +
-                '</div >' +
-
-                '<div>' +
-                '<span style="text-transform:uppercase; font-size:11px; font-weight:700; letter-spacing:1px; color:#38bdf8;">MODULE CONTROL HUB</span>' +
-                '<h2 style="font-weight:800; font-size:26px; margin:6px 0 4px 0; color:#fff;">' + courseNameVal + '</h2>' +
-                '</div>' +
-                '<span class="score-badge score-badge-white" style="font-size:13px; padding:6px 14px;"><i class="fa fa-star text-warning"></i> Total Week Score: ' + courseMarksVal + ' Pts</span>' +
-                '</div>' +
-
-                '<div class="workspace-tabs-ribbon">' +
-                '<a class="workspace-tab-link tab-active" onclick="switchWorkspaceSubTab(this, \'learning\')"><i class="fa fa-graduation-cap"></i> Learning Path</a>' +
-                '<a class="workspace-tab-link" onclick="switchWorkspaceSubTab(this, \'practical\')"><i class="fa fa-flask"></i> Practical Labs</a>' +
-                '<a class="workspace-tab-link" onclick="switchWorkspaceSubTab(this, \'video\')"><i class="fa fa-video-camera"></i> Videos & Documents</a>' +
-                '<a class="workspace-tab-link" onclick="switchWorkspaceSubTab(this, \'quiz\')"><i class="fa fa-check-square-o"></i> Assessments</a>' +
-                '</div>' +
-                '</div>' +
-
-                '<div class="activity-deck-grid" id="tabbedDeckGrid"></div>' +
-                '</div>';
             var html = '<div class="animate__animated animate__fadeIn lms-content-stage">' +
                 showCertificateBannerHtml +
                 '<div class="hero-learning-banner" style="padding-bottom:15px !important;">' +
@@ -1321,16 +1300,16 @@
                 }
 
                 html += `<div class="activity-card animate__animated animate__fadeInUp ${cardClassModifiers}" ${cardActionHandlerString} style="animation-duration:0.3s;">
-                                   <div class="lrn-card-media">
-                                       ${statusOverlay}
-                                       <span class="lrn-type-badge">${typeBadge}</span>
-                                       ${scoreBadgeHtml}
-                                       ${activityType == "video" ? `<div class="lrn-play-btn shadow-lg"><i class="fa fa-play"></i></div>` : ""}
-                                       <img class="img-fluid lrn-card-img" src="${imgUrl}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=600';">
-                                   </div>
-                                   <div class="activity-card-body">
-                                       <h4 class="activity-card-title">${subNameVal || 'Module Assignment Task'}</h4>
-                                   </div>`;
+                                           <div class="lrn-card-media">
+                                               ${statusOverlay}
+                                               <span class="lrn-type-badge">${typeBadge}</span>
+                                               ${scoreBadgeHtml}
+                                               ${activityType == "video" ? `<div class="lrn-play-btn shadow-lg"><i class="fa fa-play"></i></div>` : ""}
+                                               <img class="img-fluid lrn-card-img" src="${imgUrl}" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=600';">
+                                           </div>
+                                           <div class="activity-card-body">
+                                               <h4 class="activity-card-title">${subNameVal || 'Module Assignment Task'}</h4>
+                                           </div>`;
 
                 var resVal = row.resources || row.Resources;
                 if (isTruePracticalGame) {
@@ -1584,6 +1563,8 @@
         }
 
         function loadStudentWorkspaceDesk() {
+            var canRedeemHemStore = isStudent && showHemStoreButton;
+            var canShowTeacherMcq = isStudent && showTeacherMcqButton;
             var html = '<div id="initialHubState" class="lms-dashboard-hub animate__animated animate__fadeIn">' +
                 '<div class="welcome-header-card">' +
                 '<span style="font-weight:700; text-transform:uppercase; font-size:11px; letter-spacing:1px; color:#e0f2fe; display:block; margin-bottom:4px;">STUDENT PERFORMANCE DESK</span>' +
@@ -1606,16 +1587,16 @@
                 '<span style="font-size:18px; font-weight:800; color:var(--slate-900);">' + globalCompletedCount + ' Modules</span>' +
                 '</div>' +
                 '</div>' +
-                (isStudent
+                (canRedeemHemStore
                     ? '<a class="stat-metric-card points-redeem-card" href="/HemStore/Go" title="Use your points in HEM Store">'
                     : '<div class="stat-metric-card">') +
                 '<div class="stat-icon-wrapper" style="background:#fef3c7; color:#d97706;"><i class="fa fa-trophy"></i></div>' +
                 '<div>' +
                 '<span style="display:block; font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase;">Total Marks</span>' +
                 '<span style="font-size:18px; font-weight:800; color:var(--slate-900);">' + globalPointScore + ' Pts</span>' +
-                (isStudent ? '<span class="redeem-pill"><i class="fa fa-gift"></i> Redeem in HEM Store</span>' : '') +
+                (canRedeemHemStore ? '<span class="redeem-pill"><i class="fa fa-gift"></i> Redeem in HEM Store</span>' : '') +
                 '</div>' +
-                (isStudent ? '</a>' : '</div>') +
+                (canRedeemHemStore ? '</a>' : '</div>') +
                 '<div class="stat-metric-card">' +
                 '<div class="stat-icon-wrapper" style="background:#faf5ff; color:#7c3aed;"><i class="fa fa-certificate"></i></div>' +
                 '<div>' +
@@ -1625,15 +1606,15 @@
                 '</div>' +
                 '</div>' +
 
-                (isStudent
+                (canShowTeacherMcq
                     ? '<a class="motivation-quote-banner tmcq-banner" href="/Student/McqTests">' +
-                      '<span class="tmcq-ic"><i class="bi bi-ui-checks"></i></span>' +
-                      '<div style="flex:1; min-width:0;">' +
-                      '<h4 style="font-weight:800; margin:0 0 4px 0; font-size:15px; color:var(--slate-900);">Teacher MCQ</h4>' +
-                      '<p class="tmcq-text" style="margin:0; font-size:14px; color:#475569; line-height:1.5;">Tests your teacher assigned to you.</p>' +
-                      '</div>' +
-                      '<span class="tmcq-go">Open <i class="fa fa-arrow-right"></i></span>' +
-                      '</a>'
+                    '<span class="tmcq-ic"><i class="bi bi-ui-checks"></i></span>' +
+                    '<div style="flex:1; min-width:0;">' +
+                    '<h4 style="font-weight:800; margin:0 0 4px 0; font-size:15px; color:var(--slate-900);">Teacher MCQ</h4>' +
+                    '<p class="tmcq-text" style="margin:0; font-size:14px; color:#475569; line-height:1.5;">Tests your teacher assigned to you.</p>' +
+                    '</div>' +
+                    '<span class="tmcq-go">Open <i class="fa fa-arrow-right"></i></span>' +
+                    '</a>'
                     : '') +
                 '</div>';
 

@@ -760,7 +760,8 @@ namespace HemFoundation.Controllers.Api
         {
             try
             {
-                string? userId = HttpContext.Session.GetString("UserId") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+                string? userId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+    ?? HttpContext.Session.GetString("UserId");
                 model.EvaluatedByUserId = userId ?? string.Empty;
                 model.EvaluatedDate = DateTime.Now;
 
@@ -828,55 +829,37 @@ namespace HemFoundation.Controllers.Api
         private string FormatWebPath(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
-                return "";
+                return string.Empty;
 
             string normalized = path.Replace("\\", "/").Trim();
 
-            string uploadApiUrl =
-                _configuration["FileSettings:InHouseUploadUrl"] ?? "";
+            if (Uri.TryCreate(normalized, UriKind.Absolute, out _))
+                return normalized;
 
-            string fileBaseUrl = "";
-
-            if (Uri.TryCreate(
-                uploadApiUrl,
-                UriKind.Absolute,
-                out Uri? fileUri))
+            string fileBaseUrl = _configuration["FileSettings:BaseUrl"] ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(fileBaseUrl) &&
+                Uri.TryCreate(_configuration["FileSettings:InHouseUploadUrl"], UriKind.Absolute, out var uploadUri))
             {
-                fileBaseUrl = $"{fileUri.Scheme}://{fileUri.Authority}";
+                fileBaseUrl = $"{uploadUri.Scheme}://{uploadUri.Authority}";
             }
 
             if (string.IsNullOrWhiteSpace(fileBaseUrl))
                 return normalized;
 
+            string baseTrimmed = fileBaseUrl.TrimEnd('/');
 
-            int uploadsIndex = normalized.IndexOf(
-                "Uploads/",
-                StringComparison.OrdinalIgnoreCase);
+            int uploadsIdx = normalized.IndexOf("Uploads/", StringComparison.OrdinalIgnoreCase);
+            if (uploadsIdx >= 0)
+                return $"{baseTrimmed}/{normalized[uploadsIdx..].TrimStart('/')}";
 
-            if (uploadsIndex >= 0)
-            {
-                string uploadPath = normalized.Substring(uploadsIndex);
+            int uploadIdx = normalized.IndexOf("Upload/", StringComparison.OrdinalIgnoreCase);
+            if (uploadIdx >= 0)
+                return $"{baseTrimmed}/{normalized[uploadIdx..].TrimStart('/')}";
 
-                return fileBaseUrl.TrimEnd('/') +
-                       "/" +
-                       uploadPath.TrimStart('/');
-            }
+            if (normalized.StartsWith('/'))
+                return $"{baseTrimmed}{normalized}";
 
-            if (normalized.StartsWith("/"))
-            {
-                return fileBaseUrl.TrimEnd('/') +
-                       normalized;
-            }
-
-            if (normalized.StartsWith("Uploads/",
-                StringComparison.OrdinalIgnoreCase))
-            {
-                return fileBaseUrl.TrimEnd('/') +
-                       "/" +
-                       normalized;
-            }
-
-            return normalized;
+            return $"{baseTrimmed}/{normalized}";
         }
         [HttpGet("school-history")]
         public async Task<IActionResult> GetSchoolEvaluatedHistory()

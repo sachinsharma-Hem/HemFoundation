@@ -1,32 +1,27 @@
-﻿//using DocumentFormat.OpenXml.InkML;
-//using DocumentFormat.OpenXml.Office.SpreadSheetML.Y2023.MsForms;
-//using DocumentFormat.OpenXml.Spreadsheet;
-//using DocumentFormat.OpenXml.Wordprocessing;
-using HemFoundation.Data;
+﻿using HemFoundation.Data;
 using HemFoundation.DTOs;
 using HemFoundation.Models.Entities;
-using Microsoft.AspNetCore.Http;
+using HemFoundation.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace HemFoundation.Controllers
 {
+    //[Authorize]
     [ApiController]
     [Route("api/course-authoring")]
     public class CourseAuthoringController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
-        private readonly IWebHostEnvironment _environment;
-        private readonly IConfiguration _configuration;
+        private readonly IFileStorageService _fileStorageService;
 
         public CourseAuthoringController(
             ApplicationDbContext context,
-            IWebHostEnvironment environment,
-            IConfiguration configuration)
+            IFileStorageService fileStorageService)
         {
             _context = context;
-            _environment = environment;
-            _configuration = configuration;
+            _fileStorageService = fileStorageService;
         }
 
         // ============================================================
@@ -66,9 +61,9 @@ namespace HemFoundation.Controllers
 
                 return Ok(new { success = true, topics, subTopics, standards, languages });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to load course dropdowns." });
             }
         }
 
@@ -93,14 +88,14 @@ namespace HemFoundation.Controllers
 
                 return Ok(new { success = true, data = courses });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to search courses." });
             }
         }
 
         // ============================================================
-        // TOPIC LIST
+        // TOPIC LIST & SAVE
         // ============================================================
         [HttpGet("topic/list/{courseId}")]
         public async Task<IActionResult> GetTopics(int courseId)
@@ -127,9 +122,9 @@ namespace HemFoundation.Controllers
 
                 return Ok(new { success = true, data = topics });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to load topics." });
             }
         }
 
@@ -161,15 +156,12 @@ namespace HemFoundation.Controllers
 
                 return Ok(new { success = true, data = subTopics });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to load sub-topics." });
             }
         }
 
-        // ============================================================
-        // SAVE TOPIC
-        // ============================================================
         public class SaveTopicRequest
         {
             public int Id { get; set; }
@@ -192,7 +184,7 @@ namespace HemFoundation.Controllers
                 if (string.IsNullOrWhiteSpace(model.TopicName)) return BadRequest(new { success = false, message = "Topic name is required." });
                 if (model.OrderNo <= 0) return BadRequest(new { success = false, message = "Order number must be greater than 0." });
 
-                Topics topic;
+                Topics? topic;
                 if (model.Id > 0)
                 {
                     topic = await _context.Topics.FirstOrDefaultAsync(x => x.TopicID == model.Id && x.CourseID == model.CourseId);
@@ -212,36 +204,33 @@ namespace HemFoundation.Controllers
 
                 if (model.ResourceFile != null && model.ResourceFile.Length > 0)
                 {
-                    topic.TrainerResource = await SaveTopicFileAsync(model.ResourceFile, "resource");
+                    var uploadResult = await _fileStorageService.UploadAsync(model.ResourceFile, "CourseMaterials/Topics/Resource");
+                    if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
+                        return StatusCode(500, new { success = false, message = "Failed to upload topic resource file." });
+
+                    topic.TrainerResource = uploadResult.filePath;
                 }
 
                 if (model.ExerciseFile != null && model.ExerciseFile.Length > 0)
                 {
-                    topic.TrainerExercise = await SaveTopicFileAsync(model.ExerciseFile, "exercise");
+                    var uploadResult = await _fileStorageService.UploadAsync(model.ExerciseFile, "CourseMaterials/Topics/Exercise");
+                    if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
+                        return StatusCode(500, new { success = false, message = "Failed to upload topic exercise file." });
+
+                    topic.TrainerExercise = uploadResult.filePath;
                 }
 
                 await _context.SaveChangesAsync();
                 return Ok(new { success = true, message = model.Id > 0 ? "Topic updated successfully." : "Topic created successfully.", id = topic.TopicID });
             }
-            catch (Exception ex)
+            catch (InvalidOperationException ex)
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return BadRequest(new { success = false, message = ex.Message });
             }
-        }
-
-        private async Task<string> SaveTopicFileAsync(IFormFile file, string type)
-        {
-            var extension = Path.GetExtension(file.FileName);
-            var folder = Path.Combine(_environment.WebRootPath, "uploads", "topics", type);
-            if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
-
-            var uniqueFileName = $"{Guid.NewGuid():N}{extension}";
-            var physicalPath = Path.Combine(folder, uniqueFileName);
-
-            await using var stream = new FileStream(physicalPath, FileMode.Create);
-            await file.CopyToAsync(stream);
-
-            return $"/uploads/topics/{type}/{uniqueFileName}";
+            catch
+            {
+                return StatusCode(500, new { success = false, message = "Unable to save topic." });
+            }
         }
 
         [HttpDelete("topic/delete/{id}")]
@@ -261,14 +250,14 @@ namespace HemFoundation.Controllers
 
                 return Ok(new { success = true, message = "Topic deleted successfully." });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to delete topic." });
             }
         }
 
         // ============================================================
-        // MCQ LIST
+        // MCQ LIST & SAVE
         // ============================================================
         [HttpGet("mcq/list/{courseId}")]
         public async Task<IActionResult> GetMcqs(int courseId)
@@ -310,9 +299,9 @@ namespace HemFoundation.Controllers
 
                 return Ok(new { success = true, data = mcqs });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to load MCQs." });
             }
         }
 
@@ -349,7 +338,7 @@ namespace HemFoundation.Controllers
                         practicalTopicID = x.PracticalTopicID,
                         practicalSubtopicID = x.PracticalSubtopicID,
                         practicalStandard = x.PracticalStandard,
-                        isTask = x.isTask ?? false, // Fixed: safely maps bit/int to boolean
+                        isTask = x.isTask ?? false,
                         languageID = x.languageID,
                         type = x.Type
                     })
@@ -357,9 +346,9 @@ namespace HemFoundation.Controllers
 
                 return Ok(new { success = true, data = practicals });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to load practical labs." });
             }
         }
 
@@ -386,52 +375,6 @@ namespace HemFoundation.Controllers
             public IFormFile? ResourceFile { get; set; }
         }
 
-        public class InHouseUploadResponse
-        {
-            public bool success { get; set; }
-            public string message { get; set; }
-            public string filePath { get; set; }
-            public string fileName { get; set; }
-        }
-
-        private async Task<string> UploadFileToInHouseServerAsync(IFormFile uploadDoc, string dynamicFolderPath)
-        {
-            if (uploadDoc == null || uploadDoc.Length == 0)
-                return string.Empty;
-
-            string apiKey = _configuration["FileSettings:ApiKey"] ?? "YOUR_API_KEY";
-            string inHouseApiUrl = _configuration["FileSettings:InHouseUploadUrl"] ?? "https://your-inhouse-server-url/api/upload";
-
-            var handler = new HttpClientHandler();
-            handler.ServerCertificateCustomValidationCallback = (sender, cert, chain, sslPolicyErrors) => true;
-
-            using (var client = new HttpClient(handler))
-            {
-                client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
-
-                using var content = new MultipartFormDataContent();
-                using var fileStream = uploadDoc.OpenReadStream();
-                using var streamContent = new StreamContent(fileStream);
-
-                content.Add(streamContent, "file", uploadDoc.FileName);
-                content.Add(new StringContent(dynamicFolderPath), "folderPath");
-
-                var response = await client.PostAsync(inHouseApiUrl, content);
-                if (!response.IsSuccessStatusCode)
-                {
-                    throw new Exception("Failed to upload file to the in-house server storage.");
-                }
-
-                var apiResult = await response.Content.ReadFromJsonAsync<InHouseUploadResponse>();
-                if (apiResult == null || !apiResult.success)
-                {
-                    throw new Exception("In-house server returned an unsuccessful upload response.");
-                }
-
-                return apiResult.filePath;
-            }
-        }
-
         [HttpPost("lab/save")]
         [RequestSizeLimit(100 * 1024 * 1024)]
         public async Task<IActionResult> SavePracticalLab([FromForm] SavePracticalRequest model)
@@ -448,7 +391,7 @@ namespace HemFoundation.Controllers
                     return BadRequest(new { success = false, message = "Title is required." });
                 }
 
-                WJ_Practicals lab;
+                WJ_Practicals? lab;
 
                 if (model.Id > 0)
                 {
@@ -492,14 +435,20 @@ namespace HemFoundation.Controllers
 
                 if (model.ThumbnailFile != null && model.ThumbnailFile.Length > 0)
                 {
-                    string thumbFolder = "Upload/Image/practical/Thumbnail";
-                    lab.Thumbnail = await UploadFileToInHouseServerAsync(model.ThumbnailFile, thumbFolder);
+                    var thumbResult = await _fileStorageService.UploadAsync(model.ThumbnailFile, "Upload/Image/practical/Thumbnail");
+                    if (thumbResult == null || !thumbResult.success || string.IsNullOrWhiteSpace(thumbResult.filePath))
+                        return StatusCode(500, new { success = false, message = "Failed to upload thumbnail file." });
+
+                    lab.Thumbnail = thumbResult.filePath;
                 }
 
                 if (model.ResourceFile != null && model.ResourceFile.Length > 0)
                 {
-                    string resFolder = "Upload/Practical/Resources";
-                    lab.Resources = await UploadFileToInHouseServerAsync(model.ResourceFile, resFolder);
+                    var resResult = await _fileStorageService.UploadAsync(model.ResourceFile, "Upload/Practical/Resources");
+                    if (resResult == null || !resResult.success || string.IsNullOrWhiteSpace(resResult.filePath))
+                        return StatusCode(500, new { success = false, message = "Failed to upload resource file." });
+
+                    lab.Resources = resResult.filePath;
                 }
 
                 await _context.SaveChangesAsync();
@@ -511,9 +460,13 @@ namespace HemFoundation.Controllers
                     id = lab.PracticalID
                 });
             }
-            catch (Exception ex)
+            catch (InvalidOperationException ex)
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+            catch
+            {
+                return StatusCode(500, new { success = false, message = "Unable to save practical lab." });
             }
         }
 
@@ -533,46 +486,29 @@ namespace HemFoundation.Controllers
 
                 return Ok(new { success = true, message = "Practical lab deleted successfully." });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to delete practical lab." });
             }
         }
 
         [HttpPost("subtopic/save")]
         [RequestSizeLimit(100 * 1024 * 1024)]
-        public async Task<IActionResult> SaveSubTopic(
-      [FromForm] SaveSubTopicRequest model)
+        public async Task<IActionResult> SaveSubTopic([FromForm] SaveSubTopicRequest model)
         {
             try
             {
                 if (model.CourseRegistrationId <= 0)
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Invalid Course ID."
-                    });
+                    return BadRequest(new { success = false, message = "Invalid Course ID." });
 
                 if (model.CourseTopicId <= 0)
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Please select a topic."
-                    });
+                    return BadRequest(new { success = false, message = "Please select a topic." });
 
                 if (string.IsNullOrWhiteSpace(model.SubTopicName))
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Sub-topic name is required."
-                    });
+                    return BadRequest(new { success = false, message = "Sub-topic name is required." });
 
                 if (model.DisplayOrderId <= 0)
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Order number must be greater than 0."
-                    });
+                    return BadRequest(new { success = false, message = "Order number must be greater than 0." });
 
                 var parentTopic = await _context.Topics.FirstOrDefaultAsync(
                     x => x.TopicID == model.CourseTopicId
@@ -581,13 +517,9 @@ namespace HemFoundation.Controllers
                       && x.IsActive == "1");
 
                 if (parentTopic == null)
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Selected topic is invalid."
-                    });
+                    return BadRequest(new { success = false, message = "Selected topic is invalid." });
 
-                Topics subTopic;
+                Topics? subTopic;
 
                 if (model.Id > 0)
                 {
@@ -597,11 +529,7 @@ namespace HemFoundation.Controllers
                           && x.ParentTopicID != null);
 
                     if (subTopic == null)
-                        return NotFound(new
-                        {
-                            success = false,
-                            message = "Sub-topic not found."
-                        });
+                        return NotFound(new { success = false, message = "Sub-topic not found." });
 
                     subTopic.ModifiedDate = DateTime.UtcNow;
                 }
@@ -636,14 +564,9 @@ namespace HemFoundation.Controllers
                     id = subTopic.TopicID
                 });
             }
-            catch (Exception ex)
+            catch
             {
-                // Replace with your existing exception logging mechanism if available.
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Unable to save sub-topic."
-                });
+                return StatusCode(500, new { success = false, message = "Unable to save sub-topic." });
             }
         }
 
@@ -656,42 +579,25 @@ namespace HemFoundation.Controllers
                     x => x.TopicID == id && x.ParentTopicID != null);
 
                 if (subTopic == null)
-                    return NotFound(new
-                    {
-                        success = false,
-                        message = "Sub-topic not found."
-                    });
+                    return NotFound(new { success = false, message = "Sub-topic not found." });
 
-                // Do not remove a sub-topic that is referenced by questions.
                 var hasQuestions = await _context.Questions.AnyAsync(
                     q => q.SubTopicID == id
                       && (q.isDeleted == false || q.isDeleted == null));
 
                 if (hasQuestions)
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "This sub-topic has MCQs. Delete or reassign those MCQs first."
-                    });
+                    return BadRequest(new { success = false, message = "This sub-topic has MCQs. Delete or reassign those MCQs first." });
 
                 subTopic.IsActive = "0";
                 subTopic.ModifiedDate = DateTime.UtcNow;
 
                 await _context.SaveChangesAsync();
 
-                return Ok(new
-                {
-                    success = true,
-                    message = "Sub-topic deleted successfully."
-                });
+                return Ok(new { success = true, message = "Sub-topic deleted successfully." });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Unable to delete sub-topic."
-                });
+                return StatusCode(500, new { success = false, message = "Unable to delete sub-topic." });
             }
         }
 
@@ -700,37 +606,19 @@ namespace HemFoundation.Controllers
         {
             try
             {
-                if (model.CourseId <= 0 ||
-                    model.TopicId <= 0 ||
-                    model.SubTopicId <= 0)
+                if (model.CourseId <= 0 || model.TopicId <= 0 || model.SubTopicId <= 0)
                 {
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Select a valid course, topic and sub-topic."
-                    });
+                    return BadRequest(new { success = false, message = "Select a valid course, topic and sub-topic." });
                 }
 
                 if (string.IsNullOrWhiteSpace(model.QuestionName))
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Question is required."
-                    });
+                    return BadRequest(new { success = false, message = "Question is required." });
 
                 if (string.IsNullOrWhiteSpace(model.ComplexityLevel))
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Select question complexity."
-                    });
+                    return BadRequest(new { success = false, message = "Select question complexity." });
 
                 if (model.LanguageId == null)
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Select a language."
-                    });
+                    return BadRequest(new { success = false, message = "Select a language." });
 
                 var topic = await _context.Topics.AnyAsync(
                     t => t.TopicID == model.TopicId
@@ -745,20 +633,11 @@ namespace HemFoundation.Controllers
                       && t.IsActive == "1");
 
                 if (!topic || !subTopic)
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Invalid topic or sub-topic selection."
-                    });
+                    return BadRequest(new { success = false, message = "Invalid topic or sub-topic selection." });
 
-                if (!await _context.Languages.AnyAsync(
-                    l => l.LanguageID == model.LanguageId.Value))
+                if (!await _context.Languages.AnyAsync(l => l.LanguageID == model.LanguageId.Value))
                 {
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Invalid language."
-                    });
+                    return BadRequest(new { success = false, message = "Invalid language." });
                 }
 
                 var options = model.Options
@@ -766,20 +645,12 @@ namespace HemFoundation.Controllers
                     .ToList();
 
                 if (options.Count < 2)
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Enter at least two options."
-                    });
+                    return BadRequest(new { success = false, message = "Enter at least two options." });
 
                 if (options.Count(o => o.IsAnswer) != 1)
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Select exactly one correct answer."
-                    });
+                    return BadRequest(new { success = false, message = "Select exactly one correct answer." });
 
-                Questions question;
+                Questions? question;
 
                 if (model.QuestionId > 0)
                 {
@@ -791,16 +662,11 @@ namespace HemFoundation.Controllers
                             (q.isDeleted == false || q.isDeleted == null));
 
                     if (question == null)
-                        return NotFound(new
-                        {
-                            success = false,
-                            message = "MCQ not found."
-                        });
+                        return NotFound(new { success = false, message = "MCQ not found." });
 
                     question.ModifiedDate = DateTime.UtcNow;
                     question.ModifiedBy = 1;
 
-                    // Replace existing options with the submitted options.
                     _context.RemoveRange(question.QuestionOption.ToList());
                     question.QuestionOption.Clear();
                 }
@@ -812,11 +678,10 @@ namespace HemFoundation.Controllers
                         CreatedDate = DateTime.UtcNow,
                         CreatedBy = 1,
                         isDeleted = false,
-                        Status=true,
-                        Type="HTML",
-                        isAdminStatus=true,
-                        QuestionLevel=1
-
+                        Status = true,
+                        Type = "HTML",
+                        isAdminStatus = true,
+                        QuestionLevel = 1
                     };
 
                     _context.Questions.Add(question);
@@ -829,7 +694,6 @@ namespace HemFoundation.Controllers
                 question.languageID = model.LanguageId;
                 question.AnswerDescription = model.AnswerDescription;
                 question.isDeleted = false;
-
 
                 foreach (var option in options)
                 {
@@ -851,13 +715,9 @@ namespace HemFoundation.Controllers
                         : "MCQ created successfully."
                 });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Unable to save MCQ."
-                });
+                return StatusCode(500, new { success = false, message = "Unable to save MCQ." });
             }
         }
 
@@ -871,35 +731,20 @@ namespace HemFoundation.Controllers
                          (q.isDeleted == false || q.isDeleted == null));
 
                 if (question == null)
-                    return NotFound(new
-                    {
-                        success = false,
-                        message = "MCQ not found."
-                    });
+                    return NotFound(new { success = false, message = "MCQ not found." });
 
-                // Soft delete to preserve historical references.
                 question.isDeleted = true;
                 question.ModifiedDate = DateTime.UtcNow;
                 question.ModifiedBy = 1;
 
                 await _context.SaveChangesAsync();
 
-                return Ok(new
-                {
-                    success = true,
-                    message = "MCQ deleted successfully."
-                });
+                return Ok(new { success = true, message = "MCQ deleted successfully." });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "Unable to delete MCQ."
-                });
+                return StatusCode(500, new { success = false, message = "Unable to delete MCQ." });
             }
         }
-
-
     }
 }
