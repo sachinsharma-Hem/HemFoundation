@@ -30,16 +30,19 @@ namespace HemFoundation.Controllers
         private readonly IConfiguration _configuration;
         private readonly ApplicationDbContext _context;
         private readonly IGroupProjectService _groupProjectService;
+
+        private readonly ExceptionLoggerService _exceptionLoggerService;
         // Replace ApplicationDbContext with your actual EF Core context class name
         // private readonly ApplicationDbContext _context;
         private readonly ExamBAL _examBAL;
-        public ExamController(IConfiguration configuration, ExamBAL examBAL, ApplicationDbContext context, IGroupProjectService groupProjectService)
+        public ExamController(IConfiguration configuration, ExamBAL examBAL, ApplicationDbContext context, IGroupProjectService groupProjectService,ExceptionLoggerService exceptionLogger)
         {
             _configuration = configuration;
             _connectionString = _configuration.GetConnectionString("DefaultConnection") ?? "";
             _examBAL = examBAL;
             _context = context;
             _groupProjectService = groupProjectService;
+            _exceptionLoggerService = exceptionLogger;
         }
 
         [HttpGet]
@@ -573,11 +576,12 @@ namespace HemFoundation.Controllers
                     }
                     else if (status == 3)
                     {
-                        var result = await _groupProjectService.RaiseRequestAsync(courseID, studentID);
+                      
 
 
                         try
                         {
+                               /// var result = await _groupProjectService.RaiseRequestAsync(courseID, studentID);
                             string message = await _groupProjectService.RaiseRequestAsync(courseID, studentID);
                             TempData["UseSweetAlert2SP"] = true;
                             TempData["SweetAlertTitle"] = "Request Sent";
@@ -590,9 +594,9 @@ namespace HemFoundation.Controllers
                         {
                             TempData["UseSweetAlert2SP"] = true;
                             TempData["SweetAlertTitle"] = "Request Sent";
-                            TempData["SweetAlertMessage"] = "An error occurred.";
+                            TempData["SweetAlertMessage"] = "Ask school to map in group project!";
                             TempData["SweetAlertType"] = "info";
-
+                           await _exceptionLoggerService.LogExceptionAsync(ex);
                             return RedirectToAction("Showalert", "Exam", new { courseName = courseName });
                             // Log exception
                             //return Json(new { success = false, message = "An error occurred." });

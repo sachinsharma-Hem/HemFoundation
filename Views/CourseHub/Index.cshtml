@@ -40,11 +40,31 @@
                 <div class="table-responsive" style="max-height: 450px; overflow-y: auto;">
                     <table class="table table-hover align-middle small">
                         <thead class="table-light sticky-top">
+                            <tr>
+                                <th>Sr.</th>
+                                <th>Order</th>
+                                <th>Year</th>
+                                <th>Main Course</th>
+                                <th>Course</th>
+                                <th>Quiz</th>
+                                <th>Category / Sub-Category</th>
+                                <th>Standard</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="syllabusTableBody">
+                            <tr><td colspan="9" class="text-center py-4 text-muted">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+               @*  <div class="table-responsive" style="max-height: 450px; overflow-y: auto;">
+                    <table class="table table-hover align-middle small">
+                        <thead class="table-light sticky-top">
                             <tr><th>Sr.</th><th>Remarks</th><th>Created Date</th><th class="text-center">Status</th><th class="text-end">Actions</th></tr>
                         </thead>
                         <tbody id="syllabusTableBody"><tr><td colspan="5" class="text-center py-4 text-muted">Loading...</td></tr></tbody>
                     </table>
-                </div>
+                </div> *@
             </div>
 
             <div class="card border-0 shadow-sm rounded-4 bg-white p-4 d-none" id="syllabusFormCard">
@@ -406,7 +426,7 @@
             });
         }
 
-        function loadSyllabusList() {
+        function loadSyllabusList1() {
             $.get('/api/course-hub/syllabus/list', function (res) {
                 allSyllabus = res.data || [];
                 let rows = '';
@@ -417,7 +437,43 @@
                 $('#syllabusTableBody').html(rows.length ? rows : '<tr><td colspan="5" class="text-center text-muted">No records found</td></tr>');
             });
         }
+        function loadSyllabusList() {
+            $.get('/api/course-hub/syllabus/list', function (res) {
+                allSyllabus = res.data || [];
+                let rows = '';
 
+                allSyllabus.forEach((x, i) => {
+                    const id = x.syllabusId;
+                    const catSub = [x.categoryName, x.subCategoryName].filter(Boolean).join(' / ') || '-';
+
+                    rows += `
+                        <tr>
+                            <td>${i + 1}</td>
+                            <td>${x.orderNo ?? '-'}</td>
+                            <td>${escapeHtml(x.competitionYear || '-')}</td>
+                            <td>${escapeHtml(x.mainCourseName || '-')}</td>
+                            <td class="fw-medium">${escapeHtml(x.coursename || x.courseName || '-')}</td>
+                            <td>${escapeHtml(x.quizName || '-')}</td>
+                            <td>${escapeHtml(catSub)}</td>
+                            <td>${escapeHtml(x.standard || '-')}</td>
+                            <td class="text-end">
+                                <button class="btn btn-sm btn-outline-primary border-0 p-1 me-1"
+                                        onclick="editSyllabus(${id})">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button class="btn btn-sm btn-outline-danger border-0 p-1"
+                                        onclick="confirmDelete('/api/course-hub/syllabus/delete/${id}', loadSyllabusList)">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>`;
+                });
+
+                $('#syllabusTableBody').html(
+                    rows || '<tr><td colspan="9" class="text-center text-muted">No records found</td></tr>'
+                );
+            });
+        }
         // function loadCourseList() {
         //     $.get('/api/course-hub/course/list', function (res) {
         //         allCourses = res.data || [];
