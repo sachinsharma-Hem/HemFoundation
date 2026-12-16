@@ -685,7 +685,7 @@
                 <a class="main-course-header-btn status-@cleanStatusStyle" href="javascript:void(0);" onclick="toggleCourseCollapse(@mc.MainCourseID)">
                     <span style="max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@mc.MainCourseName</span>
                     <div style="display:flex; align-items:center; gap:6px;">
-                        <span class="score-badge"><i class="fa fa-star text-warning"></i> @mc.MainCourseMarks Pts</span>
+                        <span class="score-badge"><i class="fa fa-star text-warning"></i> @mc.MainCourseMarks </span>
                         <i class="fa fa-chevron-down"></i>
                     </div>
                 </a>
@@ -728,7 +728,7 @@
                             <div class="stat-icon-wrapper" style="background:#fef3c7; color:#d97706;"><i class="fa fa-trophy"></i></div>
                             <div>
                                 <span style="display:block; font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase;">Total Marks</span>
-                                <span style="font-size:18px; font-weight:800; color:var(--slate-900);">@pointScore Pts</span>
+                                <span style="font-size:18px; font-weight:800; color:var(--slate-900);">@pointScore </span>
                                 <span class="redeem-pill"><i class="fa fa-gift"></i> Redeem in HEM Store</span>
                             </div>
                         </a>
@@ -739,7 +739,7 @@
                             <div class="stat-icon-wrapper" style="background:#fef3c7; color:#d97706;"><i class="fa fa-trophy"></i></div>
                             <div>
                                 <span style="display:block; font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase;">Total Marks</span>
-                                <span style="font-size:18px; font-weight:800; color:var(--slate-900);">@pointScore Pts</span>
+                                <span style="font-size:18px; font-weight:800; color:var(--slate-900);">@pointScore </span>
                             </div>
                         </div>
                     }
@@ -757,7 +757,7 @@
                     <a class="motivation-quote-banner tmcq-banner" href="/Student/McqTests">
                         <span class="tmcq-ic"><i class="bi bi-ui-checks"></i></span>
                         <div style="flex:1; min-width:0;">
-                            <h4 style="font-weight:800; margin:0 0 4px 0; font-size:15px; color:var(--slate-900);">Teacher MCQ</h4>
+                            <h4 style="font-weight:800; margin:0 0 4px 0; font-size:15px; color:var(--slate-900);">Test Assignment</h4>
                             <p class="tmcq-text" style="margin:0; font-size:14px; color:#475569; line-height:1.5;">Tests your teacher assigned to you.</p>
                         </div>
                         <span class="tmcq-go">Open <i class="fa fa-arrow-right"></i></span>
@@ -1132,7 +1132,7 @@
                 '</div>' +
 
                 /* Right Side: Total Score Badge */
-                '<span class="score-badge score-badge-white" style="font-size:13px; padding:8px 16px; border-radius:30px;"><i class="fa fa-star text-warning"></i> Total Week Score: ' + courseMarksVal + ' Pts</span>' +
+                '<span class="score-badge score-badge-white" style="font-size:13px; padding:8px 16px; border-radius:30px;"><i class="fa fa-star text-warning"></i> Total Week Score: ' + courseMarksVal + ' </span>' +
                 '</div>' +
 
                 /* Sub-tabs Ribbon */
@@ -1294,9 +1294,9 @@
                 if (activityType === 'video' || activityType === 'presurvey' || activityType === 'postsurvey' || activityType === 'pdf') {
                     scoreBadgeHtml = ``;
                 } else if (isTruePracticalGame) {
-                    scoreBadgeHtml = `<span class="lrn-score-badge bg-warning text-dark border border-warning"><i class="fa fa-database mr-1"></i>Score : ${currentScoreObtained} Pts</span>`;
+                    scoreBadgeHtml = `<span class="lrn-score-badge bg-warning text-dark border border-warning"><i class="fa fa-database mr-1"></i>Score : ${currentScoreObtained} </span>`;
                 } else {
-                    scoreBadgeHtml = `<span class="lrn-score-badge bg-info text-white border border-info"><i class="fa fa-star mr-1"></i>${currentScoreObtained} Pts</span>`;
+                    scoreBadgeHtml = `<span class="lrn-score-badge bg-info text-white border border-info"><i class="fa fa-star mr-1"></i>${currentScoreObtained} </span>`;
                 }
 
                 html += `<div class="activity-card animate__animated animate__fadeInUp ${cardClassModifiers}" ${cardActionHandlerString} style="animation-duration:0.3s;">
@@ -1593,7 +1593,7 @@
                 '<div class="stat-icon-wrapper" style="background:#fef3c7; color:#d97706;"><i class="fa fa-trophy"></i></div>' +
                 '<div>' +
                 '<span style="display:block; font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase;">Total Marks</span>' +
-                '<span style="font-size:18px; font-weight:800; color:var(--slate-900);">' + globalPointScore + ' Pts</span>' +
+                '<span style="font-size:18px; font-weight:800; color:var(--slate-900);">' + globalPointScore + ' </span>' +
                 (canRedeemHemStore ? '<span class="redeem-pill"><i class="fa fa-gift"></i> Redeem in HEM Store</span>' : '') +
                 '</div>' +
                 (canRedeemHemStore ? '</a>' : '</div>') +
@@ -1610,7 +1610,7 @@
                     ? '<a class="motivation-quote-banner tmcq-banner" href="/Student/McqTests">' +
                     '<span class="tmcq-ic"><i class="bi bi-ui-checks"></i></span>' +
                     '<div style="flex:1; min-width:0;">' +
-                    '<h4 style="font-weight:800; margin:0 0 4px 0; font-size:15px; color:var(--slate-900);">Teacher MCQ</h4>' +
+                    '<h4 style="font-weight:800; margin:0 0 4px 0; font-size:15px; color:var(--slate-900);">Test Assignment</h4>' +
                     '<p class="tmcq-text" style="margin:0; font-size:14px; color:#475569; line-height:1.5;">Tests your teacher assigned to you.</p>' +
                     '</div>' +
                     '<span class="tmcq-go">Open <i class="fa fa-arrow-right"></i></span>' +
