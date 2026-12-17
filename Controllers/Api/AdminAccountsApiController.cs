@@ -36,6 +36,22 @@ namespace HemFoundation.Controllers.Api
 
         private IActionResult Fail(int status, string message) => StatusCode(status, new { success = false, message });
 
+        /// <summary>Digits only; "+91 98765 43210" and "098765 43210" become "9876543210".</summary>
+        private static string CleanMobile(string? mobile)
+        {
+            string d = new string((mobile ?? "").Where(char.IsDigit).ToArray());
+            if (d.Length == 12 && d.StartsWith("91")) d = d[2..];
+            else if (d.Length == 11 && d.StartsWith("0")) d = d[1..];
+            return d;
+        }
+
+        private static string? Clip(string? v, int max)
+        {
+            v = v?.Trim();
+            if (string.IsNullOrEmpty(v)) return null;
+            return v.Length > max ? v[..max] : v;
+        }
+
         // ------------------------------------------------------------------
         // Who is calling
         // ------------------------------------------------------------------
@@ -162,6 +178,11 @@ namespace HemFoundation.Controllers.Api
                     a.LastName,
                     a.Email,
                     mobile = a.MobileNo,
+                    a.Address,
+                    a.City,
+                    a.State,
+                    a.PinCode,
+                    linkedToUser = !string.IsNullOrEmpty(a.IdentityUserId) && !a.IdentityUserId.StartsWith("adm-"),
                     role = a.IsSuperAdmin ? "Super admin" : (roles.TryGetValue(a.Id, out var r) && !string.IsNullOrWhiteSpace(r) ? r : DefaultRole),
                     a.IsSuperAdmin,
                     a.IsActive,
@@ -193,7 +214,7 @@ namespace HemFoundation.Controllers.Api
             if (model == null) return Fail(400, "Invalid request.");
 
             string first = (model.FirstName ?? "").Trim(), last = (model.LastName ?? "").Trim();
-            string email = (model.Email ?? "").Trim(), mobile = (model.Mobile ?? "").Trim();
+            string email = (model.Email ?? "").Trim(), mobile = CleanMobile(model.Mobile);
             string password = model.Password ?? "";
             string? role = string.IsNullOrWhiteSpace(model.Role) ? DefaultRole : model.Role.Trim();
 
@@ -211,16 +232,22 @@ namespace HemFoundation.Controllers.Api
                     return Fail(400, "To give a role other than Admin, run Data/Scripts/RunOnce_Update_2026_11_25.sql on the database first.");
             }
 
-            // The login looks for an admin by e-mail first, so the e-mail must not belong to anyone else.
+            // The login looks for an admin by e-mail first, so two admins cannot share an e-mail.
             string emailLower = email.ToLower();
             if (await _context.Admins.AnyAsync(a => a.Email != null && a.Email.ToLower() == emailLower && !a.IsDeleted))
                 return Fail(409, "An admin with this email already exists.");
-            if (await _context.Set<ApplicationUser>().AnyAsync(u => (u.Email != null && u.Email.ToLower() == emailLower) || (u.UserName != null && u.UserName.ToLower() == emailLower)))
-                return Fail(409, "This email is already used by a portal user. Use a different email for the admin login.");
+
+            // The e-mail may belong to a portal user (users / aspnetusers). Then the admin account is
+            // linked to that login (same IdentityUserId) and, from now on, this person logs in to the
+            // admin panel. Their users row stays as it is.
+            var portalUser = await _context.Set<ApplicationUser>().AsNoTracking()
+                .FirstOrDefaultAsync(u => (u.Email != null && u.Email.ToLower() == emailLower) || (u.UserName != null && u.UserName.ToLower() == emailLower));
+            if (portalUser != null && await _context.Admins.AnyAsync(a => a.IdentityUserId == portalUser.Id && !a.IsDeleted))
+                return Fail(409, "This person already has an admin account.");
 
             var admin = new Admin
             {
-                IdentityUserId = "adm-" + Guid.NewGuid().ToString("N"),
+                IdentityUserId = portalUser?.Id ?? "adm-" + Guid.NewGuid().ToString("N"),
                 FirstName = first,
                 LastName = string.IsNullOrEmpty(last) ? null : last,
                 Email = email,
@@ -237,8 +264,11 @@ namespace HemFoundation.Controllers.Api
 
             if (!model.IsSuperAdmin && role != DefaultRole) await SetRoleAsync(admin.Id, role);
 
-            _logger.LogInformation("Admin {NewAdmin} created by admin {By}", admin.Id, me!.Id);
-            return Ok(new { success = true, message = $"Admin account created for {first}. They can log in with {email}.", id = admin.Id });
+            _logger.LogInformation("Admin {NewAdmin} created by admin {By}{Linked}", admin.Id, me!.Id, portalUser != null ? " (linked to a portal user)" : "");
+            string msg = portalUser != null
+                ? $"Admin account created for {first}. This email was a portal user: from now on it logs in to the admin panel with the password you set."
+                : $"Admin account created for {first}. They can log in with {email}.";
+            return Ok(new { success = true, message = msg, id = admin.Id });
         }
 
         // ------------------------------------------------------------------
@@ -253,6 +283,10 @@ namespace HemFoundation.Controllers.Api
             public string? Mobile { get; set; }
             /// <summary>Empty keeps the current password.</summary>
             public string? NewPassword { get; set; }
+            public string? Address { get; set; }
+            public string? City { get; set; }
+            public string? State { get; set; }
+            public string? PinCode { get; set; }
         }
 
         /// <summary>A super admin can edit any admin (e.g. reset a forgotten password); every admin can edit their own account.</summary>
@@ -269,7 +303,7 @@ namespace HemFoundation.Controllers.Api
             if (admin == null) return Fail(404, "Admin not found.");
 
             string first = (model.FirstName ?? "").Trim(), last = (model.LastName ?? "").Trim();
-            string email = (model.Email ?? "").Trim(), mobile = (model.Mobile ?? "").Trim();
+            string email = (model.Email ?? "").Trim(), mobile = CleanMobile(model.Mobile);
             string password = model.NewPassword ?? "";
 
             if (first.Length < 2 || first.Length > 100) return Fail(400, "Please enter the first name.");
@@ -282,31 +316,243 @@ namespace HemFoundation.Controllers.Api
                 if (!password.Any(char.IsLetter) || !password.Any(char.IsDigit)) return Fail(400, "The new password must have letters and numbers.");
             }
 
+            string? pin = Clip(model.PinCode, 10);
+            if (pin != null && !pin.All(char.IsDigit)) return Fail(400, "PIN code must be digits only.");
+
             string emailLower = email.ToLower();
             if (!string.Equals(admin.Email, email, StringComparison.OrdinalIgnoreCase))
             {
                 if (await _context.Admins.AnyAsync(a => a.Id != id && a.Email != null && a.Email.ToLower() == emailLower && !a.IsDeleted))
                     return Fail(409, "Another admin already uses this email.");
-                if (await _context.Set<ApplicationUser>().AnyAsync(u => (u.Email != null && u.Email.ToLower() == emailLower) || (u.UserName != null && u.UserName.ToLower() == emailLower)))
-                    return Fail(409, "This email is already used by a portal user. Use a different email for the admin login.");
+                // A portal user's email is fine only when it is this admin's own linked login.
+                if (await _context.Set<ApplicationUser>().AnyAsync(u => u.Id != admin.IdentityUserId &&
+                        ((u.Email != null && u.Email.ToLower() == emailLower) || (u.UserName != null && u.UserName.ToLower() == emailLower))))
+                    return Fail(409, "This email is already used by another portal user. Use a different email for the admin login.");
             }
 
             admin.FirstName = first;
             admin.LastName = string.IsNullOrEmpty(last) ? null : last;
             admin.Email = email;
             admin.MobileNo = string.IsNullOrEmpty(mobile) ? null : mobile;
+            admin.Address = Clip(model.Address, 500);
+            admin.City = Clip(model.City, 100);
+            admin.State = Clip(model.State, 100);
+            admin.PinCode = pin;
             bool passwordChanged = password.Length > 0;
             if (passwordChanged) admin.PlainPassword = password;   // the admin login compares this column (existing behaviour)
             admin.UpdatedOn = DateTime.Now;
             await _context.SaveChangesAsync();
 
+            // Same person in public.users (an admin made from a portal user): keep that row in step.
+            int usersUpdated = await SyncUsersRowAsync(admin);
+
             _logger.LogInformation("Admin {Admin} updated by admin {By}{Pw}", admin.Id, me.Id, passwordChanged ? " (password changed)" : "");
             string who = admin.Id == me.Id ? "Your account" : $"{first}'s account";
+            string msg = passwordChanged ? $"{who} is updated. The new password works from the next login." : $"{who} is updated.";
+            if (usersUpdated > 0) msg += " The user record is updated too.";
+            return Ok(new { success = true, message = msg });
+        }
+
+        /// <summary>
+        /// Copies an admin's details to their row in public.users (matched by users.aspnetuserid =
+        /// "Admins"."IdentityUserId"; only admins made from a portal user have one). Empty address
+        /// fields keep what users already has. Returns the number of users rows changed.
+        /// </summary>
+        private async Task<int> SyncUsersRowAsync(Admin admin)
+        {
+            if (string.IsNullOrEmpty(admin.IdentityUserId) || admin.IdentityUserId.StartsWith("adm-")) return 0;
+            try
+            {
+                var conn = _context.Database.GetDbConnection();
+                int n = await conn.ExecuteAsync(@"
+                    UPDATE public.users SET
+                        firstname    = @first,
+                        lastname     = @last,
+                        emailid      = @email,
+                        mobileno     = COALESCE(@mobile, mobileno),
+                        addressline1 = COALESCE(@address, addressline1),
+                        cityname     = COALESCE(@city, cityname),
+                        pincode      = COALESCE(@pin, pincode),
+                        modifieddate = now()
+                    WHERE aspnetuserid = @identityId",
+                    new { first = admin.FirstName, last = admin.LastName, email = admin.Email, mobile = admin.MobileNo,
+                          address = admin.Address, city = admin.City, pin = admin.PinCode, identityId = admin.IdentityUserId });
+                if (n > 0 && !string.IsNullOrEmpty(admin.Email))
+                {
+                    // The linked login's e-mail (not its user name) follows too.
+                    await conn.ExecuteAsync(@"UPDATE public.aspnetusers SET email = @email WHERE id = @identityId",
+                        new { email = admin.Email, identityId = admin.IdentityUserId });
+                }
+                return n;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not copy admin {Admin} details to public.users", admin.Id);
+                return 0;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Make an admin from a portal user (User Management → user row → "Make admin")
+        // ------------------------------------------------------------------
+
+        public class FromUserDto
+        {
+            public int UserId { get; set; }
+            /// <summary>users.aspnetuserid of the row clicked, so a wrong id cannot pick another person.</summary>
+            public string? IdentityId { get; set; }
+            public string? Role { get; set; }
+            public bool IsSuperAdmin { get; set; }
+            /// <summary>Empty: keep the password the user logs in with today (users.password_).</summary>
+            public string? Password { get; set; }
+        }
+
+        private sealed class PortalUserRow
+        {
+            public int userid { get; set; }
+            public string? aspnetuserid { get; set; }
+            public string? firstname { get; set; }
+            public string? lastname { get; set; }
+            public string? emailid { get; set; }
+            public string? mobileno { get; set; }
+            public string? addressline1 { get; set; }
+            public string? cityname { get; set; }
+            public string? pincode { get; set; }
+            public string? photourl { get; set; }
+            public string? password_ { get; set; }
+            public string? username { get; set; }
+            public string? identityemail { get; set; }
+        }
+
+        /// <summary>The user's roles (aspnetuserroles) and the role to pre-select for the admin login.</summary>
+        [HttpGet("from-user/{userId:int}")]
+        public async Task<IActionResult> FromUserInfo(int userId, [FromQuery] string? identityId)
+        {
+            var (_, error) = await RequireSuperAdminAsync();
+            if (error != null) return error;
+
+            var u = await PortalUserAsync(userId, identityId);
+            if (u == null) return Fail(404, "User not found.");
+
+            var conn = _context.Database.GetDbConnection();
+            var userRoles = (await conn.QueryAsync<string>(@"
+                SELECT r.""Name"" FROM aspnetuserroles ur JOIN aspnetroles r ON r.id::text = ur.roleid::text
+                WHERE ur.userid::text = @id ORDER BY 1", new { id = u.aspnetuserid })).ToList();
+
+            var existing = await _context.Admins.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.IdentityUserId == u.aspnetuserid && !a.IsDeleted);
+            var roles = await RoleNamesAsync();
+            string suggested = userRoles.FirstOrDefault(r => roles.Contains(r) && r != DefaultRole) ?? DefaultRole;
+
             return Ok(new
             {
                 success = true,
-                message = passwordChanged ? $"{who} is updated. The new password works from the next login." : $"{who} is updated."
+                name = $"{u.firstname} {u.lastname}".Trim(),
+                email = LoginEmail(u),
+                userRoles,
+                roles,
+                suggestedRole = suggested,
+                roleColumn = await HasRoleColumnAsync(_context),
+                hasPassword = !string.IsNullOrEmpty(u.password_),
+                alreadyAdmin = existing != null
             });
+        }
+
+        [HttpPost("from-user")]
+        public async Task<IActionResult> CreateFromUser([FromBody] FromUserDto model)
+        {
+            var (me, error) = await RequireSuperAdminAsync();
+            if (error != null) return error;
+            if (model == null || model.UserId <= 0) return Fail(400, "Invalid request.");
+
+            var u = await PortalUserAsync(model.UserId, model.IdentityId);
+            if (u == null) return Fail(404, "User not found.");
+            if (await _context.Admins.AnyAsync(a => a.IdentityUserId == u.aspnetuserid && !a.IsDeleted))
+                return Fail(409, "This user already has an admin account. Change it in Admin accounts.");
+
+            string email = LoginEmail(u);
+            if (email.Length > 200 || !EmailPattern.IsMatch(email))
+                return Fail(400, "This user has no valid email. Add an email to the user first: the admin login uses it.");
+            string emailLower = email.ToLower();
+            if (await _context.Admins.AnyAsync(a => a.Email != null && a.Email.ToLower() == emailLower && !a.IsDeleted))
+                return Fail(409, "An admin with this email already exists.");
+
+            string password = model.Password ?? "";
+            if (password.Length > 0)
+            {
+                if (password.Length < 8 || password.Length > 100) return Fail(400, "The password must be 8 to 100 characters.");
+                if (!password.Any(char.IsLetter) || !password.Any(char.IsDigit)) return Fail(400, "The password must have letters and numbers.");
+            }
+            else
+            {
+                password = u.password_ ?? "";
+                if (password.Length == 0) return Fail(400, "This user has no saved password. Please set a password for the admin login.");
+            }
+
+            string role = string.IsNullOrWhiteSpace(model.Role) ? DefaultRole : model.Role.Trim();
+            if (!model.IsSuperAdmin)
+            {
+                if (!(await RoleNamesAsync()).Contains(role)) return Fail(400, "Choose a role from the list.");
+                if (role != DefaultRole && !await HasRoleColumnAsync(_context))
+                    return Fail(400, "To give a role other than Admin, run Data/Scripts/RunOnce_Update_2026_11_25.sql on the database first.");
+            }
+
+            string first = Clip(u.firstname, 100) ?? email.Split('@')[0];
+            string mobile = CleanMobile(u.mobileno);
+            var admin = new Admin
+            {
+                IdentityUserId = u.aspnetuserid!,   // same login as the users row
+                FirstName = first,
+                LastName = Clip(u.lastname, 100),
+                Email = email,
+                MobileNo = mobile.Length == 10 ? mobile : null,
+                Address = Clip(u.addressline1, 500),
+                City = Clip(u.cityname, 100),
+                PinCode = Clip(u.pincode, 10),
+                ProfileImage = Clip(u.photourl, 500),
+                PlainPassword = password,
+                IsSuperAdmin = model.IsSuperAdmin,
+                IsActive = true,
+                IsDeleted = false,
+                CreatedOn = DateTime.Now
+            };
+            _context.Admins.Add(admin);
+            await _context.SaveChangesAsync();
+            if (!model.IsSuperAdmin && role != DefaultRole) await SetRoleAsync(admin.Id, role);
+
+            _logger.LogInformation("Admin {NewAdmin} made from user {User} by admin {By}", admin.Id, u.userid, me!.Id);
+            return Ok(new
+            {
+                success = true,
+                id = admin.Id,
+                message = $"{first} is now an admin ({(model.IsSuperAdmin ? "Super admin" : role)}). From the next login, {email} opens the admin panel" +
+                          (string.IsNullOrEmpty(model.Password) ? " with the same password as before." : " with the new password.")
+            });
+        }
+
+        private async Task<PortalUserRow?> PortalUserAsync(int userId, string? identityId)
+        {
+            var conn = _context.Database.GetDbConnection();
+            var u = await conn.QueryFirstOrDefaultAsync<PortalUserRow>(@"
+                SELECT u.userid, u.aspnetuserid, u.firstname, u.lastname, u.emailid, u.mobileno, u.addressline1,
+                       u.cityname, u.pincode, u.photourl, u.password_, au.username, au.email AS identityemail
+                FROM public.users u
+                JOIN public.aspnetusers au ON au.id::text = u.aspnetuserid::text
+                WHERE u.userid = @userId", new { userId });
+            if (u == null || string.IsNullOrEmpty(u.aspnetuserid)) return null;
+            if (!string.IsNullOrEmpty(identityId) && identityId != u.aspnetuserid) return null;
+            return u;
+        }
+
+        /// <summary>The e-mail the admin login will use: users.emailid, else the login's e-mail, else a user name that is an e-mail.</summary>
+        private static string LoginEmail(PortalUserRow u)
+        {
+            foreach (var c in new[] { u.emailid, u.identityemail, u.username })
+            {
+                string v = (c ?? "").Trim();
+                if (EmailPattern.IsMatch(v)) return v;
+            }
+            return (u.emailid ?? "").Trim();
         }
 
         // ------------------------------------------------------------------

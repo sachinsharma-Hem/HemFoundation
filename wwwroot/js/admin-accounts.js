@@ -109,6 +109,12 @@
             $('aaLast').value = editing.lastName || '';
             $('aaEmail').value = editing.email || '';
             $('aaMobile').value = editing.mobile || '';
+            $('aaAddress').value = editing.address || '';
+            $('aaCity').value = editing.city || '';
+            $('aaState').value = editing.state || '';
+            $('aaPin').value = editing.pinCode || '';
+            $('aaMoreCol').hidden = false;
+            $('aaLinkedHint').hidden = !editing.linkedToUser;
             $('aaPwLabel').textContent = 'New password';
             $('aaPwReq').hidden = true;
             pw.required = false;
@@ -118,6 +124,7 @@
             $('aaSave').innerHTML = '<i class="bi bi-check2 me-1"></i> Save changes';
         } else {
             $('aaFormTitle').innerHTML = '<i class="bi bi-person-plus text-primary me-1"></i> New admin';
+            $('aaMoreCol').hidden = true;
             $('aaPwLabel').textContent = 'Password';
             $('aaPwReq').hidden = false;
             pw.required = true;
@@ -144,6 +151,7 @@
     $('aaCancel').addEventListener('click', function () { showForm(false); });
     $('aaSuper').addEventListener('change', function () { $('aaRole').disabled = this.checked; });
     $('aaMobile').addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 10); });
+    $('aaPin').addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 6); });
     $('aaShowPw').addEventListener('click', function () {
         var pw = $('aaPassword'); pw.type = pw.type === 'password' ? 'text' : 'password';
         this.innerHTML = pw.type === 'password' ? '<i class="bi bi-eye"></i>' : '<i class="bi bi-eye-slash"></i>';
@@ -164,7 +172,8 @@
         var call = editing
             ? api('PUT', '/' + editing.id, {
                 firstName: $('aaFirst').value, lastName: $('aaLast').value, email: $('aaEmail').value, mobile: $('aaMobile').value,
-                newPassword: $('aaPassword').value
+                newPassword: $('aaPassword').value,
+                address: $('aaAddress').value, city: $('aaCity').value, state: $('aaState').value, pinCode: $('aaPin').value
             })
             : api('POST', '', {
                 firstName: $('aaFirst').value, lastName: $('aaLast').value, email: $('aaEmail').value, mobile: $('aaMobile').value,
@@ -192,5 +201,80 @@
                 .then(function (j) { toast('success', j.message); load(); })
                 .catch(function (ex) { toast('error', ex.message); load(); });
         }
+    });
+})();
+
+
+/* User Management → user row → "Make admin" (api/admin-accounts/from-user). */
+(function () {
+    'use strict';
+
+    var API = '/api/admin-accounts/from-user';
+    var modalEl = document.getElementById('makeAdminModal');
+    if (!modalEl) return;
+    var $ = function (id) { return document.getElementById(id); };
+    var current = null, onDone = null;
+
+    function esc(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    function call(method, url, body) {
+        var opts = { method: method, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } };
+        if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+        return fetch(url, opts).then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (j) {
+                if (!r.ok || j.success === false) throw new Error(j.message || 'Something went wrong. Please try again.');
+                return j;
+            });
+        });
+    }
+    function showError(msg) { var e = $('maError'); e.textContent = msg; e.hidden = !msg; }
+
+    window.hfMakeAdmin = function (user, done) {
+        current = user; onDone = done;
+        $('maInfo').textContent = 'Loading…';
+        $('maFields').hidden = true; $('maSave').disabled = true; showError('');
+        $('maForm').reset();
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+        call('GET', API + '/' + encodeURIComponent(user.id) + '?identityId=' + encodeURIComponent(user.identityId || ''))
+            .then(function (j) {
+                var roles = j.userRoles && j.userRoles.length ? j.userRoles.map(esc).join(', ') : 'none';
+                $('maInfo').innerHTML = '<div class="fw-semibold text-dark">' + esc(j.name) + '</div>' +
+                    '<div>Admin login email: <b>' + esc(j.email || '—') + '</b></div>' +
+                    '<div>Portal roles today: ' + roles + '</div>';
+                if (j.alreadyAdmin) { showError('This user already has an admin account. Change it in Admin accounts.'); return; }
+                $('maRole').innerHTML = j.roles.map(function (r) {
+                    var disabled = r !== 'Admin' && !j.roleColumn;
+                    return '<option value="' + esc(r) + '"' + (r === j.suggestedRole ? ' selected' : '') + (disabled ? ' disabled' : '') + '>' + esc(r) + '</option>';
+                }).join('');
+                $('maPwHint').textContent = j.hasPassword
+                    ? 'Leave empty to keep the password they use today.'
+                    : 'This user has no saved password: please set one (8+ characters, letters and numbers).';
+                $('maFields').hidden = false; $('maSave').disabled = false;
+            })
+            .catch(function (ex) { $('maInfo').textContent = ''; showError(ex.message); });
+    };
+
+    $('maSuper').addEventListener('change', function () { $('maRole').disabled = this.checked; });
+
+    $('maForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!current) return;
+        showError('');
+        var btn = $('maSave'); btn.disabled = true;
+        call('POST', API, {
+            userId: current.id, identityId: current.identityId, role: $('maRole').value,
+            isSuperAdmin: $('maSuper').checked, password: $('maPassword').value
+        }).then(function (j) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            if (window.Swal) Swal.fire({ icon: 'success', title: 'Done', text: j.message });
+            else alert(j.message);
+            if (onDone) onDone();
+        }).catch(function (ex) {
+            showError(ex.message); btn.disabled = false;
+        });
     });
 })();

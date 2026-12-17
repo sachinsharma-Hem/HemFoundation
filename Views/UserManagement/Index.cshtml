@@ -531,6 +531,19 @@
                                     <button class="btn btn-outline-secondary" type="button" id="aaGenPw" title="Make a strong password"><i class="bi bi-magic"></i></button>
                                 </div>
                                 <div class="form-text" id="aaPwHint">Share it with the person safely; they log in with the email and this password.</div></div>
+                            <div class="col-12" id="aaMoreCol" hidden>
+                                <div class="row g-3">
+                                    <div class="col-md-6"><label class="form-label small fw-bold" for="aaAddress">Address</label>
+                                        <input type="text" class="form-control" id="aaAddress" maxlength="500"></div>
+                                    <div class="col-md-2 col-6"><label class="form-label small fw-bold" for="aaCity">City</label>
+                                        <input type="text" class="form-control" id="aaCity" maxlength="100"></div>
+                                    <div class="col-md-2 col-6"><label class="form-label small fw-bold" for="aaState">State</label>
+                                        <input type="text" class="form-control" id="aaState" maxlength="100"></div>
+                                    <div class="col-md-2"><label class="form-label small fw-bold" for="aaPin">PIN code</label>
+                                        <input type="text" class="form-control" id="aaPin" maxlength="6" inputmode="numeric"></div>
+                                </div>
+                                <div class="form-text" id="aaLinkedHint" hidden><i class="bi bi-link-45deg"></i> This admin was a portal user: name, email, mobile, address, city and PIN code are saved in the user record (users) too.</div>
+                            </div>
                             <div class="col-md-6" id="aaRoleCol"><label class="form-label small fw-bold" for="aaRole">Role</label>
                                 <select class="form-select" id="aaRole"></select>
                                 <div class="form-check form-switch mt-2">
@@ -559,6 +572,41 @@
                 </div>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- Make a portal user an admin (User Management row → "Make admin") -->
+<div class="modal fade" id="makeAdminModal" tabindex="-1" aria-labelledby="makeAdminTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content border-0 rounded-4" id="maForm" novalidate autocomplete="off">
+            <div class="modal-header border-0 px-4 py-3" style="background:linear-gradient(90deg,#4B2E83,#6c3fb0);color:#fff">
+                <h5 class="modal-title fw-bold mb-0" id="makeAdminTitle"><i class="bi bi-person-badge me-2"></i>Make admin</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body px-4">
+                <div id="maInfo" class="mb-3 small text-muted">Loading…</div>
+                <div id="maFields" hidden>
+                    <label class="form-label small fw-bold" for="maRole">Admin panel role</label>
+                    <select class="form-select" id="maRole"></select>
+                    <div class="form-text">Menus come from Role Management → Rights for this role.</div>
+                    <div class="form-check form-switch mt-2">
+                        <input class="form-check-input" type="checkbox" role="switch" id="maSuper">
+                        <label class="form-check-label small" for="maSuper">Super admin – sees every menu and can manage admins</label>
+                    </div>
+                    <label class="form-label small fw-bold mt-3" for="maPassword">Password for the admin login</label>
+                    <input type="text" class="form-control" id="maPassword" maxlength="100" autocomplete="new-password">
+                    <div class="form-text" id="maPwHint">Leave empty to keep the password they use today.</div>
+                    <div class="alert alert-warning small py-2 mt-3 mb-0">
+                        <i class="bi bi-exclamation-triangle me-1"></i>From the next login this person opens the <b>admin panel</b> instead of their portal dashboard. Their user record is kept.
+                    </div>
+                </div>
+                <div id="maError" class="alert alert-danger small py-2 mt-3 mb-0" hidden></div>
+            </div>
+            <div class="modal-footer border-0 px-4 pb-4 pt-0">
+                <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-success rounded-pill px-4" id="maSave" disabled><i class="bi bi-check2 me-1"></i> Make admin</button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -1078,6 +1126,27 @@
                                 </button>
 
 
+                                <!-- Make admin (super admin only; the server checks). Not on admin rows. -->
+                                ${(u.isAdminRow || u.hasAdminAccount) ? `<span class="btn btn-sm btn-success rounded-2 p-1 d-inline-flex align-items-center justify-content-center"
+                                        style="width: 32px; height: 32px; cursor: default;"
+                                        title="${u.isAdminRow ? 'Admin account' : 'Has an admin account (logs in to the admin panel)'}">
+                                    <i class="bi bi-person-badge-fill" style="font-size: 12px;"></i>
+                                </span>` : `<button type="button"
+                                        class="btn btn-sm btn-outline-success rounded-2 p-1"
+                                        style="
+                                            width: 32px;
+                                            height: 32px;
+                                        "
+                                        onclick="openMakeAdminByIndex(${actualIndex})"
+                                        title="Make admin (admin panel login)">
+
+                                    <i class="bi bi-person-badge"
+                                       style="font-size: 12px;">
+                                    </i>
+
+                                </button>`}
+
+
                                 <!-- Delete -->
                                 <button type="button"
                                         class="btn btn-sm btn-outline-danger rounded-2 p-1"
@@ -1252,6 +1321,12 @@
         // =========================================================
         // USER DELETION
         // =========================================================
+
+        function openMakeAdminByIndex(index) {
+            const user = filteredMasterUsers[index];
+            if (!user) return;
+            if (window.hfMakeAdmin) window.hfMakeAdmin(user, function () { if (typeof loadMasterUsers === 'function') loadMasterUsers(); });
+        }
 
         function deleteUserByIndex(index) {
 

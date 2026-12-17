@@ -51,6 +51,20 @@
                 var adminUser = await _context.Admins
                     .FirstOrDefaultAsync(a => (a.Email == username || a.IdentityUserId == username) && a.IsActive && !a.IsDeleted);
 
+                // An admin made from a portal user shares that user's login (IdentityUserId = aspnetusers.id),
+                // so the old user name (or a differently cased e-mail) opens the admin panel too.
+                if (adminUser == null)
+                {
+                    string lower = username.ToLower();
+                    var linkedIdentityId = await _context.Set<HemFoundation.Models.Identity.ApplicationUser>()
+                        .Where(u => (u.UserName != null && u.UserName.ToLower() == lower) || (u.Email != null && u.Email.ToLower() == lower))
+                        .Select(u => u.Id)
+                        .FirstOrDefaultAsync();
+                    if (linkedIdentityId != null)
+                        adminUser = await _context.Admins
+                            .FirstOrDefaultAsync(a => a.IdentityUserId == linkedIdentityId && a.IsActive && !a.IsDeleted);
+                }
+
                 if (adminUser != null)
                 {
                     if (adminUser.PlainPassword != model.Password)

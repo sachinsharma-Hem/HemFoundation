@@ -115,12 +115,24 @@ namespace HemFoundation.Controllers.Api
                     })
                     .ToListAsync();
 
+                // Admin accounts: rows of hf_view_users that come from "Admins" (userid = "Admins"."Id" and the same
+                // login id) and users who already have an admin account. Neither gets "Make admin".
+                var identityIds = rows.Select(r => r.identityId).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
+                var adminLogins = await _context.Admins.AsNoTracking()
+                    .Where(a => !a.IsDeleted && identityIds.Contains(a.IdentityUserId))
+                    .Select(a => new { a.Id, a.IdentityUserId })
+                    .ToListAsync();
+                var adminRowKeys = adminLogins.Select(a => a.Id + "|" + a.IdentityUserId).ToHashSet();
+                var hasAdminLogin = adminLogins.Select(a => a.IdentityUserId).ToHashSet();
+
                 var items = rows.Select(u => new
                 {
                     u.id, u.identityId, u.userCode, u.username, u.fullName, u.email, u.phoneNumber,
                     u.password, u.portalName, city = "-", state = "-", u.address, u.pincode,
                     createdDate = u.createdDate.HasValue ? u.createdDate.Value.ToString("dd MMM yyyy, hh:mm tt") : "-",
-                    u.isActive
+                    u.isActive,
+                    isAdminRow = adminRowKeys.Contains(u.id + "|" + u.identityId),
+                    hasAdminAccount = hasAdminLogin.Contains(u.identityId)
                 });
 
                 // Role badges: counted in the database across all users, kept for 2 minutes.
