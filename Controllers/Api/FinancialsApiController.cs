@@ -1,31 +1,40 @@
 ﻿using HemFoundation.Data;
 using HemFoundation.Models.Entities;
+using HemFoundation.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using PuppeteerSharp;
-using PuppeteerSharp.Media;
-using System.Security.Claims;
+using PdfSharpCore.Drawing;
 using PdfSharpCore.Pdf;
 using PdfSharpCore.Pdf.IO;
-using PdfSharpCore.Drawing;
+using PuppeteerSharp;
+using PuppeteerSharp.Media;
+using System.Net;
+using System.Security.Claims;
+using System.Text.RegularExpressions;
 
 namespace HemFoundation.Controllers.Api
 {
-    [Authorize]
+   
     [Route("api/financials")]
     [ApiController]
     public class FinancialsApiController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
         private readonly IWebHostEnvironment _env;
-        private static IConfiguration? _configuration;
+        private readonly IConfiguration _configuration;
+        private readonly IFileStorageService _fileStorageService;
 
-        public FinancialsApiController(ApplicationDbContext context, IWebHostEnvironment env, IConfiguration configuration)
+        public FinancialsApiController(
+            ApplicationDbContext context,
+            IWebHostEnvironment env,
+            IConfiguration configuration,
+            IFileStorageService fileStorageService)
         {
             _context = context;
             _env = env;
             _configuration = configuration;
+            _fileStorageService = fileStorageService;
         }
 
         private async Task<long> GetAffiliateId()
@@ -49,49 +58,65 @@ namespace HemFoundation.Controllers.Api
         }
 
         [HttpPost("admin/save-org")]
+        [RequestSizeLimit(20 * 1024 * 1024)]
         public async Task<IActionResult> SaveOrganization([FromForm] OrganizationDto dto)
         {
-            string? logoPath = null;
-            if (dto.LogoFile != null && dto.LogoFile.Length > 0)
+            try
             {
-                var folder = Path.Combine(_env.WebRootPath, "uploads", "logos");
-                if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
-
-                var fileName = Guid.NewGuid().ToString() + "_" + dto.LogoFile.FileName;
-                var path = Path.Combine(folder, fileName);
-                using (var fs = new FileStream(path, FileMode.Create))
+                string? logoPath = null;
+                if (dto.LogoFile != null && dto.LogoFile.Length > 0)
                 {
-                    await dto.LogoFile.CopyToAsync(fs);
+                    var ext = Path.GetExtension(dto.LogoFile.FileName).ToLowerInvariant();
+                    string[] allowedLogoExts = [".jpg", ".jpeg", ".png", ".webp"];
+                    if (!allowedLogoExts.Contains(ext))
+                    {
+                        return BadRequest(new { success = false, message = "Only .jpg, .jpeg, .png, and .webp logo files are allowed." });
+                    }
+
+                    var uploadResult = await _fileStorageService.UploadAsync(dto.LogoFile, "Uploads/Logos");
+                    if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
+                    {
+                        return StatusCode(500, new { success = false, message = "Failed to upload organization logo." });
+                    }
+
+                    logoPath = uploadResult.filePath;
                 }
-                logoPath = "/uploads/logos/" + fileName;
-            }
 
-            if (dto.Id > 0)
-            {
-                var org = await _context.OrganizationMasters.FindAsync(dto.Id);
-                if (org == null) return NotFound(new { success = false, message = "Organization not found" });
-
-                org.OrgName = dto.OrgName;
-                org.Address = dto.Address;
-                org.IsActive = dto.IsActive;
-                if (!string.IsNullOrEmpty(logoPath)) org.LogoUrl = logoPath;
-                org.ModifiedDate = DateTime.UtcNow;
-            }
-            else
-            {
-                var org = new OrganizationMaster
+                if (dto.Id > 0)
                 {
-                    OrgName = dto.OrgName,
-                    Address = dto.Address,
-                    LogoUrl = logoPath,
-                    IsActive = dto.IsActive,
-                    CreatedDate = DateTime.UtcNow
-                };
-                _context.OrganizationMasters.Add(org);
-            }
+                    var org = await _context.OrganizationMasters.FindAsync(dto.Id);
+                    if (org == null) return NotFound(new { success = false, message = "Organization not found" });
 
-            await _context.SaveChangesAsync();
-            return Ok(new { success = true, message = "Organization saved successfully." });
+                    org.OrgName = dto.OrgName;
+                    org.Address = dto.Address;
+                    org.IsActive = dto.IsActive;
+                    if (!string.IsNullOrEmpty(logoPath)) org.LogoUrl = logoPath;
+                    org.ModifiedDate = DateTime.UtcNow;
+                }
+                else
+                {
+                    var org = new OrganizationMaster
+                    {
+                        OrgName = dto.OrgName,
+                        Address = dto.Address,
+                        LogoUrl = logoPath,
+                        IsActive = dto.IsActive,
+                        CreatedDate = DateTime.UtcNow
+                    };
+                    _context.OrganizationMasters.Add(org);
+                }
+
+                await _context.SaveChangesAsync();
+                return Ok(new { success = true, message = "Organization saved successfully." });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+            catch
+            {
+                return StatusCode(500, new { success = false, message = "Unable to save organization." });
+            }
         }
 
         [HttpDelete("admin/delete-org/{id}")]
@@ -200,7 +225,7 @@ namespace HemFoundation.Controllers.Api
             var bill = await _context.MonthlyBills.FindAsync(dto.BillId);
             if (bill == null) return NotFound(new { success = false, message = "Bill not found" });
 
-            bill.Status = dto.Status; 
+            bill.Status = dto.Status;
             bill.AdminRemarks = dto.AdminRemarks;
             bill.ModifiedDate = DateTime.UtcNow;
 
@@ -287,22 +312,13 @@ namespace HemFoundation.Controllers.Api
         }
 
         [HttpPost("generate-monthly-bill")]
-        public async Task<IActionResult> GenerateMonthlyBill(
-    [FromBody] BillPayloadDto model)
+        public async Task<IActionResult> GenerateMonthlyBill([FromBody] BillPayloadDto model)
         {
             try
             {
-                var userId =
-                    User.FindFirstValue(ClaimTypes.NameIdentifier);
-
-                var affiliate =
-                    await _context.Users
-                        .FirstOrDefaultAsync(x =>
-                            x.AspNetUserID == userId);
-
-                var org =
-                    await _context.OrganizationMasters
-                        .FindAsync(model.OrganizationId);
+                var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                var affiliate = await _context.Users.FirstOrDefaultAsync(x => x.AspNetUserID == userId);
+                var org = await _context.OrganizationMasters.FindAsync(model.OrganizationId);
 
                 if (affiliate == null || org == null)
                 {
@@ -315,19 +331,12 @@ namespace HemFoundation.Controllers.Api
 
                 long affId = affiliate.UserID;
 
-                var bankDetail =
-                    await _context.AffiliateBankDetails
-                        .FirstOrDefaultAsync(
-                            b => b.AffiliateId == affId);
+                var bankDetail = await _context.AffiliateBankDetails
+                    .FirstOrDefaultAsync(b => b.AffiliateId == affId);
 
                 if (bankDetail == null)
                 {
-                    bankDetail =
-                        new AffiliateBankDetail
-                        {
-                            AffiliateId = affId
-                        };
-
+                    bankDetail = new AffiliateBankDetail { AffiliateId = affId };
                     _context.AffiliateBankDetails.Add(bankDetail);
                 }
 
@@ -337,17 +346,13 @@ namespace HemFoundation.Controllers.Api
                 bankDetail.IFSC = model.IFSC;
                 bankDetail.PAN = model.PAN;
 
-                MonthlyBill bill;
+                MonthlyBill? bill;
 
-                if (model.BillId.HasValue &&
-                    model.BillId > 0)
+                if (model.BillId.HasValue && model.BillId > 0)
                 {
-                    bill =
-                        await _context.MonthlyBills
-                            .FindAsync(model.BillId.Value);
+                    bill = await _context.MonthlyBills.FindAsync(model.BillId.Value);
 
-                    if (bill == null ||
-                        bill.Status != "Generated")
+                    if (bill == null || bill.Status != "Generated")
                     {
                         return BadRequest(new
                         {
@@ -356,75 +361,38 @@ namespace HemFoundation.Controllers.Api
                         });
                     }
 
-                    bill.OrganizationId =
-                        model.OrganizationId;
+                    bill.OrganizationId = model.OrganizationId;
+                    bill.BillDate = model.BillDate;
+                    bill.Particulars = model.Particulars;
+                    bill.TotalAmount = model.TotalAmount;
+                    bill.AmountInWords = model.AmountInWords;
+                    bill.ModifiedDate = DateTime.UtcNow;
 
-                    bill.BillDate =
-                        model.BillDate;
-
-                    bill.Particulars =
-                        model.Particulars;
-
-                    bill.TotalAmount =
-                        model.TotalAmount;
-
-                    bill.AmountInWords =
-                        model.AmountInWords;
-
-                    bill.ModifiedDate =
-                        DateTime.UtcNow;
-
-                    var oldItems =
-                        _context.MonthlyBillItems
-                            .Where(i =>
-                                i.MonthlyBillId == bill.Id);
-
-                    _context.MonthlyBillItems
-                        .RemoveRange(oldItems);
+                    var oldItems = _context.MonthlyBillItems.Where(i => i.MonthlyBillId == bill.Id);
+                    _context.MonthlyBillItems.RemoveRange(oldItems);
                 }
                 else
                 {
-                    var lastBill =
-                        await _context.MonthlyBills
-                            .OrderByDescending(b => b.Id)
-                            .FirstOrDefaultAsync();
+                    var lastBill = await _context.MonthlyBills
+                        .OrderByDescending(b => b.Id)
+                        .FirstOrDefaultAsync();
 
-                    int nextNumber =
-                        lastBill != null &&
-                        int.TryParse(
-                            lastBill.BillNumber,
-                            out var parsedNum)
-                            ? parsedNum + 1
-                            : 1;
+                    int nextNumber = lastBill != null && int.TryParse(lastBill.BillNumber, out var parsedNum)
+                        ? parsedNum + 1
+                        : 1;
 
-                    bill =
-                        new MonthlyBill
-                        {
-                            AffiliateId = affId,
-
-                            BillNumber =
-                                nextNumber.ToString("D4"),
-
-                            OrganizationId =
-                                model.OrganizationId,
-
-                            BillDate =
-                                model.BillDate,
-
-                            Particulars =
-                                model.Particulars,
-
-                            TotalAmount =
-                                model.TotalAmount,
-
-                            AmountInWords =
-                                model.AmountInWords,
-
-                            Status = "Generated",
-
-                            CreatedDate =
-                                DateTime.UtcNow
-                        };
+                    bill = new MonthlyBill
+                    {
+                        AffiliateId = affId,
+                        BillNumber = nextNumber.ToString("D4"),
+                        OrganizationId = model.OrganizationId,
+                        BillDate = model.BillDate,
+                        Particulars = model.Particulars,
+                        TotalAmount = model.TotalAmount,
+                        AmountInWords = model.AmountInWords,
+                        Status = "Generated",
+                        CreatedDate = DateTime.UtcNow
+                    };
 
                     _context.MonthlyBills.Add(bill);
                 }
@@ -433,36 +401,20 @@ namespace HemFoundation.Controllers.Api
 
                 foreach (var item in model.Items)
                 {
-                    _context.MonthlyBillItems.Add(
-                        new MonthlyBillItem
-                        {
-                            MonthlyBillId = bill.Id,
-                            Description = item.Description,
-                            Amount = item.Amount
-                        });
+                    _context.MonthlyBillItems.Add(new MonthlyBillItem
+                    {
+                        MonthlyBillId = bill.Id,
+                        Description = item.Description,
+                        Amount = item.Amount
+                    });
                 }
 
                 await _context.SaveChangesAsync();
 
-                // =====================================================
-                // PDF GENERATION
-                // =====================================================
-
-                string pdfUrl =
-                    await GeneratePdfAsync(
-                        bill,
-                        affiliate,
-                        org,
-                        bankDetail,
-                        model.Items
-                    );
-
-                bill.GeneratedPdfUrl =
-                    pdfUrl;
-
+                string pdfUrl = await GeneratePdfAsync(bill, affiliate, org, bankDetail, model.Items);
+                bill.GeneratedPdfUrl = pdfUrl;
                 await _context.SaveChangesAsync();
 
-                // Notify the admin team (once per bill; editing the same bill again does not repeat it)
                 string affName = HemFoundation.Services.Notifications.AdminAlerts.Name(affiliate.FirstName, affiliate.LastName, "Affiliate " + affId);
                 await HemFoundation.Services.Notifications.AdminAlerts.SendAsync(HttpContext, "affiliate_bill",
                     $"affiliate-bill:{bill.Id}:generated",
@@ -479,26 +431,19 @@ namespace HemFoundation.Controllers.Api
             }
             catch (Exception ex)
             {
-                Console.WriteLine(
-                    "GENERATE MONTHLY BILL ERROR:"
-                );
-
-                Console.WriteLine(
-                    ex.ToString()
-                );
+                Console.WriteLine("GENERATE MONTHLY BILL ERROR:");
+                Console.WriteLine(ex.ToString());
 
                 return StatusCode(500, new
                 {
                     success = false,
-                    message = ex.Message,
-                    innerMessage =
-                        ex.InnerException?.Message
+                    message = "Unable to generate monthly bill."
                 });
             }
         }
 
-
         [HttpPost("upload-signed-bill")]
+        [RequestSizeLimit(50 * 1024 * 1024)]
         public async Task<IActionResult> UploadSignedBill([FromForm] int billId, [FromForm] IFormFile signedFile)
         {
             var bill = await _context.MonthlyBills.FindAsync(billId);
@@ -510,57 +455,22 @@ namespace HemFoundation.Controllers.Api
                 return BadRequest(new { success = false, message = "Please select a valid PDF file." });
             }
 
+            var extension = Path.GetExtension(signedFile.FileName).ToLowerInvariant();
+            if (extension != ".pdf")
+            {
+                return BadRequest(new { success = false, message = "Only valid PDF (.pdf) files are allowed." });
+            }
+
             try
             {
-                var uploadUrl = _configuration["FileSettings:InHouseUploadUrl"];
-                var apiKey = _configuration["FileSettings:ApiKey"];
-
-                if (string.IsNullOrEmpty(uploadUrl))
+                // Upload via hardened InHouseFileStorageService (includes magic-byte check, HMAC, domain/IP, and SSL fail-open)
+                var uploadResult = await _fileStorageService.UploadAsync(signedFile, "Uploads/SignedBills");
+                if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
                 {
-                    return StatusCode(500, new { success = false, message = "InHouseUploadUrl configuration is missing." });
+                    return StatusCode(500, new { success = false, message = "Failed to upload file to central server." });
                 }
 
-                using var httpClient = new HttpClient();
-                using var formData = new MultipartFormDataContent();
-
-                using var stream = signedFile.OpenReadStream();
-                using var streamContent = new StreamContent(stream);
-
-                formData.Add(streamContent, "file", signedFile.FileName);
-
-                if (!string.IsNullOrEmpty(apiKey))
-                {
-                    httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
-                }
-
-                var response = await httpClient.PostAsync(uploadUrl, formData);
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    var errorResponse = await response.Content.ReadAsStringAsync();
-                    return StatusCode(500, new { success = false, message = "Failed to upload file to central server.", details = errorResponse });
-                }
-
-                var resultJson = await response.Content.ReadAsStringAsync();
-
-                using var doc = System.Text.Json.JsonDocument.Parse(resultJson);
-                var root = doc.RootElement;
-
-                string savedPath = string.Empty;
-                if (root.TryGetProperty("filePath", out var pathProp))
-                {
-                    savedPath = pathProp.GetString();
-                }
-                else if (root.TryGetProperty("url", out var urlProp))
-                {
-                    savedPath = urlProp.GetString();
-                }
-                else
-                {
-                    savedPath = "/uploads/signed_bills/" + signedFile.FileName;
-                }
-
-                bill.SignedPdfUrl = savedPath;
+                bill.SignedPdfUrl = uploadResult.filePath;
                 bill.Status = "Uploaded";
                 bill.ModifiedDate = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
@@ -575,177 +485,118 @@ namespace HemFoundation.Controllers.Api
 
                 return Ok(new { success = true, message = "Signed bill uploaded successfully!" });
             }
-            catch (Exception ex)
+            catch (InvalidOperationException ex)
             {
-                return StatusCode(500, new { success = false, message = "An error occurred while uploading the file.", error = ex.Message });
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+            catch
+            {
+                return StatusCode(500, new { success = false, message = "An error occurred while uploading the file." });
             }
         }
 
         private async Task<string> GeneratePdfAsync(
-           MonthlyBill bill,
-           Users aff,
-           OrganizationMaster org,
-           AffiliateBankDetail bank,
-           List<BillItemDto> items)
+            MonthlyBill bill,
+            Users aff,
+            OrganizationMaster org,
+            AffiliateBankDetail bank,
+            List<BillItemDto> items)
         {
-            try
+            string itemRows = "";
+
+            if (items != null && items.Count > 0)
             {
-                string itemRows = "";
-
-                if (items != null && items.Count > 0)
+                for (int i = 0; i < items.Count; i++)
                 {
-                    for (int i = 0; i < items.Count; i++)
-                    {
-                        string description = items[i].Description ?? "";
-                        decimal amount = items[i].Amount;
+                    string description = items[i].Description ?? "";
+                    decimal amount = items[i].Amount;
 
-                        itemRows += $@"
-                    <tr style='border-bottom: 1px solid #e0e0e0;'>
-                        <td style='padding: 12px 15px; text-align: center; color: #555;'>
-                            {i + 1}
-                        </td>
-
-                        <td style='padding: 12px 15px; color: #333;'>
-                            {System.Net.WebUtility.HtmlEncode(description)}
-                        </td>
-
-                        <td style='padding: 12px 15px; text-align: right; color: #333; font-weight: 500;'>
-                            ₹{amount:0.00}
-                        </td>
-                    </tr>";
-                    }
-                }
-                else
-                {
-                    itemRows = @"
-                <tr>
-                    <td colspan='3'
-                        style='padding: 20px; text-align: center; color: #777;'>
-                        No items available
+                    itemRows += $@"
+                <tr style='border-bottom: 1px solid #e0e0e0;'>
+                    <td style='padding: 12px 15px; text-align: center; color: #555;'>
+                        {i + 1}
+                    </td>
+                    <td style='padding: 12px 15px; color: #333;'>
+                        {WebUtility.HtmlEncode(description)}
+                    </td>
+                    <td style='padding: 12px 15px; text-align: right; color: #333; font-weight: 500;'>
+                        ₹{amount:0.00}
                     </td>
                 </tr>";
                 }
+            }
+            else
+            {
+                itemRows = @"
+            <tr>
+                <td colspan='3' style='padding: 20px; text-align: center; color: #777;'>
+                    No items available
+                </td>
+            </tr>";
+            }
 
-                string orgName = org?.OrgName ?? "Organization";
-                string orgAddress = org?.Address ?? "";
+            string orgName = org?.OrgName ?? "Organization";
+            string orgAddress = org?.Address ?? "";
 
-                string firstName = aff?.FirstName ?? "";
-                string lastName = aff?.LastName ?? "";
+            string affiliateName = $"{aff?.FirstName ?? ""} {aff?.LastName ?? ""}".Trim();
+            if (string.IsNullOrWhiteSpace(affiliateName)) affiliateName = "Affiliate";
 
-                string affiliateName =
-                    $"{firstName} {lastName}".Trim();
+            string affiliateAddress = string.IsNullOrWhiteSpace(aff?.AddressLine1) ? "Address not available" : aff.AddressLine1;
+            string mobile = string.IsNullOrWhiteSpace(aff?.MobileNo) ? "N/A" : aff.MobileNo;
+            string email = string.IsNullOrWhiteSpace(aff?.EmailID) ? "N/A" : aff.EmailID;
 
-                if (string.IsNullOrWhiteSpace(affiliateName))
+            string accountName = bank?.AccountName ?? "N/A";
+            string accountNumber = bank?.AccountNumber ?? "N/A";
+            string bankName = bank?.BankName ?? "N/A";
+            string ifsc = bank?.IFSC ?? "N/A";
+            string pan = bank?.PAN ?? "N/A";
+
+            string particulars = bill?.Particulars ?? "";
+            string amountInWords = bill?.AmountInWords ?? "Zero";
+            string billNumber = bill?.BillNumber ?? "N/A";
+
+            string base64Logo = "";
+            if (org != null && !string.IsNullOrWhiteSpace(org.LogoUrl))
+            {
+                try
                 {
-                    affiliateName = "Affiliate";
-                }
+                    byte[]? imageArray = null;
+                    string ext = Path.GetExtension(org.LogoUrl).Replace(".", "").ToLowerInvariant();
+                    if (string.IsNullOrWhiteSpace(ext)) ext = "png";
 
-                string affiliateAddress =
-                    string.IsNullOrWhiteSpace(aff?.AddressLine1)
-                        ? "Address not available"
-                        : aff.AddressLine1;
+                    // Check local wwwroot first (for legacy logos), otherwise download via InHouseFileStorageService
+                    string relativeLogoPath = org.LogoUrl.TrimStart('/').Replace("/", Path.DirectorySeparatorChar.ToString());
+                    string physicalPath = Path.Combine(_env.WebRootPath, relativeLogoPath);
 
-                string mobile =
-                    string.IsNullOrWhiteSpace(aff?.MobileNo)
-                        ? "N/A"
-                        : aff.MobileNo;
-
-                string email =
-                    string.IsNullOrWhiteSpace(aff?.EmailID)
-                        ? "N/A"
-                        : aff.EmailID;
-
-                string accountName =
-                    bank?.AccountName ?? "N/A";
-
-                string accountNumber =
-                    bank?.AccountNumber ?? "N/A";
-
-                string bankName =
-                    bank?.BankName ?? "N/A";
-
-                string ifsc =
-                    bank?.IFSC ?? "N/A";
-
-                string pan =
-                    bank?.PAN ?? "N/A";
-
-                string particulars =
-                    bill?.Particulars ?? "";
-
-                string amountInWords =
-                    bill?.AmountInWords ?? "Zero";
-
-                string billNumber =
-                    bill?.BillNumber ?? "N/A";
-
-                string base64Logo = "";
-
-                if (org != null && !string.IsNullOrWhiteSpace(org.LogoUrl))
-                {
-                    try
+                    if (System.IO.File.Exists(physicalPath))
                     {
-                        string relativeLogoPath =
-                            org.LogoUrl.TrimStart('/')
-                                    .Replace("/", Path.DirectorySeparatorChar.ToString());
-
-                        string physicalPath =
-                            Path.Combine(
-                                _env.WebRootPath,
-                                relativeLogoPath
-                            );
-
-                        if (System.IO.File.Exists(physicalPath))
+                        imageArray = await System.IO.File.ReadAllBytesAsync(physicalPath);
+                    }
+                    else
+                    {
+                        var downloadedLogo = await _fileStorageService.DownloadAsync(org.LogoUrl);
+                        if (downloadedLogo != null && downloadedLogo.FileBytes.Length > 0)
                         {
-                            byte[] imageArray =
-                                await System.IO.File.ReadAllBytesAsync(physicalPath);
-
-                            string ext =
-                                Path.GetExtension(physicalPath)
-                                    .Replace(".", "")
-                                    .ToLowerInvariant();
-
-                            if (string.IsNullOrWhiteSpace(ext))
-                            {
-                                ext = "png";
-                            }
-
-                            base64Logo =
-                                $"data:image/{ext};base64,{Convert.ToBase64String(imageArray)}";
+                            imageArray = downloadedLogo.FileBytes;
                         }
                     }
-                    catch
+
+                    if (imageArray != null && imageArray.Length > 0)
                     {
-                        base64Logo = "";
+                        base64Logo = $"data:image/{ext};base64,{Convert.ToBase64String(imageArray)}";
                     }
                 }
-
-                string logoHtml;
-
-                if (!string.IsNullOrEmpty(base64Logo))
+                catch
                 {
-                    logoHtml = $@"
-                <img
-                    src='{base64Logo}'
-                    style='
-                        max-height: 80px;
-                        max-width: 250px;
-                        object-fit: contain;
-                    '
-                />";
+                    base64Logo = "";
                 }
-                else
-                {
-                    logoHtml = $@"
-                <h2 style='
-                    color:#0b5ed7;
-                    margin:0;
-                '>
-                    {System.Net.WebUtility.HtmlEncode(orgName)}
-                </h2>";
-                }
+            }
 
-                string htmlContent = $@"
+            string logoHtml = !string.IsNullOrEmpty(base64Logo)
+                ? $"<img src='{base64Logo}' style='max-height: 80px; max-width: 250px; object-fit: contain;' />"
+                : $"<h2 style='color:#0b5ed7; margin:0;'>{WebUtility.HtmlEncode(orgName)}</h2>";
+
+            string htmlContent = $@"
 <!DOCTYPE html>
 <html>
 <head>
@@ -769,7 +620,7 @@ namespace HemFoundation.Controllers.Api
             <td width='40%' valign='top' style='text-align: right;'>
                 <h1 style='color: #0b5ed7; margin: 0 0 5px 0; font-size: 32px; letter-spacing: 2px;'>INVOICE</h1>
                 <p style='margin: 0; font-size: 14px; color: #777;'>
-                    <b>Bill No:</b> {System.Net.WebUtility.HtmlEncode(billNumber)}<br>
+                    <b>Bill No:</b> {WebUtility.HtmlEncode(billNumber)}<br>
                     <b>Date:</b> {bill.BillDate:dd-MMM-yyyy}
                 </p>
             </td>
@@ -781,17 +632,17 @@ namespace HemFoundation.Controllers.Api
             <td width='50%' valign='top' style='padding-right: 20px;'>
                 <h4 style='margin: 0 0 10px 0; color: #fff; background-color: #6c757d; padding: 6px 12px; display: inline-block; border-radius: 4px; font-size: 12px; text-transform: uppercase;'>Billed To</h4>
                 <p style='margin: 0; font-size: 15px; line-height: 1.6;'>
-                    <strong style='font-size: 18px; color: #212529;'>{System.Net.WebUtility.HtmlEncode(orgName)}</strong><br>
-                    {System.Net.WebUtility.HtmlEncode(orgAddress).Replace("\r\n", "<br>").Replace("\n", "<br>")}
+                    <strong style='font-size: 18px; color: #212529;'>{WebUtility.HtmlEncode(orgName)}</strong><br>
+                    {WebUtility.HtmlEncode(orgAddress).Replace("\r\n", "<br>").Replace("\n", "<br>")}
                 </p>
             </td>
             <td width='50%' valign='top' style='text-align: right; padding-left: 20px;'>
                 <h4 style='margin: 0 0 10px 0; color: #fff; background-color: #198754; padding: 6px 12px; display: inline-block; border-radius: 4px; font-size: 12px; text-transform: uppercase;'>From</h4>
                 <p style='margin: 0; font-size: 15px; line-height: 1.6;'>
-                    <strong style='font-size: 18px; color: #212529;'>{System.Net.WebUtility.HtmlEncode(affiliateName)}</strong><br>
-                    {System.Net.WebUtility.HtmlEncode(affiliateAddress)}<br>
-                    <b>Phone:</b> {System.Net.WebUtility.HtmlEncode(mobile)}<br>
-                    <b>Email:</b> {System.Net.WebUtility.HtmlEncode(email)}
+                    <strong style='font-size: 18px; color: #212529;'>{WebUtility.HtmlEncode(affiliateName)}</strong><br>
+                    {WebUtility.HtmlEncode(affiliateAddress)}<br>
+                    <b>Phone:</b> {WebUtility.HtmlEncode(mobile)}<br>
+                    <b>Email:</b> {WebUtility.HtmlEncode(email)}
                 </p>
             </td>
         </tr>
@@ -799,7 +650,7 @@ namespace HemFoundation.Controllers.Api
 
     <div style='background-color: #f8f9fa; padding: 10px 15px; border-left: 4px solid #0b5ed7; margin-bottom: 25px;'>
         <h5 style='margin: 0; font-size: 14px; color: #555;'>PARTICULARS</h5>
-        <p style='margin: 5px 0 0 0; font-size: 16px; font-weight: bold; color: #000;'>{System.Net.WebUtility.HtmlEncode(particulars)}</p>
+        <p style='margin: 5px 0 0 0; font-size: 16px; font-weight: bold; color: #000;'>{WebUtility.HtmlEncode(particulars)}</p>
     </div>
 
     <table width='100%' style='border-collapse: collapse; margin-bottom: 30px; font-size: 15px;'>
@@ -826,7 +677,7 @@ namespace HemFoundation.Controllers.Api
     </table>
 
     <p style='font-size: 14px; background-color: #e9ecef; padding: 10px; border-radius: 4px;'>
-        <b>Amount in Words:</b> Rupees {System.Net.WebUtility.HtmlEncode(amountInWords)} Only.
+        <b>Amount in Words:</b> Rupees {WebUtility.HtmlEncode(amountInWords)} Only.
     </p>
 
     <table width='100%' style='margin-top: 50px;'>
@@ -835,11 +686,11 @@ namespace HemFoundation.Controllers.Api
                 <div style='border: 1px solid #dee2e6; border-radius: 6px; padding: 15px; background-color: #fcfcfc;'>
                     <h4 style='margin: 0 0 10px 0; color: #495057; font-size: 14px; text-transform: uppercase;'>Bank Details for Payment</h4>
                     <table style='font-size: 13px; color: #555;' cellpadding='3'>
-                        <tr><td><b>Account Name:</b></td><td>{System.Net.WebUtility.HtmlEncode(accountName)}</td></tr>
-                        <tr><td><b>Account No:</b></td><td>{System.Net.WebUtility.HtmlEncode(accountNumber)}</td></tr>
-                        <tr><td><b>Bank Name:</b></td><td>{System.Net.WebUtility.HtmlEncode(bankName)}</td></tr>
-                        <tr><td><b>IFSC Code:</b></td><td>{System.Net.WebUtility.HtmlEncode(ifsc)}</td></tr>
-                        <tr><td><b>PAN No:</b></td><td>{System.Net.WebUtility.HtmlEncode(pan)}</td></tr>
+                        <tr><td><b>Account Name:</b></td><td>{WebUtility.HtmlEncode(accountName)}</td></tr>
+                        <tr><td><b>Account No:</b></td><td>{WebUtility.HtmlEncode(accountNumber)}</td></tr>
+                        <tr><td><b>Bank Name:</b></td><td>{WebUtility.HtmlEncode(bankName)}</td></tr>
+                        <tr><td><b>IFSC Code:</b></td><td>{WebUtility.HtmlEncode(ifsc)}</td></tr>
+                        <tr><td><b>PAN No:</b></td><td>{WebUtility.HtmlEncode(pan)}</td></tr>
                     </table>
                 </div>
             </td>
@@ -852,157 +703,96 @@ namespace HemFoundation.Controllers.Api
 </body>
 </html>";
 
-                string tempDir = Path.Combine(_env.WebRootPath, "uploads", "temp");
-                if (!Directory.Exists(tempDir))
-                {
-                    Directory.CreateDirectory(tempDir);
-                }
+            string tempDir = Path.Combine(Path.GetTempPath(), "HemFoundationBills");
+            if (!Directory.Exists(tempDir))
+            {
+                Directory.CreateDirectory(tempDir);
+            }
 
-                string fileName = $"Bill_{billNumber}_{DateTime.Now.Ticks}.pdf";
-                string tempFilePath = Path.Combine(tempDir, fileName);
+            string fileName = $"Bill_{billNumber}_{DateTime.Now.Ticks}.pdf";
+            string tempFilePath = Path.Combine(tempDir, fileName);
 
+            try
+            {
                 string chromiumPath = Path.Combine(_env.ContentRootPath, "Chromium");
                 if (!Directory.Exists(chromiumPath))
                 {
                     throw new Exception("Chromium directory not found: " + chromiumPath);
                 }
 
-                var browserFetcher =
-                    new PuppeteerSharp.BrowserFetcher(
-                        new PuppeteerSharp.BrowserFetcherOptions
-                        {
-                            Path = chromiumPath
-                        });
-
-                var installedBrowser =
-                    await browserFetcher.DownloadAsync();
-
-                string executablePath =
-                    installedBrowser.GetExecutablePath();
+                var browserFetcher = new BrowserFetcher(new BrowserFetcherOptions { Path = chromiumPath });
+                var installedBrowser = await browserFetcher.DownloadAsync();
+                string executablePath = installedBrowser.GetExecutablePath();
 
                 if (string.IsNullOrWhiteSpace(executablePath) || !System.IO.File.Exists(executablePath))
                 {
                     throw new Exception("Chromium executable path is invalid.");
                 }
 
-                using var browser =
-                    await Puppeteer.LaunchAsync(
-                        new LaunchOptions
-                        {
-                            Headless = true,
-                            ExecutablePath = executablePath,
-                            Args = new[]
-                            {
-                                "--no-sandbox",
-                                "--disable-setuid-sandbox",
-                                "--disable-dev-shm-usage",
-                                "--disable-gpu",
-                                "--disable-software-rasterizer",
-                                "--no-first-run",
-                                "--no-zygote"
-                            },
-                            Timeout = 120000
-                        }
-                    );
+                using var browser = await Puppeteer.LaunchAsync(new LaunchOptions
+                {
+                    Headless = true,
+                    ExecutablePath = executablePath,
+                    Args = new[]
+                    {
+                        "--no-sandbox",
+                        "--disable-setuid-sandbox",
+                        "--disable-dev-shm-usage",
+                        "--disable-gpu",
+                        "--disable-software-rasterizer",
+                        "--no-first-run",
+                        "--no-zygote"
+                    },
+                    Timeout = 120000
+                });
 
                 using var page = await browser.NewPageAsync();
+                await page.SetContentAsync(htmlContent, new NavigationOptions
+                {
+                    WaitUntil = new[] { WaitUntilNavigation.Load },
+                    Timeout = 120000
+                });
 
-                await page.SetContentAsync(
-                    htmlContent,
-                    new NavigationOptions
+                await page.PdfAsync(tempFilePath, new PdfOptions
+                {
+                    Format = PaperFormat.A4,
+                    PrintBackground = true,
+                    MarginOptions = new MarginOptions
                     {
-                        WaitUntil = new[] { WaitUntilNavigation.Load },
-                        Timeout = 120000
+                        Top = "10px",
+                        Bottom = "10px",
+                        Left = "10px",
+                        Right = "10px"
                     }
-                );
+                });
 
-                await page.PdfAsync(
-                    tempFilePath,
-                    new PdfOptions
-                    {
-                        Format = PaperFormat.A4,
-                        PrintBackground = true,
-                        MarginOptions = new MarginOptions
-                        {
-                            Top = "10px",
-                            Bottom = "10px",
-                            Left = "10px",
-                            Right = "10px"
-                        }
-                    }
-                );
-
-                if (!System.IO.File.Exists(tempFilePath))
+                if (!System.IO.File.Exists(tempFilePath) || new FileInfo(tempFilePath).Length == 0)
                 {
-                    throw new Exception("PDF generation completed but file was not found.");
+                    throw new Exception("Generated PDF file is missing or empty.");
                 }
 
-                var fileInfo = new System.IO.FileInfo(tempFilePath);
-                if (fileInfo.Length == 0)
+                // Upload generated PDF via hardened InHouseFileStorageService
+                await using var pdfStream = new FileStream(tempFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                var formFile = new FormFile(pdfStream, 0, pdfStream.Length, "file", fileName)
                 {
-                    throw new Exception("Generated PDF file is empty.");
-                }
+                    Headers = new HeaderDictionary(),
+                    ContentType = "application/pdf"
+                };
 
-                // =========================================================
-                // UPLOAD TO CENTRAL SERVER (InHouseUploadUrl)
-                // =========================================================
-                var uploadUrl = _configuration["FileSettings:InHouseUploadUrl"];
-                var apiKey = _configuration["FileSettings:ApiKey"];
-
-                if (string.IsNullOrEmpty(uploadUrl))
-                {
-                    throw new Exception("InHouseUploadUrl configuration is missing.");
-                }
-
-                using var httpClient = new HttpClient();
-                using var formData = new MultipartFormDataContent();
-
-                byte[] pdfBytes = await System.IO.File.ReadAllBytesAsync(tempFilePath);
-                using var byteContent = new ByteArrayContent(pdfBytes);
-                byteContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
-                formData.Add(byteContent, "file", fileName);
-
-                if (!string.IsNullOrEmpty(apiKey))
-                {
-                    httpClient.DefaultRequestHeaders.Add("X-API-Key", apiKey);
-                }
-
-                var response = await httpClient.PostAsync(uploadUrl, formData);
-
-                // Local temp file delete karein
-                if (System.IO.File.Exists(tempFilePath))
-                {
-                    System.IO.File.Delete(tempFilePath);
-                }
-
-                if (!response.IsSuccessStatusCode)
+                var uploadResult = await _fileStorageService.UploadAsync(formFile, "Uploads/Bills");
+                if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
                 {
                     throw new Exception("Failed to upload generated PDF to central server.");
                 }
 
-                var resultJson = await response.Content.ReadAsStringAsync();
-                using var doc = System.Text.Json.JsonDocument.Parse(resultJson);
-                var root = doc.RootElement;
-
-                string remotePdfUrl = string.Empty;
-                if (root.TryGetProperty("filePath", out var pathProp))
-                {
-                    remotePdfUrl = pathProp.GetString();
-                }
-                else if (root.TryGetProperty("url", out var urlProp))
-                {
-                    remotePdfUrl = urlProp.GetString();
-                }
-                else
-                {
-                    remotePdfUrl = "/uploads/bills/" + fileName;
-                }
-
-                return remotePdfUrl;
+                return uploadResult.filePath;
             }
-            catch (Exception)
+            finally
             {
-                throw;
+                if (System.IO.File.Exists(tempFilePath))
+                {
+                    try { System.IO.File.Delete(tempFilePath); } catch { }
+                }
             }
         }
 
@@ -1041,7 +831,7 @@ namespace HemFoundation.Controllers.Api
             var bill = await _context.MonthlyExpenseBills.FindAsync(dto.BillId);
             if (bill == null) return NotFound(new { success = false, message = "Bill not found" });
 
-            bill.Status = dto.Status; 
+            bill.Status = dto.Status;
             bill.AdminRemarks = dto.AdminRemarks;
             bill.ModifiedDate = DateTime.UtcNow;
 
@@ -1049,7 +839,6 @@ namespace HemFoundation.Controllers.Api
             return Ok(new { success = true, message = "Monthly expense bill status updated successfully." });
         }
 
-      
         [HttpGet("admin/affiliate-monthly-expenses")]
         public async Task<IActionResult> GetAffiliateMonthlyExpenses([FromQuery] long billId)
         {
@@ -1085,17 +874,22 @@ namespace HemFoundation.Controllers.Api
             }
         }
 
-        private string GetCentralFileUrl(string filePath)
+        private async Task<byte[]?> DownloadCentralFileBytesAsync(string filePath)
         {
             if (string.IsNullOrWhiteSpace(filePath))
-                return string.Empty;
+                return null;
 
-            if (Uri.TryCreate(filePath, UriKind.Absolute, out _))
-                return filePath;
+            // Extract relative path if full URL was stored in older records
+            string relativePath = filePath;
+            if (Uri.TryCreate(filePath, UriKind.Absolute, out var uri))
+            {
+                relativePath = uri.AbsolutePath;
+            }
 
-            string baseUrl = _configuration["FileSettings:BaseUrl"] ?? string.Empty;
-            return $"{baseUrl.TrimEnd('/')}/{filePath.TrimStart('/')}";
+            var downloaded = await _fileStorageService.DownloadAsync(relativePath);
+            return downloaded?.FileBytes;
         }
+
         [HttpGet("admin/download-merged-expense-pdf")]
         public async Task<IActionResult> DownloadMergedExpensePdf([FromQuery] long billId)
         {
@@ -1111,7 +905,7 @@ namespace HemFoundation.Controllers.Api
 
                 var affiliate = await _context.Users.FirstOrDefaultAsync(x => x.UserID == bill.AffiliateId);
                 string affiliateName = affiliate != null ? $"{affiliate.FirstName}_{affiliate.LastName}".Trim() : "Affiliate";
-                affiliateName = System.Text.RegularExpressions.Regex.Replace(affiliateName, @"[^\w\s_-]", "").Replace(" ", "_");
+                affiliateName = Regex.Replace(affiliateName, @"[^\w\s_-]", "").Replace(" ", "_");
 
                 string primaryPdfRelativePath = !string.IsNullOrEmpty(bill.SignedPdfUrl) ? bill.SignedPdfUrl : bill.GeneratedPdfUrl;
 
@@ -1130,17 +924,15 @@ namespace HemFoundation.Controllers.Api
                                 x.ExpenseDate.Year == targetMonth.Year && x.ExpenseDate.Month == targetMonth.Month)
                     .ToListAsync();
 
-                using var outputDocument = new PdfSharpCore.Pdf.PdfDocument();
-                using var httpClient = new HttpClient();
+                using var outputDocument = new PdfDocument();
 
-                string primaryPdfUrl = GetCentralFileUrl(primaryPdfRelativePath);
-                if (!string.IsNullOrEmpty(primaryPdfUrl))
+                byte[]? primaryBytes = await DownloadCentralFileBytesAsync(primaryPdfRelativePath);
+                if (primaryBytes != null && primaryBytes.Length > 0)
                 {
                     try
                     {
-                        byte[] primaryBytes = await httpClient.GetByteArrayAsync(primaryPdfUrl);
                         using var primaryStream = new MemoryStream(primaryBytes);
-                        using var inputDocument = PdfSharpCore.Pdf.IO.PdfReader.Open(primaryStream, PdfSharpCore.Pdf.IO.PdfDocumentOpenMode.Import);
+                        using var inputDocument = PdfReader.Open(primaryStream, PdfDocumentOpenMode.Import);
                         foreach (var page in inputDocument.Pages)
                         {
                             outputDocument.AddPage(page);
@@ -1148,7 +940,7 @@ namespace HemFoundation.Controllers.Api
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"Failed to load primary PDF from URL {primaryPdfUrl}: {ex.Message}");
+                        Console.WriteLine($"Failed to parse primary PDF {primaryPdfRelativePath}: {ex.Message}");
                     }
                 }
 
@@ -1156,29 +948,28 @@ namespace HemFoundation.Controllers.Api
                 {
                     if (!string.IsNullOrEmpty(exp.ReceiptPath))
                     {
-                        string receiptUrl = GetCentralFileUrl(exp.ReceiptPath);
-                        if (!string.IsNullOrEmpty(receiptUrl))
+                        try
                         {
-                            try
+                            byte[]? fileBytes = await DownloadCentralFileBytesAsync(exp.ReceiptPath);
+                            if (fileBytes != null && fileBytes.Length > 0)
                             {
-                                byte[] fileBytes = await httpClient.GetByteArrayAsync(receiptUrl);
-                                string ext = Path.GetExtension(exp.ReceiptPath).ToLower();
+                                string ext = Path.GetExtension(exp.ReceiptPath).ToLowerInvariant();
 
                                 if (ext == ".pdf")
                                 {
                                     using var receiptStream = new MemoryStream(fileBytes);
-                                    using var receiptPdf = PdfSharpCore.Pdf.IO.PdfReader.Open(receiptStream, PdfSharpCore.Pdf.IO.PdfDocumentOpenMode.Import);
+                                    using var receiptPdf = PdfReader.Open(receiptStream, PdfDocumentOpenMode.Import);
                                     foreach (var page in receiptPdf.Pages)
                                     {
                                         outputDocument.AddPage(page);
                                     }
                                 }
-                                else if (ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".webp")
+                                else if (ext is ".jpg" or ".jpeg" or ".png" or ".webp")
                                 {
                                     var page = outputDocument.AddPage();
-                                    using var gfx = PdfSharpCore.Drawing.XGraphics.FromPdfPage(page);
+                                    using var gfx = XGraphics.FromPdfPage(page);
                                     using var imageStream = new MemoryStream(fileBytes);
-                                    using var image = PdfSharpCore.Drawing.XImage.FromStream(() => imageStream);
+                                    using var image = XImage.FromStream(() => imageStream);
 
                                     double width = page.Width.Point - 40;
                                     double height = (image.PixelHeight * width) / image.PixelWidth;
@@ -1193,10 +984,10 @@ namespace HemFoundation.Controllers.Api
                                     gfx.DrawImage(image, 20, 20, width, height);
                                 }
                             }
-                            catch (Exception ex)
-                            {
-                                Console.WriteLine($"Failed to load receipt from URL {receiptUrl}: {ex.Message}");
-                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"Failed to load receipt {exp.ReceiptPath}: {ex.Message}");
                         }
                     }
                 }
@@ -1207,13 +998,13 @@ namespace HemFoundation.Controllers.Api
                 string currentTimestamp = DateTime.Now.ToString("dd-MM-yyyy_HH-mm-ss");
                 string downloadableFileName = $"{affiliateName}_{bill.MonthYear}_{currentTimestamp}.pdf";
 
-                Response.Headers.Add("Content-Disposition", $"attachment; filename=\"{downloadableFileName}\"");
+                Response.Headers.Append("Content-Disposition", $"attachment; filename=\"{downloadableFileName}\"");
 
                 return File(bytes, "application/pdf", downloadableFileName);
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to generate merged expense PDF." });
             }
         }
     }
@@ -1230,7 +1021,7 @@ namespace HemFoundation.Controllers.Api
     public class AdminBillProcessDto
     {
         public int BillId { get; set; }
-        public string Status { get; set; } = string.Empty; 
+        public string Status { get; set; } = string.Empty;
         public string? AdminRemarks { get; set; }
         public string? ApprovedBy { get; set; }
         public DateTime? PaymentDate { get; set; }
@@ -1242,7 +1033,7 @@ namespace HemFoundation.Controllers.Api
 
     public class BillPayloadDto
     {
-        public int? BillId { get; set; } 
+        public int? BillId { get; set; }
         public int OrganizationId { get; set; }
         public DateTime BillDate { get; set; }
         public string Particulars { get; set; } = string.Empty;

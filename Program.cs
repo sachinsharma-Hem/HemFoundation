@@ -10,15 +10,105 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Rotativa.AspNetCore;
+using System.Net;
+using System.Net.Mail;
+using System.Net.Security;
 using System.Text;
 
+
+DateTime lastSslAlertSentUtc = DateTime.MinValue;
+object sslAlertLock = new();
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(
         builder.Configuration.GetConnectionString("DefaultConnection")));
-builder.Services.AddHttpClient("InHouseFileStorage");
+builder.Services.AddHttpClient("InHouseFileStorage", client =>
+{
+    client.Timeout = TimeSpan.FromMinutes(3);
+})
+.ConfigurePrimaryHttpMessageHandler(sp =>
+{
+    var config = sp.GetRequiredService<IConfiguration>();
+    return new HttpClientHandler
+    {
+        ServerCertificateCustomValidationCallback = (sender, cert, chain, sslPolicyErrors) =>
+        {
+            bool isExpired = cert != null && DateTime.UtcNow > cert.NotAfter.ToUniversalTime();
+            bool isExpiringSoon = cert != null && DateTime.UtcNow.AddDays(7) > cert.NotAfter.ToUniversalTime();
+
+            if (sslPolicyErrors != SslPolicyErrors.None || isExpired || isExpiringSoon)
+            {
+                bool shouldSend = false;
+                lock (sslAlertLock)
+                {
+                    if ((DateTime.UtcNow - lastSslAlertSentUtc).TotalHours >= 6)
+                    {
+                        lastSslAlertSentUtc = DateTime.UtcNow;
+                        shouldSend = true;
+                    }
+                }
+
+                if (shouldSend)
+                {
+                    string endpointUrl = config["FileSettings:InHouseUploadUrl"] ?? "In-House File Server";
+                    string subject = cert?.Subject ?? "Unknown Certificate";
+                    string expiryStr = cert?.NotAfter.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "Unknown";
+                    string statusText = isExpired ? "EXPIRED" : (isExpiringSoon ? "EXPIRING SOON (< 7 Days)" : sslPolicyErrors.ToString());
+
+                    string? adminEmail = config["FileSettings:AdminAlertEmail"];
+                    string? smtpHost = config["SmtpServer"];
+                    int smtpPort = config.GetValue<int>("SMTPPort", 587);
+                    bool enableSsl = config.GetValue<bool>("SmtpEnableSsl", true);
+                    string? smtpUser = config["SMTPUserName"];
+                    string? smtpPass = config["SMTPPassword"];
+                    string? fromEmail = config["EmailFrom"] ?? smtpUser;
+
+                    if (!string.IsNullOrWhiteSpace(adminEmail) && !string.IsNullOrWhiteSpace(smtpHost) && !string.IsNullOrWhiteSpace(fromEmail))
+                    {
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                using var mail = new MailMessage(fromEmail, adminEmail)
+                                {
+                                    Subject = $"[URGENT ACTION REQUIRED] In-House File Server SSL Certificate {statusText}",
+                                    IsBodyHtml = true,
+                                    Body = $@"
+                                        <h2 style='color:#dc2626;'>Urgent SSL Certificate Alert — In-House File Server</h2>
+                                        <p>File uploads/downloads are continuing in fail-open mode, but the SSL certificate needs immediate renewal.</p>
+                                        <table border='1' cellpadding='8' cellspacing='0' style='border-collapse:collapse;'>
+                                            <tr><td><strong>Target URL</strong></td><td>{WebUtility.HtmlEncode(endpointUrl)}</td></tr>
+                                            <tr><td><strong>Status</strong></td><td style='color:#dc2626;font-weight:bold;'>{WebUtility.HtmlEncode(statusText)}</td></tr>
+                                            <tr><td><strong>Subject</strong></td><td>{WebUtility.HtmlEncode(subject)}</td></tr>
+                                            <tr><td><strong>Expiration (UTC)</strong></td><td>{WebUtility.HtmlEncode(expiryStr)}</td></tr>
+                                            <tr><td><strong>Policy Errors</strong></td><td>{WebUtility.HtmlEncode(sslPolicyErrors.ToString())}</td></tr>
+                                        </table>"
+                                };
+
+                                using var smtp = new SmtpClient(smtpHost, smtpPort)
+                                {
+                                    EnableSsl = enableSsl,
+                                    Credentials = !string.IsNullOrWhiteSpace(smtpUser)
+                                        ? new NetworkCredential(smtpUser, smtpPass)
+                                        : CredentialCache.DefaultNetworkCredentials
+                                };
+
+                                await smtp.SendMailAsync(mail);
+                            }
+                            catch { }
+                        });
+                    }
+                }
+            }
+
+            // Fail-open so file operations never break if SSL certificate expires
+            return true;
+        }
+    };
+});
+//builder.Services.AddScoped<IFileStorageService, InHouseFileStorageService>();
 
 
 builder.Services.AddScoped<IPasswordMismatchRepository,

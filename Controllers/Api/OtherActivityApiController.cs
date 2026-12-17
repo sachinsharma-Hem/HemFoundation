@@ -6,11 +6,12 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PuppeteerSharp;
 using PuppeteerSharp.Media;
+using System.Net;
 using System.Security.Claims;
 
 namespace HemFoundation.Controllers.Api
 {
-    [Authorize]
+  //  [Authorize]
     [Route("api/other-activity")]
     [ApiController]
     public class OtherActivityApiController : ControllerBase
@@ -18,40 +19,22 @@ namespace HemFoundation.Controllers.Api
         private readonly ApplicationDbContext _context;
         private readonly IWebHostEnvironment _env;
         private readonly IFileStorageService _fileStorage;
-        private readonly IConfiguration _configuration;
+
+        private static readonly TimeZoneInfo IndiaZone = ResolveIndiaZone();
 
         public OtherActivityApiController(
-       ApplicationDbContext context,
-       IWebHostEnvironment env,
-       IFileStorageService fileStorage,
-       IConfiguration configuration)
+            ApplicationDbContext context,
+            IWebHostEnvironment env,
+            IFileStorageService fileStorage)
         {
             _context = context;
             _env = env;
             _fileStorage = fileStorage;
-            _configuration = configuration;
-        }
-
-        private string GetCentralFileUrl(string filePath)
-        {
-            if (string.IsNullOrWhiteSpace(filePath))
-                return string.Empty;
-
-            if (Uri.TryCreate(filePath, UriKind.Absolute, out _))
-                return filePath;
-
-            string baseUrl =
-                _configuration["FileSettings:BaseUrl"]
-                ?? throw new Exception(
-                    "FileSettings:BaseUrl is not configured.");
-
-            return $"{baseUrl.TrimEnd('/')}/{filePath.TrimStart('/')}";
         }
 
         private async Task<long> GetCurrentAffiliateIdAsync()
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
             if (string.IsNullOrEmpty(userId))
                 return 0;
 
@@ -60,35 +43,6 @@ namespace HemFoundation.Controllers.Api
                 .Select(x => x.UserID)
                 .FirstOrDefaultAsync();
         }
-
-
-        [HttpGet("list")]
-        public async Task<IActionResult> GetActivities()
-        {
-            long affId = await GetCurrentAffiliateIdAsync();
-            if (affId == 0) return Unauthorized(new { success = false, message = "Unauthorized" });
-
-            var list = await _context.AffiliateOtherActivities
-                .Where(x => x.AffiliateId == affId && !x.IsDeleted)
-                .OrderByDescending(x => x.Id)
-                .ToListAsync();
-
-            // Dates are saved in UTC; show them to the user in India time.
-            var data = list.Select(x => new
-            {
-                x.Id, x.AffiliateId, x.ActivityName, x.SchoolName, x.Address, x.Pincode, x.City, x.State,
-                x.VisitReason, x.InitialRemark, x.UpdateRemark, x.ImagePath, x.Status,
-                x.CreatedDate, x.UpdateDate, x.ModifiedDate, x.IsActive,
-                activityDate = ToIndiaTime(x.CreatedDate).ToString("dd MMM yyyy"),
-                activityTime = ToIndiaTime(x.CreatedDate).ToString("hh:mm tt"),
-                activitySort = x.CreatedDate.ToString("yyyy-MM-ddTHH:mm:ss"),
-                updatedOn = x.UpdateDate.HasValue ? ToIndiaTime(x.UpdateDate.Value).ToString("dd MMM yyyy, hh:mm tt") : null
-            });
-
-            return Ok(new { success = true, data });
-        }
-
-        private static readonly TimeZoneInfo IndiaZone = ResolveIndiaZone();
 
         private static TimeZoneInfo ResolveIndiaZone()
         {
@@ -103,6 +57,45 @@ namespace HemFoundation.Controllers.Api
         private static DateTime ToIndiaTime(DateTime utc) =>
             TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), IndiaZone);
 
+        [HttpGet("list")]
+        public async Task<IActionResult> GetActivities()
+        {
+            long affId = await GetCurrentAffiliateIdAsync();
+            if (affId == 0) return Unauthorized(new { success = false, message = "Unauthorized" });
+
+            var list = await _context.AffiliateOtherActivities
+                .Where(x => x.AffiliateId == affId && !x.IsDeleted)
+                .OrderByDescending(x => x.Id)
+                .ToListAsync();
+
+            var data = list.Select(x => new
+            {
+                x.Id,
+                x.AffiliateId,
+                x.ActivityName,
+                x.SchoolName,
+                x.Address,
+                x.Pincode,
+                x.City,
+                x.State,
+                x.VisitReason,
+                x.InitialRemark,
+                x.UpdateRemark,
+                x.ImagePath,
+                x.Status,
+                x.CreatedDate,
+                x.UpdateDate,
+                x.ModifiedDate,
+                x.IsActive,
+                activityDate = ToIndiaTime(x.CreatedDate).ToString("dd MMM yyyy"),
+                activityTime = ToIndiaTime(x.CreatedDate).ToString("hh:mm tt"),
+                activitySort = x.CreatedDate.ToString("yyyy-MM-ddTHH:mm:ss"),
+                updatedOn = x.UpdateDate.HasValue ? ToIndiaTime(x.UpdateDate.Value).ToString("dd MMM yyyy, hh:mm tt") : null
+            });
+
+            return Ok(new { success = true, data });
+        }
+
         [HttpPost("create")]
         public async Task<IActionResult> CreateActivity([FromBody] ActivityCreateModel model)
         {
@@ -112,14 +105,14 @@ namespace HemFoundation.Controllers.Api
             var activity = new AffiliateOtherActivity
             {
                 AffiliateId = affId,
-                ActivityName = model.ActivityName,
-                SchoolName = model.SchoolName,
-                Address = model.Address,
-                Pincode = model.Pincode,
-                City = model.City,
-                State = model.State,
-                VisitReason = model.VisitReason,
-                InitialRemark = model.InitialRemark,
+                ActivityName = model.ActivityName?.Trim() ?? string.Empty,
+                SchoolName = model.SchoolName?.Trim() ?? string.Empty,
+                Address = model.Address?.Trim() ?? string.Empty,
+                Pincode = model.Pincode?.Trim() ?? string.Empty,
+                City = model.City?.Trim() ?? string.Empty,
+                State = model.State?.Trim() ?? string.Empty,
+                VisitReason = model.VisitReason?.Trim() ?? string.Empty,
+                InitialRemark = model.InitialRemark?.Trim(),
                 Status = "Pending",
                 CreatedDate = DateTime.UtcNow
             };
@@ -132,60 +125,38 @@ namespace HemFoundation.Controllers.Api
 
         [HttpPost("update-progress")]
         [Consumes("multipart/form-data")]
+        [RequestSizeLimit(15 * 1024 * 1024)]
         public async Task<IActionResult> UpdateProgress(
-      [FromForm] long id,
-      [FromForm] string? updateRemark,
-      [FromForm] string? status,
-      [FromForm] IFormFile? activityImage)
+            [FromForm] long id,
+            [FromForm] string? updateRemark,
+            [FromForm] string? status,
+            [FromForm] IFormFile? activityImage)
         {
             try
             {
                 long affId = await GetCurrentAffiliateIdAsync();
-
                 if (affId == 0)
                 {
-                    return Unauthorized(new
-                    {
-                        success = false,
-                        message = "Unauthorized. Affiliate not found."
-                    });
+                    return Unauthorized(new { success = false, message = "Unauthorized. Affiliate not found." });
                 }
 
                 if (id <= 0)
                 {
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Invalid activity ID."
-                    });
+                    return BadRequest(new { success = false, message = "Invalid activity ID." });
                 }
 
                 var item = await _context.AffiliateOtherActivities
-                    .FirstOrDefaultAsync(x =>
-                        x.Id == id &&
-                        x.AffiliateId == affId &&
-                        !x.IsDeleted);
+                    .FirstOrDefaultAsync(x => x.Id == id && x.AffiliateId == affId && !x.IsDeleted);
 
                 if (item == null)
                 {
-                    return NotFound(new
-                    {
-                        success = false,
-                        message = "Activity not found or you do not have permission to update it."
-                    });
+                    return NotFound(new { success = false, message = "Activity not found or you do not have permission to update it." });
                 }
 
                 updateRemark = updateRemark?.Trim() ?? string.Empty;
                 status = status?.Trim() ?? "Pending";
 
-                var allowedStatuses = new[]
-                {
-            "Pending",
-            "InProgress",
-            "Completed",
-            "Cancelled"
-        };
-
+                string[] allowedStatuses = ["Pending", "InProgress", "Completed", "Cancelled"];
                 if (!allowedStatuses.Contains(status, StringComparer.OrdinalIgnoreCase))
                 {
                     return BadRequest(new
@@ -204,69 +175,26 @@ namespace HemFoundation.Controllers.Api
                 {
                     if (activityImage.Length > 10 * 1024 * 1024)
                     {
-                        return BadRequest(new
-                        {
-                            success = false,
-                            message = "Image size cannot exceed 10 MB."
-                        });
+                        return BadRequest(new { success = false, message = "Image size cannot exceed 10 MB." });
                     }
 
+                    var extension = Path.GetExtension(activityImage.FileName);
+                    string[] allowedExtensions = [".jpg", ".jpeg", ".png", ".webp"];
 
-                    if (activityImage != null && activityImage.Length > 0)
+                    if (!allowedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
                     {
-                        if (activityImage.Length > 10 * 1024 * 1024)
-                        {
-                            return BadRequest(new
-                            {
-                                success = false,
-                                message = "Image size cannot exceed 10 MB."
-                            });
-                        }
-
-                        var extension =
-                            Path.GetExtension(activityImage.FileName);
-
-                        var allowedExtensions = new[]
-                        {
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp"
-    };
-
-                        if (!allowedExtensions.Contains(
-                                extension,
-                                StringComparer.OrdinalIgnoreCase))
-                        {
-                            return BadRequest(new
-                            {
-                                success = false,
-                                message = "Only JPG, JPEG, PNG and WEBP images are allowed."
-                            });
-                        }
-
-                        string folderPath =
-                            $"Uploads/OtherActivity/Activities/{affId}";
-
-                        var uploadResult =
-                            await _fileStorage.UploadAsync(
-                                activityImage,
-                                folderPath);
-
-                        if (uploadResult == null ||
-                            !uploadResult.success ||
-                            string.IsNullOrWhiteSpace(uploadResult.filePath))
-                        {
-                            return StatusCode(500, new
-                            {
-                                success = false,
-                                message = uploadResult?.message
-                                    ?? "Activity image upload failed."
-                            });
-                        }
-
-                        item.ImagePath = uploadResult.filePath;
+                        return BadRequest(new { success = false, message = "Only JPG, JPEG, PNG and WEBP images are allowed." });
                     }
+
+                    string folderPath = $"Uploads/OtherActivity/Activities/{affId}";
+                    var uploadResult = await _fileStorage.UploadAsync(activityImage, folderPath);
+
+                    if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
+                    {
+                        return StatusCode(500, new { success = false, message = uploadResult?.message ?? "Activity image upload failed." });
+                    }
+
+                    item.ImagePath = uploadResult.filePath;
                 }
 
                 await _context.SaveChangesAsync();
@@ -285,16 +213,16 @@ namespace HemFoundation.Controllers.Api
                     }
                 });
             }
-            catch (Exception ex)
+            catch (InvalidOperationException ex)
             {
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = "An error occurred while updating the activity.",
-                    error = ex.Message
-                });
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+            catch
+            {
+                return StatusCode(500, new { success = false, message = "An error occurred while updating the activity." });
             }
         }
+
         [HttpGet("expense/list")]
         public async Task<IActionResult> GetExpenses([FromQuery] string? month)
         {
@@ -329,104 +257,87 @@ namespace HemFoundation.Controllers.Api
 
         [HttpPost("expense/create")]
         [Consumes("multipart/form-data")]
+        [RequestSizeLimit(15 * 1024 * 1024)]
         public async Task<IActionResult> CreateExpense(
-      [FromForm] DateTime expenseDate,
-      [FromForm] string expenseDetail,
-      [FromForm] decimal amount,
-      [FromForm] string? relatedType,
-      [FromForm] long? relatedId,
-      IFormFile? expenseImage)
+            [FromForm] DateTime expenseDate,
+            [FromForm] string expenseDetail,
+            [FromForm] decimal amount,
+            [FromForm] string? relatedType,
+            [FromForm] long? relatedId,
+            IFormFile? expenseImage)
         {
-            long affId = await GetCurrentAffiliateIdAsync();
-            if (affId == 0) return Unauthorized(new { success = false, message = "Unauthorized" });
-
-            string prefix = relatedType == "SchoolVisit" ? "[School Visit] " : (relatedType == "OtherActivity" ? "[Other Activity] " : "");
-            string finalDetail = prefix + expenseDetail;
-
-            string? savedReceiptPath = null;
-
-            if (expenseImage != null && expenseImage.Length > 0)
+            try
             {
-                if (expenseImage.Length > 10 * 1024 * 1024)
+                long affId = await GetCurrentAffiliateIdAsync();
+                if (affId == 0) return Unauthorized(new { success = false, message = "Unauthorized" });
+
+                string prefix = relatedType == "SchoolVisit"
+                    ? "[School Visit] "
+                    : (relatedType == "OtherActivity" ? "[Other Activity] " : "");
+                string finalDetail = prefix + (expenseDetail?.Trim() ?? string.Empty);
+
+                string? savedReceiptPath = null;
+
+                if (expenseImage != null && expenseImage.Length > 0)
                 {
-                    return BadRequest(new
+                    if (expenseImage.Length > 10 * 1024 * 1024)
                     {
-                        success = false,
-                        message = "Receipt size cannot exceed 10 MB."
-                    });
+                        return BadRequest(new { success = false, message = "Receipt size cannot exceed 10 MB." });
+                    }
+
+                    var extension = Path.GetExtension(expenseImage.FileName);
+                    string[] allowedExtensions = [".jpg", ".jpeg", ".png", ".webp", ".pdf"];
+
+                    if (!allowedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                    {
+                        return BadRequest(new { success = false, message = "Only JPG, JPEG, PNG, WEBP and PDF files are allowed." });
+                    }
+
+                    string folderPath = $"Uploads/OtherActivity/Expenses/{affId}";
+                    var uploadResult = await _fileStorage.UploadAsync(expenseImage, folderPath);
+
+                    if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
+                    {
+                        return StatusCode(500, new { success = false, message = uploadResult?.message ?? "Expense receipt upload failed." });
+                    }
+
+                    savedReceiptPath = uploadResult.filePath;
                 }
 
-                var extension =
-                    Path.GetExtension(expenseImage.FileName);
-
-                var allowedExtensions = new[]
+                var expense = new AffiliateExpense
                 {
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp",
-        ".pdf"
-    };
+                    AffiliateId = affId,
+                    ExpenseDate = expenseDate.Date,
+                    ExpenseDetail = finalDetail,
+                    Amount = amount,
+                    RelatedType = relatedType,
+                    RelatedId = relatedId,
+                    Status = "Pending",
+                    ReceiptPath = savedReceiptPath,
+                    CreatedDate = DateTime.UtcNow
+                };
 
-                if (!allowedExtensions.Contains(
-                        extension,
-                        StringComparer.OrdinalIgnoreCase))
-                {
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Only JPG, JPEG, PNG, WEBP and PDF files are allowed."
-                    });
-                }
+                _context.AffiliateExpenses.Add(expense);
+                await _context.SaveChangesAsync();
 
-                string folderPath =
-                    $"Uploads/OtherActivity/Expenses/{affId}";
+                var expAff = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == affId);
+                string expAffName = HemFoundation.Services.Notifications.AdminAlerts.Name(expAff?.FirstName, expAff?.LastName, "Affiliate " + affId);
+                await HemFoundation.Services.Notifications.AdminAlerts.SendAsync(HttpContext, "affiliate_expense",
+                    $"affiliate-expense:{expense.Id}",
+                    $"Expense added by {expAffName}",
+                    $"{expAffName} added an expense of {HemFoundation.Services.Notifications.AdminAlerts.Money(expense.Amount)} dated {expense.ExpenseDate:dd MMM yyyy}: {(finalDetail.Length > 160 ? finalDetail[..160] + "…" : finalDetail)}. Submitted on {HemFoundation.Services.Notifications.NotificationService.NowIst():dd MMM yyyy, hh:mm tt}.",
+                    $"/admin/ManageBillings?tab=expenses&affiliate={affId}", affId, expAffName);
 
-                var uploadResult =
-                    await _fileStorage.UploadAsync(
-                        expenseImage,
-                        folderPath);
-
-                if (uploadResult == null ||
-                    !uploadResult.success ||
-                    string.IsNullOrWhiteSpace(uploadResult.filePath))
-                {
-                    return StatusCode(500, new
-                    {
-                        success = false,
-                        message = uploadResult?.message
-                            ?? "Expense receipt upload failed."
-                    });
-                }
-
-                savedReceiptPath = uploadResult.filePath;
+                return Ok(new { success = true, message = "Expense submitted successfully." });
             }
-
-            var expense = new AffiliateExpense
+            catch (InvalidOperationException ex)
             {
-                AffiliateId = affId,
-                ExpenseDate = expenseDate.Date,
-                ExpenseDetail = finalDetail,
-                Amount = amount,
-                RelatedType = relatedType,
-                RelatedId = relatedId,
-                Status = "Pending",
-                ReceiptPath = savedReceiptPath,
-                CreatedDate = DateTime.UtcNow
-            };
-
-            _context.AffiliateExpenses.Add(expense);
-            await _context.SaveChangesAsync();
-
-            var expAff = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == affId);
-            string expAffName = HemFoundation.Services.Notifications.AdminAlerts.Name(expAff?.FirstName, expAff?.LastName, "Affiliate " + affId);
-            await HemFoundation.Services.Notifications.AdminAlerts.SendAsync(HttpContext, "affiliate_expense",
-                $"affiliate-expense:{expense.Id}",
-                $"Expense added by {expAffName}",
-                $"{expAffName} added an expense of {HemFoundation.Services.Notifications.AdminAlerts.Money(expense.Amount)} dated {expense.ExpenseDate:dd MMM yyyy}: {(finalDetail.Length > 160 ? finalDetail[..160] + "…" : finalDetail)}. Submitted on {HemFoundation.Services.Notifications.NotificationService.NowIst():dd MMM yyyy, hh:mm tt}.",
-                $"/admin/ManageBillings?tab=expenses&affiliate={affId}", affId, expAffName);
-
-            return Ok(new { success = true, message = "Expense submitted successfully." });
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+            catch
+            {
+                return StatusCode(500, new { success = false, message = "Unable to submit expense." });
+            }
         }
 
         [HttpGet("expense/school-visits")]
@@ -464,6 +375,7 @@ namespace HemFoundation.Controllers.Api
 
             return Ok(new { success = true, data = activities });
         }
+
         [HttpGet("expense/monthly-bills")]
         public async Task<IActionResult> GetMonthlyExpenseBills()
         {
@@ -552,100 +464,60 @@ namespace HemFoundation.Controllers.Api
 
                 return Ok(new { success = true, message = "Expense bill generated successfully.", pdfUrl });
             }
-            catch (Exception ex)
+            catch
             {
-                return StatusCode(500, new { success = false, message = ex.Message });
+                return StatusCode(500, new { success = false, message = "Unable to generate monthly expense bill." });
             }
         }
 
         [HttpPost("expense/upload-signed-bill")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(15 * 1024 * 1024)]
         public async Task<IActionResult> UploadSignedExpenseBill(
-     [FromForm] long billId,
-     [FromForm] IFormFile signedFile)
+            [FromForm] long billId,
+            [FromForm] IFormFile signedFile)
         {
             try
             {
                 long affId = await GetCurrentAffiliateIdAsync();
-
                 if (affId == 0)
                 {
-                    return Unauthorized(new
-                    {
-                        success = false,
-                        message = "Unauthorized"
-                    });
+                    return Unauthorized(new { success = false, message = "Unauthorized" });
                 }
 
-                var bill =
-                    await _context.MonthlyExpenseBills
-                        .FirstOrDefaultAsync(x =>
-                            x.Id == billId &&
-                            x.AffiliateId == affId);
+                var bill = await _context.MonthlyExpenseBills
+                    .FirstOrDefaultAsync(x => x.Id == billId && x.AffiliateId == affId && !x.IsDeleted);
 
                 if (bill == null)
                 {
-                    return NotFound(new
-                    {
-                        success = false,
-                        message = "Bill not found."
-                    });
+                    return NotFound(new { success = false, message = "Bill not found." });
                 }
 
                 if (signedFile == null || signedFile.Length <= 0)
                 {
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Please select a valid PDF file."
-                    });
+                    return BadRequest(new { success = false, message = "Please select a valid PDF file." });
                 }
 
                 if (signedFile.Length > 10 * 1024 * 1024)
                 {
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "File size cannot exceed 10 MB."
-                    });
+                    return BadRequest(new { success = false, message = "File size cannot exceed 10 MB." });
                 }
 
-                var extension =
-                    Path.GetExtension(signedFile.FileName);
-
-                if (!string.Equals(
-                        extension,
-                        ".pdf",
-                        StringComparison.OrdinalIgnoreCase))
+                var extension = Path.GetExtension(signedFile.FileName);
+                if (!string.Equals(extension, ".pdf", StringComparison.OrdinalIgnoreCase))
                 {
-                    return BadRequest(new
-                    {
-                        success = false,
-                        message = "Only PDF files are allowed."
-                    });
+                    return BadRequest(new { success = false, message = "Only PDF files are allowed." });
                 }
 
-                string folderPath =
-                    $"Uploads/OtherActivity/SignedExpenseBills/{affId}";
+                string folderPath = $"Uploads/OtherActivity/SignedExpenseBills/{affId}";
+                var uploadResult = await _fileStorage.UploadAsync(signedFile, folderPath);
 
-                var uploadResult =
-                    await _fileStorage.UploadAsync(
-                        signedFile,
-                        folderPath);
-
-                if (uploadResult == null ||
-                    !uploadResult.success ||
-                    string.IsNullOrWhiteSpace(uploadResult.filePath))
+                if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
                 {
-                    return StatusCode(500, new
-                    {
-                        success = false,
-                        message = uploadResult?.message
-                            ?? "Signed expense bill upload failed."
-                    });
+                    return StatusCode(500, new { success = false, message = uploadResult?.message ?? "Signed expense bill upload failed." });
                 }
 
                 bill.SignedPdfUrl = uploadResult.filePath;
-
                 bill.Status = "Uploaded";
                 bill.ModifiedDate = DateTime.UtcNow;
 
@@ -666,16 +538,21 @@ namespace HemFoundation.Controllers.Api
                     filePath = bill.SignedPdfUrl
                 });
             }
-            catch (Exception ex)
+            catch (InvalidOperationException ex)
             {
-                return StatusCode(500, new
-                {
-                    success = false,
-                    message = ex.Message
-                });
+                return BadRequest(new { success = false, message = ex.Message });
+            }
+            catch
+            {
+                return StatusCode(500, new { success = false, message = "Unable to upload signed expense bill." });
             }
         }
-        private async Task<string> GenerateExpensePdfAsync(MonthlyExpenseBill bill, Users aff, AffiliateBankDetail bank, List<AffiliateExpense> expenses)
+
+        private async Task<string> GenerateExpensePdfAsync(
+            MonthlyExpenseBill bill,
+            Users? aff,
+            AffiliateBankDetail? bank,
+            List<AffiliateExpense> expenses)
         {
             string itemRows = "";
             for (int i = 0; i < expenses.Count; i++)
@@ -684,7 +561,7 @@ namespace HemFoundation.Controllers.Api
                 <tr style='border-bottom: 1px solid #e0e0e0;'>
                     <td style='padding: 10px; text-align: center;'>{i + 1}</td>
                     <td style='padding: 10px;'>{expenses[i].ExpenseDate:dd-MMM-yyyy}</td>
-                    <td style='padding: 10px;'>{System.Net.WebUtility.HtmlEncode(expenses[i].ExpenseDetail)}</td>
+                    <td style='padding: 10px;'>{WebUtility.HtmlEncode(expenses[i].ExpenseDetail ?? "")}</td>
                     <td style='padding: 10px; text-align: right; font-weight: 500;'>₹{expenses[i].Amount:0.00}</td>
                 </tr>";
             }
@@ -693,11 +570,11 @@ namespace HemFoundation.Controllers.Api
             <html>
             <body style='font-family: Arial, sans-serif; padding: 40px; color: #333;'>
                 <h2 style='color: #0b5ed7; text-align: center; margin-bottom: 5px;'>EXPENSE REIMBURSEMENT INVOICE</h2>
-                <p style='text-align: center; color: #777; margin-top: 0;'><b>Month:</b> {bill.MonthYear}</p>
+                <p style='text-align: center; color: #777; margin-top: 0;'><b>Month:</b> {WebUtility.HtmlEncode(bill.MonthYear)}</p>
                 <hr style='border: 1px solid #0b5ed7; margin-bottom: 30px;'/>
                 
-                <p><b>Affiliate Name:</b> {aff?.FirstName} {aff?.LastName}</p>
-                <p><b>Mobile:</b> {aff?.MobileNo} | <b>Email:</b> {aff?.EmailID}</p>
+                <p><b>Affiliate Name:</b> {WebUtility.HtmlEncode($"{aff?.FirstName} {aff?.LastName}".Trim())}</p>
+                <p><b>Mobile:</b> {WebUtility.HtmlEncode(aff?.MobileNo ?? "N/A")} | <b>Email:</b> {WebUtility.HtmlEncode(aff?.EmailID ?? "N/A")}</p>
 
                 <table width='100%' style='border-collapse: collapse; margin-top: 20px; font-size: 14px;'>
                     <thead>
@@ -721,85 +598,55 @@ namespace HemFoundation.Controllers.Api
 
                 <div style='margin-top: 40px; border: 1px solid #ddd; padding: 15px; border-radius: 6px; background: #f9f9f9;'>
                     <h4 style='margin: 0 0 10px 0; font-size: 13px; text-transform: uppercase; color: #555;'>Bank Details</h4>
-                    <p style='margin: 3px 0; font-size: 13px;'><b>Account Name:</b> {bank?.AccountName}</p>
-                    <p style='margin: 3px 0; font-size: 13px;'><b>Account No:</b> {bank?.AccountNumber}</p>
-                    <p style='margin: 3px 0; font-size: 13px;'><b>Bank Name:</b> {bank?.BankName} | <b>IFSC:</b> {bank?.IFSC}</p>
+                    <p style='margin: 3px 0; font-size: 13px;'><b>Account Name:</b> {WebUtility.HtmlEncode(bank?.AccountName ?? "N/A")}</p>
+                    <p style='margin: 3px 0; font-size: 13px;'><b>Account No:</b> {WebUtility.HtmlEncode(bank?.AccountNumber ?? "N/A")}</p>
+                    <p style='margin: 3px 0; font-size: 13px;'><b>Bank Name:</b> {WebUtility.HtmlEncode(bank?.BankName ?? "N/A")} | <b>IFSC:</b> {WebUtility.HtmlEncode(bank?.IFSC ?? "N/A")}</p>
                 </div>
             </body>
             </html>";
 
-            string chromiumPath = Path.Combine(_env.ContentRootPath, "Chromium");
-            var browserFetcher = new BrowserFetcher(new BrowserFetcherOptions { Path = chromiumPath });
-            var installedBrowser = await browserFetcher.DownloadAsync();
-
-            using var browser = await Puppeteer.LaunchAsync(new LaunchOptions
-            {
-                Headless = true,
-                ExecutablePath = installedBrowser.GetExecutablePath(),
-                Args = new[] { "--no-sandbox", "--disable-setuid-sandbox" }
-            });
-
-            using var page = await browser.NewPageAsync();
-            await page.SetContentAsync(htmlContent);
-
-            string tempDir = Path.Combine(
-      Path.GetTempPath(),
-      "HemFoundation",
-      "ExpenseBills");
-
+            string tempDir = Path.Combine(Path.GetTempPath(), "HemFoundation", "ExpenseBills");
             if (!Directory.Exists(tempDir))
                 Directory.CreateDirectory(tempDir);
 
-            string fileName =
-                $"ExpenseBill_{bill.Id}_{DateTime.Now.Ticks}.pdf";
-
-            string tempFilePath =
-                Path.Combine(tempDir, fileName);
+            string fileName = $"ExpenseBill_{bill.Id}_{DateTime.Now.Ticks}.pdf";
+            string tempFilePath = Path.Combine(tempDir, fileName);
 
             try
             {
-                await page.PdfAsync(
-                    tempFilePath,
-                    new PdfOptions
-                    {
-                        Format = PaperFormat.A4,
-                        PrintBackground = true
-                    });
+                string chromiumPath = Path.Combine(_env.ContentRootPath, "Chromium");
+                var browserFetcher = new BrowserFetcher(new BrowserFetcherOptions { Path = chromiumPath });
+                var installedBrowser = await browserFetcher.DownloadAsync();
 
+                using var browser = await Puppeteer.LaunchAsync(new LaunchOptions
+                {
+                    Headless = true,
+                    ExecutablePath = installedBrowser.GetExecutablePath(),
+                    Args = new[] { "--no-sandbox", "--disable-setuid-sandbox" }
+                });
 
-                await using var fileStream =
-                    new FileStream(
-                        tempFilePath,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.Read);
+                using var page = await browser.NewPageAsync();
+                await page.SetContentAsync(htmlContent);
 
-                var formFile = new FormFile(
-                    fileStream,
-                    0,
-                    fileStream.Length,
-                    "file",
-                    fileName)
+                await page.PdfAsync(tempFilePath, new PdfOptions
+                {
+                    Format = PaperFormat.A4,
+                    PrintBackground = true
+                });
+
+                await using var fileStream = new FileStream(tempFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                var formFile = new FormFile(fileStream, 0, fileStream.Length, "file", fileName)
                 {
                     Headers = new HeaderDictionary(),
                     ContentType = "application/pdf"
                 };
 
-                string folderPath =
-                    $"Uploads/OtherActivity/ExpenseBills/{bill.AffiliateId}";
+                string folderPath = $"Uploads/OtherActivity/ExpenseBills/{bill.AffiliateId}";
+                var uploadResult = await _fileStorage.UploadAsync(formFile, folderPath);
 
-                var uploadResult =
-                    await _fileStorage.UploadAsync(
-                        formFile,
-                        folderPath);
-
-                if (uploadResult == null ||
-                    !uploadResult.success ||
-                    string.IsNullOrWhiteSpace(uploadResult.filePath))
+                if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
                 {
-                    throw new Exception(
-                        uploadResult?.message ??
-                        "Generated expense PDF upload failed.");
+                    throw new Exception(uploadResult?.message ?? "Generated expense PDF upload failed.");
                 }
 
                 return uploadResult.filePath;
@@ -808,21 +655,15 @@ namespace HemFoundation.Controllers.Api
             {
                 if (System.IO.File.Exists(tempFilePath))
                 {
-                    try
-                    {
-                        System.IO.File.Delete(tempFilePath);
-                    }
-                    catch
-                    {
-                    }
+                    try { System.IO.File.Delete(tempFilePath); } catch { }
                 }
             }
         }
-        
     }
+
     public class ExpenseBillGenModel
     {
-        public string MonthYear { get; set; } = string.Empty; 
+        public string MonthYear { get; set; } = string.Empty;
     }
 
     public class ActivityCreateModel

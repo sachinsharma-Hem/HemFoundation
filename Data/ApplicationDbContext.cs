@@ -161,6 +161,7 @@ namespace HemFoundation.Data
         public DbSet<hemsampark_quiz_answer> hemsampark_quiz_answers { get; set; }
         public DbSet<HemFoundation.Models.Congratulations.CongratulationContact> CongratulationContacts { get; set; }
         public DbSet<HemFoundation.Models.Congratulations.CongratulationWish> CongratulationWishes { get; set; }
+        public DbSet<SyllabusViewItem> CourseSyllabusView { get; set; }
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
@@ -1159,7 +1160,14 @@ namespace HemFoundation.Data
     .HasIndex(s => new { s.DailyEntryId, s.UserId })
     .IsUnique();
 
-        }
+            builder.Entity<SyllabusViewItem>(entity =>
+            {
+                entity.HasNoKey();
+                entity.ToView("view_wj_syllabus"); // Match your PostgreSQL view name
+            });
+        
+
+    }
 
 
     }

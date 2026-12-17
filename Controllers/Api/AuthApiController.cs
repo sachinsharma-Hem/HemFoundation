@@ -143,6 +143,7 @@
                     HttpContext.Session.SetString("AdminId", adminUser.Id.ToString());
                     HttpContext.Session.SetString("IsSuperAdmin", adminUser.IsSuperAdmin ? "true" : "false");
                     HttpContext.Session.SetString("UserId", adminUser.Id.ToString());
+                    HttpContext.Session.SetString("UserID", adminUser.Id.ToString());
                     HttpContext.Session.SetString("UserEmail", adminUser.Email ?? "");
                     HttpContext.Session.SetString("UserFullName", fullName);
                     HttpContext.Session.SetString("FirstName", adminUser.FirstName ?? "");
