@@ -37,7 +37,7 @@ namespace HemFoundation.Controllers.Api
         private IActionResult Fail(int status, string message) => StatusCode(status, new { success = false, message });
 
         /// <summary>Digits only; "+91 98765 43210" and "098765 43210" become "9876543210".</summary>
-        private static string CleanMobile(string? mobile)
+        public static string CleanMobile(string? mobile)
         {
             string d = new string((mobile ?? "").Where(char.IsDigit).ToArray());
             if (d.Length == 12 && d.StartsWith("91")) d = d[2..];
@@ -355,28 +355,35 @@ namespace HemFoundation.Controllers.Api
 
         /// <summary>
         /// Copies an admin's details to their row in public.users (matched by users.aspnetuserid =
-        /// "Admins"."IdentityUserId"; only admins made from a portal user have one). Empty address
-        /// fields keep what users already has. Returns the number of users rows changed.
+        /// "Admins"."IdentityUserId"; only admins made from a portal user have one). Empty fields keep
+        /// what users already has. State goes to addressline3, as the profile page does.
+        /// Returns the number of users rows changed.
         /// </summary>
-        private async Task<int> SyncUsersRowAsync(Admin admin)
+        public static async Task<int> SyncLinkedUsersRowAsync(ApplicationDbContext context, Admin admin, ILogger logger,
+            string? gender = null, string? photoUrl = null, string? newPassword = null)
         {
             if (string.IsNullOrEmpty(admin.IdentityUserId) || admin.IdentityUserId.StartsWith("adm-")) return 0;
             try
             {
-                var conn = _context.Database.GetDbConnection();
+                var conn = context.Database.GetDbConnection();
                 int n = await conn.ExecuteAsync(@"
                     UPDATE public.users SET
                         firstname    = @first,
                         lastname     = @last,
-                        emailid      = @email,
+                        emailid      = COALESCE(@email, emailid),
                         mobileno     = COALESCE(@mobile, mobileno),
                         addressline1 = COALESCE(@address, addressline1),
                         cityname     = COALESCE(@city, cityname),
+                        addressline3 = COALESCE(@state, addressline3),
                         pincode      = COALESCE(@pin, pincode),
+                        gender       = COALESCE(@gender, gender),
+                        photourl     = COALESCE(@photo, photourl),
+                        password_    = COALESCE(@password, password_),
                         modifieddate = now()
                     WHERE aspnetuserid = @identityId",
                     new { first = admin.FirstName, last = admin.LastName, email = admin.Email, mobile = admin.MobileNo,
-                          address = admin.Address, city = admin.City, pin = admin.PinCode, identityId = admin.IdentityUserId });
+                          address = admin.Address, city = admin.City, state = admin.State, pin = admin.PinCode,
+                          gender, photo = photoUrl, password = newPassword, identityId = admin.IdentityUserId });
                 if (n > 0 && !string.IsNullOrEmpty(admin.Email))
                 {
                     // The linked login's e-mail (not its user name) follows too.
@@ -387,10 +394,12 @@ namespace HemFoundation.Controllers.Api
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Could not copy admin {Admin} details to public.users", admin.Id);
+                logger.LogWarning(ex, "Could not copy admin {Admin} details to public.users", admin.Id);
                 return 0;
             }
         }
+
+        private Task<int> SyncUsersRowAsync(Admin admin) => SyncLinkedUsersRowAsync(_context, admin, _logger);
 
         // ------------------------------------------------------------------
         // Make an admin from a portal user (User Management → user row → "Make admin")

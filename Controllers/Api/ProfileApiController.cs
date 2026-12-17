@@ -27,12 +27,130 @@ namespace HemFoundation.Controllers.Api
             _env = env;
         }
 
+        // ------------------------------------------------------------------
+        // Admin-panel accounts ("Admins" table). Their token's NameIdentifier is "Admins"."Id",
+        // not an aspnetusers id, so the portal-user code below cannot find them.
+        // ------------------------------------------------------------------
+
+        /// <summary>The logged-in admin-panel account, or null for a portal user.</summary>
+        private async Task<Admin?> PanelAdminAsync(string? claimId)
+        {
+            if (string.IsNullOrEmpty(claimId) || !long.TryParse(claimId, out long adminId)) return null;
+
+            string? sessionAdmin = HttpContext.Session.GetString("AdminId");
+            bool isAdminSession = sessionAdmin == claimId;
+            // Without a session (e.g. it expired) a numeric id that is no portal login is an admin.
+            if (!isAdminSession && (!string.IsNullOrEmpty(sessionAdmin) || await _userManager.FindByIdAsync(claimId) != null))
+                return null;
+
+            return await _context.Admins.FirstOrDefaultAsync(a => a.Id == adminId && a.IsActive && !a.IsDeleted);
+        }
+
+        private static string GenderName(int? id) => id switch { 1 => "Male", 2 => "Female", 3 => "Other", _ => "" };
+        private static int? GenderId(string? name) => (name ?? "").Trim().ToUpperInvariant() switch
+        {
+            "MALE" or "M" => 1, "FEMALE" or "F" => 2, "OTHER" or "O" => 3, _ => null
+        };
+
+        private async Task<IActionResult> AdminDetailsAsync(Admin admin)
+        {
+            // Admins made from a portal user also have a users row (gender, photo).
+            var linked = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.AspNetUserID == admin.IdentityUserId);
+            string gender = GenderName(admin.GenderId);
+            if (gender == "" && linked?.Gender != null)
+                gender = GenderName(GenderId(linked.Gender)) is var g && g != "" ? g : linked.Gender;
+            string photo = !string.IsNullOrEmpty(admin.ProfileImage) ? admin.ProfileImage
+                         : !string.IsNullOrEmpty(linked?.PhotoUrl) ? linked!.PhotoUrl! : "/uploads/profiles/default-avatar.png";
+            string role = admin.IsSuperAdmin ? "Super Admin" : (HttpContext.Session.GetString("UserRole") ?? "Admin");
+
+            return Ok(new
+            {
+                success = true,
+                role,
+                isAdminAccount = true,
+                user = new
+                {
+                    Id = admin.Id.ToString(),
+                    fullName = $"{admin.FirstName} {admin.LastName}".Trim(),
+                    Email = admin.Email ?? "",
+                    phoneNumber = admin.MobileNo ?? ""
+                },
+                profile = new
+                {
+                    firstName = admin.FirstName,
+                    lastName = admin.LastName ?? "",
+                    gender,
+                    organisationName = "",
+                    address = admin.Address ?? "",
+                    city = admin.City ?? "",
+                    state = admin.State ?? "",
+                    pincode = admin.PinCode ?? "",
+                    mobileNo = admin.MobileNo ?? "",
+                    photoUrl = photo,
+                    standard = "", division = "", guardianName = "", guardianEmail = "", guardianMobile = "",
+                    studentInstituteName = "", studentInstituteId = (int?)null
+                }
+            });
+        }
+
+        private async Task<IActionResult> AdminUpdateAsync(Admin admin, ProfileUpdateDto model, string? photoUrl)
+        {
+            string first = (model.FirstName ?? "").Trim();
+            if (first.Length > 0)
+            {
+                if (first.Length < 2 || first.Length > 100) return BadRequest(new { success = false, message = "Please enter the first name." });
+                admin.FirstName = first;
+            }
+            if (model.LastName != null) admin.LastName = string.IsNullOrWhiteSpace(model.LastName) ? admin.LastName : Clip(model.LastName, 100);
+
+            if (!string.IsNullOrWhiteSpace(model.PhoneNumber))
+            {
+                string mobile = AdminAccountsApiController.CleanMobile(model.PhoneNumber);
+                if (mobile.Length != 10) return BadRequest(new { success = false, message = "Mobile number must be 10 digits." });
+                admin.MobileNo = mobile;
+            }
+            string? pin = Clip(model.Pincode, 10);
+            if (pin != null && !pin.All(char.IsDigit)) return BadRequest(new { success = false, message = "PIN code must be digits only." });
+
+            admin.Address = Clip(model.Address, 500) ?? admin.Address;
+            admin.City = Clip(model.City, 100) ?? admin.City;
+            admin.State = Clip(model.State, 100) ?? admin.State;
+            admin.PinCode = pin ?? admin.PinCode;
+            admin.GenderId = GenderId(model.Gender) ?? admin.GenderId;
+            if (!string.IsNullOrEmpty(photoUrl)) admin.ProfileImage = photoUrl;
+            admin.UpdatedOn = DateTime.Now;
+            await _context.SaveChangesAsync();
+
+            // Same person in public.users (admin made from a portal user): keep that row in step.
+            string? genderLetter = admin.GenderId switch { 1 => "M", 2 => "F", 3 => "O", _ => null };
+            await AdminAccountsApiController.SyncLinkedUsersRowAsync(_context, admin,
+                HttpContext.RequestServices.GetRequiredService<ILogger<ProfileApiController>>(), genderLetter, photoUrl);
+
+            // The header shows the name from the session.
+            HttpContext.Session.SetString("UserFullName", $"{admin.FirstName} {admin.LastName}".Trim());
+            HttpContext.Session.SetString("FirstName", admin.FirstName);
+            HttpContext.Session.SetString("LastName", admin.LastName ?? "");
+            HttpContext.Session.SetString("UserMobile", admin.MobileNo ?? "");
+
+            return Ok(new { success = true, message = "Profile updated successfully!", photoUrl = admin.ProfileImage });
+        }
+
+        private static string? Clip(string? v, int max)
+        {
+            v = v?.Trim();
+            if (string.IsNullOrEmpty(v)) return null;
+            return v.Length > max ? v[..max] : v;
+        }
+
         [HttpGet("details")]
         public async Task<IActionResult> GetProfileDetails()
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized(new { success = false, message = "User not authenticated." });
+
+            var panelAdmin = await PanelAdminAsync(userId);
+            if (panelAdmin != null) return await AdminDetailsAsync(panelAdmin);
 
             var user = await _userManager.FindByIdAsync(userId);
             if (user == null)
@@ -201,14 +319,15 @@ namespace HemFoundation.Controllers.Api
                     return Unauthorized(new { success = false, message = "User not authenticated." });
                 }
 
-                var user = await _userManager.FindByIdAsync(userId);
+                var panelAdmin = await PanelAdminAsync(userId);
+                var user = panelAdmin == null ? await _userManager.FindByIdAsync(userId) : null;
 
-                if (user == null)
+                if (user == null && panelAdmin == null)
                 {
                     return NotFound(new { success = false, message = "User not found." });
                 }
 
-                var roles = await _userManager.GetRolesAsync(user);
+                var roles = user != null ? await _userManager.GetRolesAsync(user) : new List<string>();
                 string primaryRole = roles.FirstOrDefault() ?? "User";
 
                 string? photoUrl = null;
@@ -232,6 +351,9 @@ namespace HemFoundation.Controllers.Api
 
                     photoUrl = $"/uploads/profiles/Updates/{uniqueFileName}";
                 }
+
+                if (panelAdmin != null) return await AdminUpdateAsync(panelAdmin, model, photoUrl);
+                if (user == null) return NotFound(new { success = false, message = "User not found." });
 
                 if (!string.IsNullOrWhiteSpace(model.PhoneNumber))
                 {
@@ -430,6 +552,23 @@ namespace HemFoundation.Controllers.Api
             if (string.IsNullOrWhiteSpace(userId))
             {
                 return Unauthorized(new { success = false, message = "User not authenticated." });
+            }
+
+            var panelAdmin = await PanelAdminAsync(userId);
+            if (panelAdmin != null)
+            {
+                // The admin login compares "Admins"."PlainPassword" (existing behaviour).
+                if (panelAdmin.PlainPassword != model.CurrentPassword)
+                    return BadRequest(new { success = false, message = "Current password is incorrect." });
+                if (model.NewPassword.Length < 8 || !model.NewPassword.Any(char.IsLetter) || !model.NewPassword.Any(char.IsDigit))
+                    return BadRequest(new { success = false, message = "The new password must be at least 8 characters, with letters and numbers." });
+
+                panelAdmin.PlainPassword = model.NewPassword;
+                panelAdmin.UpdatedOn = DateTime.Now;
+                await _context.SaveChangesAsync();
+                await AdminAccountsApiController.SyncLinkedUsersRowAsync(_context, panelAdmin,
+                    HttpContext.RequestServices.GetRequiredService<ILogger<ProfileApiController>>(), newPassword: model.NewPassword);
+                return Ok(new { success = true, message = "Password changed successfully! Use it from the next login." });
             }
 
             var user = await _context.Set<ApplicationUser>().AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
