@@ -756,6 +756,12 @@
             outline: none;
             border-color: var(--primary-color);
             box-shadow: 0 0 0 2px rgba(88, 80, 236, 0.1);
+        }
+
+    /* Re-uploaded PBL work waiting for a new evaluation */
+    tr.pe-reupload-row > td { background: #fff7e0 !important; }
+    tr.pe-reupload-row > td:first-child { box-shadow: inset 4px 0 0 #f59e0b; }
+    .pe-reupload-badge { display: inline-block; font-size: 11px; font-weight: 700; color: #92400e; background: #fde68a; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 </style>
 
 <div class="container-fluid py-4">
@@ -888,6 +894,7 @@
                     <option value="">All projects</option>
                     <option value="pending">Not evaluated yet</option>
                     <option value="evaluated">Evaluated</option>
+                    <option value="reuploaded">Re-uploaded – evaluate again</option>
                 </select>
                 <span class="record-badge" id="record-count">Total: 0</span>
 
@@ -1112,7 +1119,8 @@
             const qs = new URLSearchParams(window.location.search);
             const qsType = qs.get("type");
             if (["family-projects", "individual-projects", "group-pbl"].includes(qsType)) {
-                window.evoShowPending(qsType, qs.get("status") === "evaluated" ? "evaluated" : (qs.get("status") === "pending" ? "pending" : ""));
+                const qsStatus = qs.get("status");
+                window.evoShowPending(qsType, ["evaluated", "pending", "reuploaded"].includes(qsStatus) ? qsStatus : "");
             }
 
             document.querySelectorAll(".eval-card").forEach(card => {
@@ -1341,13 +1349,14 @@
                 let statusBadge = item.isEvaluated
                     ? `<span class="status-badge ${statusClass}"><span class="status-dot"></span>${item.evaluatedColor} (${item.evaluatedMarks})</span>`
                     : `<span class="status-badge pending"><span class="status-dot"></span>Pending</span>`;
+                statusBadge += reuploadBadge(item);
 
                 let projectTitleText = JSON.stringify(item.title || item.courseName || "");
                 let mediaData = JSON.stringify(item.fileLink || item.videoActivity || item.imageActivity || "");
 
                 let rowHtml = "";
                 if (currentType === 'group-pbl') {
-                    rowHtml = `<tr>
+                    rowHtml = `<tr${reuploadRowAttr(item)}>
                                 <td>${(currentPage - 1) * pageSize + index + 1}</td>
                                 <td>${item.schoolName || ''}</td>
                                 <td>${item.standard || ''}</td>
@@ -1359,7 +1368,7 @@
                                 <td><button class="btn btn-sm btn-primary" onclick='openModal(${item.id}, ${mediaData}, ${item.studentId || 0}, ${item.instituteId || 0}, ${JSON.stringify(item.courseName || "")}, ${projectTitleText})'>Evaluate</button></td>
                             </tr>`;
                 } else {
-                    rowHtml = `<tr>
+                    rowHtml = `<tr${reuploadRowAttr(item)}>
                                 <td>${(currentPage - 1) * pageSize + index + 1}</td>
                                 <td>${item.schoolName || ''}</td>
                                 <td>${item.standard || ''}</td>
@@ -1378,6 +1387,20 @@
         // ==========================
         // SORTING & COLUMN FILTERING
         // ==========================
+        // Re-uploaded work (school / student sent the files again): highlighted until evaluated again.
+        function reuploadRowAttr(item) {
+            if (item.needsReEvaluation) return ' class="pe-reupload-row" title="Re-uploaded on ' + (item.reuploadedOn || '') + ' - please evaluate again"';
+            return '';
+        }
+
+        function reuploadBadge(item) {
+            if (item.needsReEvaluation)
+                return `<div class="pe-reupload-badge mt-1"><i class="bi bi-arrow-repeat"></i> Re-uploaded ${item.reuploadedOn || ''} · evaluate again</div>`;
+            if (item.isReuploaded)
+                return `<div class="small text-muted mt-1"><i class="bi bi-arrow-repeat"></i> Re-uploaded ${item.reuploadedOn || ''} · evaluated again</div>`;
+            return '';
+        }
+
         function sortColumns(columnIndex) {
             if (currentSortColumn === columnIndex) {
                 sortAscending = !sortAscending;
@@ -1511,11 +1534,12 @@
                             let statusBadge = item.isEvaluated
                                 ? `<span class="status-badge ${statusClass}"><span class="status-dot"></span>${item.evaluatedColor} (${item.evaluatedMarks})</span>`
                                 : `<span class="status-badge pending"><span class="status-dot"></span>Pending</span>`;
+                statusBadge += reuploadBadge(item);
 
                             let projectTitleText = JSON.stringify(item.title || item.courseName || "");
                             let mediaData = JSON.stringify(item.fileLink || item.videoActivity || item.imageActivity || "");
                              if (currentType === 'group-pbl') {
-                                  let rowHtml = `<tr>
+                                  let rowHtml = `<tr${reuploadRowAttr(item)}>
                                         <td>${srNoOffset + index + 1}</td>
                                         <td>${item.schoolName}</td>
                                          <td>${item.standard}</td>
@@ -1531,7 +1555,7 @@
                              }
                              else
                              {
-                                  let rowHtml = `<tr>
+                                  let rowHtml = `<tr${reuploadRowAttr(item)}>
                                         <td>${srNoOffset + index + 1}</td>
                                         <td>${item.schoolName}</td>
                                          <td>${item.standard}</td>
@@ -1918,6 +1942,8 @@
                             
                             let refMedia = item.evaluationFileUrl ? getFileUrl(item.evaluationFileUrl) : "";
                             let statusText = item.isEvaluated ? `${item.evaluatedColor} (${item.evaluatedMarks})` : "Pending";
+                            if (item.needsReEvaluation) statusText += ` - Re-uploaded ${item.reuploadedOn || ''}, evaluate again`;
+                            else if (item.isReuploaded) statusText += ` - Re-uploaded ${item.reuploadedOn || ''}`;
 
                             let mediaUrls = [];
                             if (currentType === 'group-pbl') {
