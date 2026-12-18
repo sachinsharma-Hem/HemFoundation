@@ -37,8 +37,37 @@
         charts[id] = new Chart(canvas, config);
     }
 
+    var lastTypes = [];
+
+    // Type with the most rows for a card ("pending" → most pending, "evaluated" → most evaluated).
+    function suggestedType(status) {
+        var key = status === 'pending' ? 'pending' : status === 'evaluated' ? 'evaluated' : 'submitted';
+        var best = null;
+        lastTypes.forEach(function (x) { if (!best || (x[key] || 0) > (best[key] || 0)) best = x; });
+        return best ? best.key : 'family-projects';
+    }
+
+    function openList(status) {
+        var type = suggestedType(status);
+        if (pendingLink) {
+            window.location.href = '/ProjectEvaluation/index?type=' + encodeURIComponent(type) + '&status=' + encodeURIComponent(status || 'all');
+            return;
+        }
+        document.dispatchEvent(new CustomEvent('evo:open', { detail: { status: status, suggestedType: type } }));
+    }
+
+    root.addEventListener('click', function (e) {
+        var card = e.target.closest('[data-evo-open]');
+        if (card) openList(card.getAttribute('data-evo-open'));
+    });
+    root.addEventListener('keydown', function (e) {
+        var card = e.target.closest('[data-evo-open]');
+        if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openList(card.getAttribute('data-evo-open')); }
+    });
+
     function render(d) {
         var t = d.totals;
+        lastTypes = d.types || [];
         $('evoPeriod').textContent = '(' + d.period + ')';
         $('evoSubmitted').textContent = num(t.submitted);
         $('evoEvaluated').textContent = num(t.evaluated);

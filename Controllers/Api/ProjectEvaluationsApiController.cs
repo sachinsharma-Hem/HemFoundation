@@ -268,7 +268,7 @@ namespace HemFoundation.Controllers.Api
         }
 
         [HttpGet("list/{projectType}")]
-        public async Task<IActionResult> GetProjectList(string projectType, int page = 1, int pageSize = 3000, string searchTerm = "", int? month = null, int? year = null, string? evalStatus = null)
+        public async Task<IActionResult> GetProjectList(string projectType, int page = 1, int pageSize = 3000, string searchTerm = "", int? month = null, int? year = null, string? evalStatus = null, string? color = null)
         {
             try
             {
@@ -366,6 +366,16 @@ namespace HemFoundation.Controllers.Api
                 var evaluations = await _context.ProjectEvaluations.AsNoTracking()
                     .Where(x => x != null && x.ProjectType == projectType).ToDictionaryAsync(x => x.ProjectID, x => x);
 
+                // Status column filter: one evaluation colour (Green, Yellow, Red, ...).
+                color = color?.Trim().ToLower() ?? "";
+                var statusColors = evaluations.Values
+                    .Select(e => (e.StatusColor ?? "").Trim())
+                    .Where(c => c.Length > 0)
+                    .GroupBy(c => c.ToLower())
+                    .Select(g => g.First())
+                    .OrderBy(c => c)
+                    .ToList();
+
                 // Re-uploads (hf_pbl_reupload): highlighted until evaluated after the latest re-upload.
                 var reuploads = await HemFoundation.Services.Pbl.PblReuploadLog.LatestAsync(_context.Database.GetDbConnection(), projectType);
                 (bool Is, string On, bool Needs) Reup(int id, ProjectEvaluation? ev)
@@ -455,11 +465,12 @@ namespace HemFoundation.Controllers.Api
                     if (evalStatus == "pending") query = query.Where(x => !x.IsEvaluated);
                     else if (evalStatus == "evaluated") query = query.Where(x => x.IsEvaluated);
                     else if (evalStatus == "reuploaded") query = query.Where(x => x.NeedsReEvaluation);
+                    if (color.Length > 0) query = query.Where(x => x.IsEvaluated && (x.EvaluatedColor ?? "").Trim().ToLower() == color);
 
                     query = query.OrderByDescending(x => x.NeedsReEvaluation).ThenBy(x => x.CourseName).ThenBy(x => x.Standard);
                     var totalRecords = query.Count();
                     var data = query.Skip(skip).Take(pageSize).ToList();
-                    return Ok(new { success = true, totalRecords, data });
+                    return Ok(new { success = true, totalRecords, data, statusColors });
                 }
                 else if (projectType == "individual-projects")
                 {
@@ -541,11 +552,12 @@ namespace HemFoundation.Controllers.Api
                     if (evalStatus == "pending") query = query.Where(x => !x.IsEvaluated);
                     else if (evalStatus == "evaluated") query = query.Where(x => x.IsEvaluated);
                     else if (evalStatus == "reuploaded") query = query.Where(x => x.NeedsReEvaluation);
+                    if (color.Length > 0) query = query.Where(x => x.IsEvaluated && (x.EvaluatedColor ?? "").Trim().ToLower() == color);
 
                     query = query.OrderByDescending(x => x.NeedsReEvaluation).ThenBy(x => x.CourseName).ThenBy(x => x.Standard);
                     var totalRecords = query.Count();
                     var data = query.Skip(skip).Take(pageSize).ToList();
-                    return Ok(new { success = true, totalRecords, data });
+                    return Ok(new { success = true, totalRecords, data, statusColors });
                 }
                 else if (projectType == "group-pbl")
                 {
@@ -608,11 +620,12 @@ namespace HemFoundation.Controllers.Api
                     if (evalStatus == "pending") query = query.Where(x => !x.IsEvaluated);
                     else if (evalStatus == "evaluated") query = query.Where(x => x.IsEvaluated);
                     else if (evalStatus == "reuploaded") query = query.Where(x => x.NeedsReEvaluation);
+                    if (color.Length > 0) query = query.Where(x => x.IsEvaluated && (x.EvaluatedColor ?? "").Trim().ToLower() == color);
 
                     query = query.OrderByDescending(x => x.NeedsReEvaluation).ThenBy(x => x.CourseName).ThenBy(x => x.Standard);
                     var totalRecords = query.Count();
                     var data = query.Skip(skip).Take(pageSize).ToList();
-                    return Ok(new { success = true, totalRecords, data });
+                    return Ok(new { success = true, totalRecords, data, statusColors });
                 }
 
                 return BadRequest(new { success = false, message = "Invalid project type." });
@@ -843,7 +856,8 @@ namespace HemFoundation.Controllers.Api
         [HttpGet("history")]
         public async Task<IActionResult> GetEvaluatedHistory()
         {
-            var list = await _context.ProjectEvaluations.AsNoTracking().OrderByDescending(x => x.EvaluatedDate).Take(50).ToListAsync();
+            // The page filters this list by type, colour and text, so it gets more than one screen of rows.
+            var list = await _context.ProjectEvaluations.AsNoTracking().OrderByDescending(x => x.EvaluatedDate).Take(1000).ToListAsync();
             return Ok(new { success = true, data = list });
         }
 

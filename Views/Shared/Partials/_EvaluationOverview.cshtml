@@ -21,9 +21,9 @@
     </div>
 
     <div class="evo-cards">
-        <div class="evo-card"><span class="evo-ico is-blue"><i class="bi bi-inboxes"></i></span><div><b id="evoSubmitted">–</b><span>Submitted projects</span></div></div>
-        <div class="evo-card"><span class="evo-ico is-green"><i class="bi bi-check2-circle"></i></span><div><b id="evoEvaluated">–</b><span>Evaluated</span></div></div>
-        <div class="evo-card is-alert"><span class="evo-ico is-amber"><i class="bi bi-hourglass-split"></i></span><div><b id="evoPending">–</b><span>Not evaluated yet</span></div></div>
+        <div role="button" tabindex="0" data-evo-open="" title="Show all submitted projects" class="is-clickable evo-card"><span class="evo-ico is-blue"><i class="bi bi-inboxes"></i></span><div><b id="evoSubmitted">–</b><span>Submitted projects</span></div></div>
+        <div role="button" tabindex="0" data-evo-open="evaluated" title="Show evaluated projects" class="is-clickable evo-card"><span class="evo-ico is-green"><i class="bi bi-check2-circle"></i></span><div><b id="evoEvaluated">–</b><span>Evaluated</span></div></div>
+        <div role="button" tabindex="0" data-evo-open="pending" title="Show projects not evaluated yet" class="is-clickable evo-card is-alert"><span class="evo-ico is-amber"><i class="bi bi-hourglass-split"></i></span><div><b id="evoPending">–</b><span>Not evaluated yet</span></div></div>
         <div class="evo-card"><span class="evo-ico is-purple"><i class="bi bi-calendar-week"></i></span><div><b id="evoLast7">–</b><span>Evaluated in last 7 days <small id="evoToday"></small></span></div></div>
     </div>
 
