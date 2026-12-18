@@ -1431,13 +1431,13 @@ namespace HemFoundation.Controllers // Changed namespace to Controllers conventi
             // Admin-panel accounts ("Admins" table) have no users.userid, so the
             // session UserID is 0 for them. Send their AdminId with user type
             // 'Admin' so the function reads the role from the admin row of
-            // hf_view_users instead of a users row with the same number.
-            string userType = "User";
-            if (userId == 0 && int.TryParse(HttpContext.Session.GetString("AdminId"), out var adminId) && adminId > 0)
-            {
-                userId = adminId;
-                userType = "Admin";
-            }
+            //// hf_view_users instead of a users row with the same number.
+            //string userType = "User";
+            //if (userId == 0 && int.TryParse(HttpContext.Session.GetString("AdminId"), out var adminId) && adminId > 0)
+            //{
+            //    userId = adminId;
+            //    userType = "Admin";
+            //}
 
             string connString = _configuration.GetConnectionString("DefaultConnection");
             DataSet essr1 = new DataSet();
@@ -1449,7 +1449,7 @@ namespace HemFoundation.Controllers // Changed namespace to Controllers conventi
                 {
                     cmd.Parameters.AddWithValue("UserID", userId);
                     cmd.Parameters.AddWithValue("FilterParameter", filter);
-                    cmd.Parameters.AddWithValue("UserType", userType);
+                   // cmd.Parameters.AddWithValue("UserType", userType);
 
                     using (var adapter = new Npgsql.NpgsqlDataAdapter(cmd))
                     {
