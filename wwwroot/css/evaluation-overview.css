@@ -62,3 +62,7 @@
     .evo-table td::before { content: attr(data-label); color: var(--evo-muted); font-size: .74rem; font-weight: 600; text-align: left; }
     .evo-table td.evo-empty::before { display: none; }
 }
+
+/* Cards open the project list with that status */
+.evo-card.is-clickable { cursor: pointer; transition: box-shadow .15s, transform .15s; }
+.evo-card.is-clickable:hover, .evo-card.is-clickable:focus-visible { box-shadow: 0 6px 16px rgba(15, 23, 42, .1); transform: translateY(-1px); outline: none; }

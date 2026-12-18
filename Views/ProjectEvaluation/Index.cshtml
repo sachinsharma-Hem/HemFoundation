@@ -758,6 +758,9 @@
             box-shadow: 0 0 0 2px rgba(88, 80, 236, 0.1);
         }
 
+    .col-filter-select { width: 100%; min-width: 120px; padding: 4px 6px; font-size: 0.75rem; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; font-weight: normal; text-transform: none; }
+    .hist-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .hist-filters .form-select, .hist-filters .form-control { width: auto; min-width: 140px; font-size: 0.8rem; }
     /* Re-uploaded PBL work waiting for a new evaluation */
     tr.pe-reupload-row > td { background: #fff7e0 !important; }
     tr.pe-reupload-row > td:first-child { box-shadow: inset 4px 0 0 #f59e0b; }
@@ -889,6 +892,11 @@
         <div class="inspection-header">
             <h5 id="section-title">Project List</h5>
             <div class="search-container">
+                <select id="typeSwitch" class="form-select form-select-sm" style="width:auto;min-width:150px;padding-right:2rem" onchange="switchProjectType(this.value)" aria-label="Project type">
+                    <option value="family-projects">Family projects</option>
+                    <option value="individual-projects">Individual projects</option>
+                    <option value="group-pbl">Group PBL</option>
+                </select>
                 <input type="text" id="searchBox" class="search-input" placeholder="Search projects..." onkeyup="filterProjects()" />
                 <select id="evalStatusFilter" class="form-select form-select-sm" style="width:auto;min-width:170px;padding-right:2rem" onchange="filterProjects()" aria-label="Evaluation status">
                     <option value="">All projects</option>
@@ -935,6 +943,19 @@
     <div class="inspection-card">
         <div class="inspection-header">
             <h5><i class="bi bi-clock-history me-2"></i>Recently Evaluated History</h5>
+            <div class="hist-filters">
+                <select id="histType" class="form-select form-select-sm" onchange="onHistoryFilter()" aria-label="Project type">
+                    <option value="">All types</option>
+                    <option value="family-projects">Family projects</option>
+                    <option value="individual-projects">Individual projects</option>
+                    <option value="group-pbl">Group PBL</option>
+                </select>
+                <select id="histColor" class="form-select form-select-sm" onchange="onHistoryFilter()" aria-label="Status">
+                    <option value="">All status</option>
+                </select>
+                <input type="text" id="histSearch" class="form-control form-control-sm" placeholder="Project ID / description…" oninput="onHistoryFilter()" />
+                <span class="record-badge" id="hist-count">0</span>
+            </div>
         </div>
         <div class="table-responsive">
             <table class="table" id="evaluated-table">
@@ -1100,7 +1121,8 @@
             currentType = type;
             currentPage = 1;
             document.getElementById("searchBox").value = "";
-            document.getElementById("evalStatusFilter").value = status || "pending";
+            document.getElementById("evalStatusFilter").value = status == null ? "pending" : status;
+            statusColorFilter = "";
             fetchProjects();
             document.getElementById("inspection-section").scrollIntoView({ behavior: "smooth", block: "start" });
         };
@@ -1247,8 +1269,9 @@
             let month = document.getElementById("filterMonth").value;
             let year = document.getElementById("filterYear").value;
 
-            let url = `/api/project-evaluations/list/${currentType}?page=${currentPage}&pageSize=${pageSize}&searchTerm=${encodeURIComponent(searchTerm)}&evalStatus=${encodeURIComponent(document.getElementById("evalStatusFilter").value)}`;
+            let url = `/api/project-evaluations/list/${currentType}?page=${currentPage}&pageSize=${pageSize}&searchTerm=${encodeURIComponent(searchTerm)}&evalStatus=${encodeURIComponent(document.getElementById("evalStatusFilter").value)}&color=${encodeURIComponent(statusColorFilter)}`;
             if (month) url += `&month=${month}&year=${year}`;
+            document.getElementById("typeSwitch").value = currentType;
 
             fetch(url)
                 .then(res => res.json())
@@ -1256,6 +1279,7 @@
                     if (res.success) {
                         totalRecords = res.totalRecords;
                         allFetchedRecords = res.data || [];
+                        statusColorOptions = res.statusColors || [];
                         document.getElementById("record-count").innerText = `Total: ${totalRecords}`;
 
                         let totalPages = Math.ceil(totalRecords / pageSize);
@@ -1300,10 +1324,12 @@
             // Row 2: Column-wise Search Inputs
             let filterRow = "<tr class='bg-light'>";
             columns.forEach((col, index) => {
-                if (index === 0 || index >= columns.length - 2) {
-                    filterRow += `<th></th>`; // Skip filter for Sr., Media, and Action
+                if (index === 0 || index >= columns.length - 2 || col === "PBL") {
+                    filterRow += `<th></th>`; // Skip filter for Sr., PBL, Media, and Action
+                } else if (col === "Status") {
+                    filterRow += `<th>${statusFilterSelectHtml()}</th>`;
                 } else {
-                    filterRow += `<th><input type="text" class="col-filter-input" placeholder="Filter ${col}..." onkeyup="applyColumnFilters()" /></th>`;
+                    filterRow += `<th><input type="text" class="col-filter-input" data-col="${index}" placeholder="Filter ${col}..." onkeyup="applyColumnFilters()" /></th>`;
                 }
             });
             filterRow += "</tr>";
@@ -1456,10 +1482,8 @@
             let filterInputs = document.querySelectorAll(".col-filter-input");
             let filters = [];
 
-            filterInputs.forEach((input, idx) => {
-                // Map input index back to column index
-                let colIndex = idx === 0 ? 1 : idx === 1 ? 2 : idx === 2 ? 3 : 4;
-                filters.push({ colIndex: colIndex, keyword: input.value.toLowerCase().trim() });
+            filterInputs.forEach(input => {
+                filters.push({ colIndex: Number(input.getAttribute("data-col")), keyword: input.value.toLowerCase().trim() });
             });
 
             let filteredData = allFetchedRecords.filter(item => {
@@ -1580,7 +1604,59 @@
                 });
         }
 
-        function filterProjects() { currentPage = 1; fetchProjects(); }
+        function filterProjects() {
+            if (document.getElementById("evalStatusFilter").value !== "evaluated") statusColorFilter = "";
+            currentPage = 1;
+            fetchProjects();
+        }
+
+        // Status column dropdown: Pending / Re-uploaded / each evaluation colour in this list (server-side, all pages).
+        let statusColorFilter = "";
+        let statusColorOptions = [];
+
+        function statusFilterSelectHtml() {
+            const evalStatus = document.getElementById("evalStatusFilter").value;
+            const current = statusColorFilter ? "c:" + statusColorFilter.toLowerCase()
+                : (evalStatus === "pending" || evalStatus === "reuploaded" || evalStatus === "evaluated") ? evalStatus : "";
+            const opts = [["", "All status"], ["pending", "Pending"], ["evaluated", "Evaluated (any colour)"], ["reuploaded", "Re-uploaded"]]
+                .concat(statusColorOptions.map(c => ["c:" + c.toLowerCase(), c]));
+            return `<select class="col-filter-select" aria-label="Filter status" onchange="onStatusColumnFilter(this.value)">` +
+                opts.map(o => `<option value="${o[0]}"${o[0] === current ? " selected" : ""}>${o[1]}</option>`).join("") +
+                `</select>`;
+        }
+
+        function onStatusColumnFilter(value) {
+            const top = document.getElementById("evalStatusFilter");
+            if (value.startsWith("c:")) {
+                top.value = "evaluated";
+                statusColorFilter = statusColorOptions.find(c => "c:" + c.toLowerCase() === value) || value.slice(2);
+            } else {
+                top.value = value;
+                statusColorFilter = "";
+            }
+            currentPage = 1;
+            fetchProjects();
+        }
+
+        function switchProjectType(type) {
+            if (!type || type === currentType) return;
+            currentType = type;
+            statusColorFilter = "";   // colours differ per type
+            currentPage = 1;
+            fetchProjects();
+        }
+
+        // Cards of the evaluation overview ("Evaluated", "Not evaluated yet", "Submitted"): open the list below.
+        document.addEventListener("evo:open", function (e) {
+            const d = e.detail || {};
+            if (!currentType) currentType = d.suggestedType || "family-projects";
+            document.getElementById("searchBox").value = "";
+            document.getElementById("evalStatusFilter").value = d.status || "";
+            statusColorFilter = "";
+            currentPage = 1;
+            fetchProjects();
+            document.getElementById("inspection-section").scrollIntoView({ behavior: "smooth", block: "start" });
+        });
         function changePage(direction) {
             currentPage += direction;
             if (currentPage < 1) currentPage = 1;
@@ -1772,7 +1848,29 @@
         // EVALUATED HISTORY PAGING
         // ==========================
         let historyData = [];
+        let historyAll = [];
         let historyCurrentPage = 1;
+
+        function fillHistoryColors() {
+            const sel = document.getElementById("histColor");
+            const keep = sel.value;
+            const colors = [...new Set(historyAll.map(x => (x.statusColor || "").trim()).filter(Boolean))].sort();
+            sel.innerHTML = '<option value="">All status</option>' + colors.map(c => `<option value="${c}">${c}</option>`).join("");
+            if (colors.includes(keep)) sel.value = keep;
+        }
+
+        function onHistoryFilter() {
+            const type = document.getElementById("histType").value;
+            const color = document.getElementById("histColor").value.toLowerCase();
+            const q = document.getElementById("histSearch").value.trim().toLowerCase();
+            historyData = historyAll.filter(x =>
+                (!type || x.projectType === type) &&
+                (!color || (x.statusColor || "").trim().toLowerCase() === color) &&
+                (!q || String(x.projectID).includes(q) || (x.description || "").toLowerCase().includes(q) || (x.courseName || "").toLowerCase().includes(q)));
+            document.getElementById("hist-count").innerText = `Total: ${historyData.length}`;
+            historyCurrentPage = 1;
+            renderHistoryTable();
+        }
         let historyPageSize = 10;
 
         function loadEvaluatedHistory() {
@@ -1780,9 +1878,9 @@
                 .then(res => res.json())
                 .then(res => {
                     if (res.success) {
-                        historyData = res.data;
-                        historyCurrentPage = 1;
-                        renderHistoryTable();
+                        historyAll = res.data || [];
+                        fillHistoryColors();
+                        onHistoryFilter();
                     }
                 });
         }
@@ -1915,7 +2013,7 @@
             let month = document.getElementById("filterMonth").value;
             let year = document.getElementById("filterYear").value;
 
-            let url = `/api/project-evaluations/list/${currentType}?page=1&pageSize=999999&searchTerm=${encodeURIComponent(searchTerm)}&evalStatus=${encodeURIComponent(document.getElementById("evalStatusFilter").value)}`;
+            let url = `/api/project-evaluations/list/${currentType}?page=1&pageSize=999999&searchTerm=${encodeURIComponent(searchTerm)}&evalStatus=${encodeURIComponent(document.getElementById("evalStatusFilter").value)}&color=${encodeURIComponent(statusColorFilter)}`;
             if (month) url += `&month=${month}&year=${year}`;
 
             fetch(url)
