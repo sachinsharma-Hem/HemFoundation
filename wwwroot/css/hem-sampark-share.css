@@ -1,0 +1,25 @@
+/* HEM Sampark share sheet (user dashboard, admin and the public share page). Scoped to .hss-* */
+.hss-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .55); z-index: 2000; display: flex; align-items: flex-end; justify-content: center; padding: 16px; animation: hss-fade .15s ease-out; }
+@media (min-width: 576px) { .hss-backdrop { align-items: center; } }
+.hss-sheet { background: #fff; color: #1e293b; width: 100%; max-width: 440px; border-radius: 18px; box-shadow: 0 20px 50px rgba(15, 23, 42, .3); padding: 20px; font-family: 'Poppins', 'Segoe UI', Arial, sans-serif; animation: hss-up .18s ease-out; max-height: calc(100vh - 32px); overflow-y: auto; }
+.hss-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.hss-head h3 { font-size: 17px; font-weight: 700; margin: 0; flex: 1; }
+.hss-head p { margin: 4px 0 0; font-size: 13px; color: #64748b; line-height: 1.4; }
+.hss-close { border: 0; background: #f1f5f9; color: #475569; width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; flex: none; }
+.hss-close:hover { background: #e2e8f0; }
+.hss-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.hss-app { border: 0; background: none; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: #334155; text-decoration: none; cursor: pointer; border-radius: 12px; }
+.hss-app:hover, .hss-app:focus-visible { background: #f8fafc; color: #0f172a; text-decoration: none; outline: none; }
+.hss-app:focus-visible { box-shadow: 0 0 0 2px #5b3fd6; }
+.hss-ic { width: 48px; height: 48px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; color: #fff; }
+.hss-wa { background: #25d366; } .hss-fb { background: #1877f2; } .hss-x { background: #0f172a; } .hss-tg { background: #229ed9; }
+.hss-mail { background: #ea580c; } .hss-copy { background: #5b3fd6; } .hss-more { background: #64748b; } .hss-img { background: #db2777; }
+.hss-link { display: flex; gap: 8px; margin-top: 16px; }
+.hss-link input { flex: 1; min-width: 0; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; font-size: 13px; color: #334155; background: #f8fafc; }
+.hss-link button { border: 0; border-radius: 10px; padding: 0 14px; background: #5b3fd6; color: #fff; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.hss-link button.is-done { background: #16a34a; }
+.hss-note { font-size: 12px; color: #64748b; margin: 10px 0 0; }
+.hss-btn { display: inline-flex; align-items: center; gap: 6px; }
+@keyframes hss-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hss-up { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hss-backdrop, .hss-sheet { animation: none; } }
