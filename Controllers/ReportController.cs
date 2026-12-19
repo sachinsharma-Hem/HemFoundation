@@ -1445,7 +1445,7 @@ namespace HemFoundation.Controllers // Changed namespace to Controllers conventi
             using (var conn = new Npgsql.NpgsqlConnection(connString))
             {
                 conn.Open();
-                using (var cmd = new Npgsql.NpgsqlCommand("SELECT * FROM hf_sp_getaffiliatewiseindividualproject(@UserID, @FilterParameter, @UserType)", conn))
+                using (var cmd = new Npgsql.NpgsqlCommand("SELECT * FROM hf_sp_getaffiliatewiseindividualproject(@UserID, @FilterParameter)", conn))
                 {
                     cmd.Parameters.AddWithValue("UserID", userId);
                     cmd.Parameters.AddWithValue("FilterParameter", filter);
