@@ -217,6 +217,7 @@ builder.Services.AddScoped<HemFoundation.Services.HemSampark.HemSamparkEngagemen
 builder.Services.AddHostedService<HemFoundation.Services.HemSampark.HemSamparkNotifyWorker>();
 
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<HemFoundation.Services.Security.CaptchaService>();
 builder.Services.AddScoped<HemFoundation.Services.Academic.AcademicService>();
 builder.Services.AddScoped<HemFoundation.Services.Parent.ParentService>();
 builder.Services.AddScoped<HemFoundation.Services.TeacherMcq.TeacherMcqService>();

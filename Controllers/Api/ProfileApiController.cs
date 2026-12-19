@@ -1,4 +1,5 @@
-﻿using HemFoundation.Data;
+﻿using HemFoundation.Common;
+using HemFoundation.Data;
 using HemFoundation.Models.Entities;
 using HemFoundation.Models.Identity;
 using Microsoft.AspNetCore.Authorization;
@@ -307,6 +308,24 @@ namespace HemFoundation.Controllers.Api
             return Ok(list);
         }
 
+        /// <summary>Digits-only mobile numbers, names without special characters, and so on.</summary>
+        private static string? CheckProfileInput(ProfileUpdateDto m)
+        {
+            static bool Filled(string? v) => !string.IsNullOrWhiteSpace(v);
+            if (Filled(m.FirstName) && !InputRules.IsPersonName(m.FirstName, 100)) return "First name: use letters only (no digits or special characters).";
+            if (Filled(m.LastName) && !InputRules.IsPersonName(m.LastName, 100)) return "Last name: use letters only (no digits or special characters).";
+            if (Filled(m.PhoneNumber) && InputRules.NormalizeMobile(m.PhoneNumber) == null) return "Please enter a valid 10-digit mobile number (digits only).";
+            if (Filled(m.GuardianMobile) && InputRules.NormalizeMobile(m.GuardianMobile) == null) return "Guardian mobile: enter a valid 10-digit number (digits only).";
+            if (Filled(m.GuardianName) && !InputRules.IsPersonName(m.GuardianName, 100)) return "Guardian name: use letters only (no digits or special characters).";
+            if (Filled(m.GuardianEmail) && !InputRules.IsEmail(m.GuardianEmail)) return "Please enter a valid guardian email address.";
+            if (Filled(m.City) && !InputRules.IsPlace(m.City, 100)) return "City: use letters only.";
+            if (Filled(m.State) && !InputRules.IsPlace(m.State, 100)) return "State: use letters only.";
+            if (Filled(m.Pincode) && !InputRules.IsPincode(m.Pincode)) return "PIN code must be 6 digits.";
+            if (!InputRules.IsSafeText(m.Address, 500)) return "Address: the characters < and > are not allowed.";
+            if (!InputRules.IsShortCode(m.Division, 20) || !InputRules.IsShortCode(m.Standard, 30)) return "Standard / division: use letters or digits only.";
+            return null;
+        }
+
         [HttpPost("update")]
         public async Task<IActionResult> UpdateProfile([FromForm] ProfileUpdateDto model)
         {
@@ -330,10 +349,21 @@ namespace HemFoundation.Controllers.Api
                 var roles = user != null ? await _userManager.GetRolesAsync(user) : new List<string>();
                 string primaryRole = roles.FirstOrDefault() ?? "User";
 
+                var inputError = CheckProfileInput(model);
+                if (inputError != null) return BadRequest(new { success = false, message = inputError });
+                if (!string.IsNullOrWhiteSpace(model.PhoneNumber)) model.PhoneNumber = HemFoundation.Common.InputRules.NormalizeMobile(model.PhoneNumber);
+                if (!string.IsNullOrWhiteSpace(model.GuardianMobile)) model.GuardianMobile = HemFoundation.Common.InputRules.NormalizeMobile(model.GuardianMobile);
+
                 string? photoUrl = null;
 
                 if (model.ProfilePhoto != null && model.ProfilePhoto.Length > 0)
                 {
+                    var photoExt = Path.GetExtension(model.ProfilePhoto.FileName).ToLowerInvariant();
+                    if (!new[] { ".jpg", ".jpeg", ".png", ".webp" }.Contains(photoExt))
+                        return BadRequest(new { success = false, message = "The photo must be a JPG, PNG or WEBP picture." });
+                    if (model.ProfilePhoto.Length > 5 * 1024 * 1024)
+                        return BadRequest(new { success = false, message = "The photo must be 5 MB or smaller." });
+
                     string uploadsFolder = Path.Combine(_env.WebRootPath, "uploads", "profiles", "Updates");
 
                     if (!Directory.Exists(uploadsFolder))
@@ -341,7 +371,7 @@ namespace HemFoundation.Controllers.Api
                         Directory.CreateDirectory(uploadsFolder);
                     }
 
-                    string uniqueFileName = $"{Guid.NewGuid()}_{Path.GetFileName(model.ProfilePhoto.FileName)}";
+                    string uniqueFileName = Guid.NewGuid().ToString("N") + photoExt;
                     string filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
                     await using (var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None))

@@ -21,9 +21,22 @@
     </div>
 
     <!-- ===================== NEXT 7 DAYS ===================== -->
-    <section class="cg-panel">
-        <div class="cg-panel-head">
-            <h3><i class="bi bi-calendar-heart"></i> Next 7 days <small id="cgToday"></small></h3>
+    <section class="cg-panel" id="cgUpcomingPanel">
+        <div class="cg-panel-head cg-up-head">
+            <h3><i class="bi bi-calendar-heart"></i> <span id="cgUpTitle">Next 7 days</span> <small id="cgToday"></small></h3>
+            <div class="cg-range" role="group" aria-label="Show dates">
+                <button type="button" data-range="1">Today</button>
+                <button type="button" data-range="2">2 days</button>
+                <button type="button" class="active" data-range="7">7 days</button>
+                <button type="button" data-range="15">15 days</button>
+                <button type="button" data-range="30">30 days</button>
+                <span class="cg-range-dates">
+                    <input type="date" id="cgUpFrom" class="cg-input is-sm" aria-label="From date">
+                    <span>to</span>
+                    <input type="date" id="cgUpTo" class="cg-input is-sm" aria-label="To date">
+                    <button type="button" class="cg-btn is-sm is-primary" id="cgUpGo"><i class="bi bi-search"></i> Show</button>
+                </span>
+            </div>
         </div>
         <div class="cg-upcoming" id="cgUpcoming"><div class="cg-empty">Loading…</div></div>
     </section>
@@ -40,8 +53,8 @@
                 <input type="hidden" id="cgWishId">
                 <div class="cg-remake" id="cgRemake" hidden>
                     <i class="bi bi-arrow-repeat"></i>
-                    <span>Making the card again for <b id="cgRemakeWho"></b>. Correct the details and download – the same card is updated.</span>
-                    <button type="button" class="cg-btn is-sm" id="cgRemakeCancel">Cancel</button>
+                    <span>Editing the card of <b id="cgRemakeWho"></b>. Correct the details and download – the same card is updated, no new entry.</span>
+                    <button type="button" class="cg-btn is-sm" id="cgRemakeCancel"><i class="bi bi-plus-lg"></i> New card</button>
                 </div>
 
                 <label class="cg-label">Card type</label>
@@ -69,7 +82,7 @@
                     </div>
                     <div>
                         <label class="cg-label" for="cgMobile">Mobile (optional)</label>
-                        <input type="tel" id="cgMobile" class="cg-input" maxlength="20" placeholder="98xxxxxxxx">
+                        <input type="tel" id="cgMobile" class="cg-input" maxlength="10" placeholder="98xxxxxxxx" data-guard="mobile">
                     </div>
                 </div>
 
@@ -117,6 +130,13 @@
                     <option value="7">July</option><option value="8">August</option><option value="9">September</option>
                     <option value="10">October</option><option value="11">November</option><option value="12">December</option>
                 </select>
+                <span class="cg-date-range" title="Birthday / anniversary falling between these dates (any year)">
+                    <input type="date" id="cgFrom" class="cg-input" aria-label="From date">
+                    <span>to</span>
+                    <input type="date" id="cgTo" class="cg-input" aria-label="To date">
+                </span>
+                <button type="button" class="cg-btn" id="cgFilterReset" title="Clear filters"><i class="bi bi-arrow-counterclockwise"></i></button>
+                <button type="button" class="cg-btn" id="cgExportContacts"><i class="bi bi-download"></i> Export</button>
                 <button type="button" class="cg-btn" id="cgImport"><i class="bi bi-file-earmark-excel"></i> Upload Excel</button>
                 <button type="button" class="cg-btn is-primary" id="cgAddContact"><i class="bi bi-person-plus"></i> Add contact</button>
             </div>
@@ -131,14 +151,46 @@
 
         <!-- Cards made, photo pending -->
         <div class="cg-tab" data-tab-panel="pending">
+            <div class="cg-filters" data-wish-filters="pending">
+                <input type="search" class="cg-input" data-f="search" placeholder="Search name">
+                <select class="cg-input" data-f="occasion">
+                    <option value="">Birthday &amp; Anniversary</option>
+                    <option value="Birthday">Birthday</option>
+                    <option value="Anniversary">Anniversary</option>
+                </select>
+                <span class="cg-date-range" title="Card date between">
+                    <input type="date" class="cg-input" data-f="from" aria-label="From date">
+                    <span>to</span>
+                    <input type="date" class="cg-input" data-f="to" aria-label="To date">
+                </span>
+                <button type="button" class="cg-btn" data-f-reset title="Clear filters"><i class="bi bi-arrow-counterclockwise"></i></button>
+                <button type="button" class="cg-btn" data-f-export><i class="bi bi-download"></i> Export</button>
+            </div>
             <div class="cg-gallery" id="cgPending"></div>
             <div class="cg-pager" id="cgPendingPager"></div>
         </div>
 
         <!-- Given -->
         <div class="cg-tab" data-tab-panel="given">
-            <div class="cg-filters">
-                <input type="search" id="cgGivenSearch" class="cg-input" placeholder="Search name">
+            <div class="cg-filters" data-wish-filters="given">
+                <input type="search" id="cgGivenSearch" class="cg-input" data-f="search" placeholder="Search name">
+                <select class="cg-input" data-f="occasion">
+                    <option value="">Birthday &amp; Anniversary</option>
+                    <option value="Birthday">Birthday</option>
+                    <option value="Anniversary">Anniversary</option>
+                </select>
+                <select class="cg-input" data-f="prasad">
+                    <option value="">Prasad: all</option>
+                    <option value="pending">Prasad pending</option>
+                    <option value="given">Prasad given</option>
+                </select>
+                <span class="cg-date-range" title="Card date between">
+                    <input type="date" class="cg-input" data-f="from" aria-label="From date">
+                    <span>to</span>
+                    <input type="date" class="cg-input" data-f="to" aria-label="To date">
+                </span>
+                <button type="button" class="cg-btn" data-f-reset title="Clear filters"><i class="bi bi-arrow-counterclockwise"></i></button>
+                <button type="button" class="cg-btn" data-f-export><i class="bi bi-download"></i> Export</button>
             </div>
             <div class="cg-gallery" id="cgGiven"></div>
             <div class="cg-pager" id="cgGivenPager"></div>
@@ -171,7 +223,7 @@
                     <div class="cg-row">
                         <div>
                             <label class="cg-label" for="cgCMobile">Mobile (optional)</label>
-                            <input type="tel" id="cgCMobile" class="cg-input" maxlength="20">
+                            <input type="tel" id="cgCMobile" class="cg-input" maxlength="10" data-guard="mobile">
                         </div>
                         <div>
                             <label class="cg-label" for="cgCEmail">Email (optional)</label>
@@ -183,11 +235,11 @@
                     <div class="cg-row">
                         <div>
                             <label class="cg-label" for="cgCCity">City (optional)</label>
-                            <input type="text" id="cgCCity" class="cg-input" maxlength="80">
+                            <input type="text" id="cgCCity" class="cg-input" maxlength="80" data-guard="place">
                         </div>
                         <div>
                             <label class="cg-label" for="cgCPincode">PIN code (optional)</label>
-                            <input type="text" id="cgCPincode" class="cg-input" maxlength="10" inputmode="numeric">
+                            <input type="text" id="cgCPincode" class="cg-input" maxlength="6" inputmode="numeric" data-guard="pincode">
                         </div>
                     </div>
                     <label class="cg-label" for="cgCNotes">Notes (optional)</label>
@@ -289,6 +341,7 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/hem-captcha.js" asp-append-version="true"></script>
     <script src="~/js/hindi-transliterate.js" asp-append-version="true"></script>
     <script src="~/js/congratulations.js" asp-append-version="true"></script>
 }

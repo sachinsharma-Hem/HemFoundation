@@ -152,3 +152,22 @@
 .cg-remake > i { font-size: 1.1rem; }
 .cg-remake > span { flex: 1; }
 .cg-prasad-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+/* Clickable summary chips */
+button.cg-chip { cursor: pointer; font: inherit; font-size: .8rem; transition: border-color .15s, box-shadow .15s, transform .15s; }
+button.cg-chip:hover, button.cg-chip:focus-visible { border-color: var(--cg-red); box-shadow: 0 2px 8px rgba(199, 4, 10, .12); transform: translateY(-1px); outline: none; }
+
+/* Upcoming: range buttons and date range */
+.cg-up-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.cg-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cg-range > button { border: 1px solid var(--cg-border); background: var(--cg-card); color: var(--cg-muted); border-radius: 999px; padding: 4px 12px; font-size: .8rem; font-weight: 600; cursor: pointer; }
+.cg-range > button:hover { border-color: var(--cg-red); color: var(--cg-text); }
+.cg-range > button.active { background: var(--cg-red); border-color: var(--cg-red); color: #fff; }
+.cg-range-dates, .cg-date-range { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--cg-muted); }
+.cg-range-dates .cg-input.is-sm { width: 140px; padding: 4px 8px; font-size: .8rem; min-height: 0; }
+.cg-date-range .cg-input { width: 150px; }
+
+@media (max-width: 640px) {
+    .cg-range-dates, .cg-date-range { width: 100%; }
+    .cg-range-dates .cg-input.is-sm, .cg-date-range .cg-input { flex: 1; width: auto; min-width: 0; }
+}

@@ -14,6 +14,7 @@
 <script src="~/lib/bootstrap/js/bootstrap.bundle.min.js"></script>
 @* <script src="~/js/jwtsession.js" asp-append-version="true"></script> *@
 <script src="~/js/site.js" asp-append-version="true"></script>
+<script src="~/js/hem-captcha.js" asp-append-version="true"></script>
 <script>
     function showToast(message, isSuccess = true) {
         const $toast =$('#liveToast');
@@ -40,6 +41,9 @@
         $('#loginEmailLabel').html('<i class="bi bi-person text-success me-2"></i> Email Address or Mobile No');
         $('#ajaxLoginForm')[0].reset();
     });
+
+    // A new picture code each time the login opens.
+    $(document).on('shown.bs.modal', '#loginModal', function () { HemCaptcha.refresh('#loginCaptcha'); });
 
     $(document).ready(function() {
         // Toggle to Forgot Password view inside the same modal
@@ -86,6 +90,13 @@
                 return;
             }
 
+            const captchaProblem = HemCaptcha.check('#loginCaptcha');
+            if (captchaProblem) {
+                showToast(captchaProblem, false);
+                return;
+            }
+            const captcha = HemCaptcha.data('#loginCaptcha');
+
             const $btn =$('#submitBtn');
             const $btnText =$('#btnText');
             const $spinner =$('#btnSpinner');
@@ -100,7 +111,7 @@
                     url: '/api/auth/forgot-password',
                     type: 'POST',
                     contentType: 'application/json',
-                    data: JSON.stringify({ username: inputVal }),
+                    data: JSON.stringify({ username: inputVal, captchaToken: captcha.captchaToken, captchaCode: captcha.captchaCode }),
                     success: function(res) {
                         $btn.prop('disabled', false);$spinner.addClass('d-none');
 
@@ -112,11 +123,13 @@
                         } else {
                             $btnText.text('Send Credentials via SMS');
                             showToast(res.message || 'Failed to send SMS.', false);
+                            HemCaptcha.refresh('#loginCaptcha');
                         }
                     },
                     error: function(err) {
                         $btn.prop('disabled', false);
                         $spinner.addClass('d-none');$btnText.text('Send Credentials via SMS');
+                        (err.responseJSON && err.responseJSON.captcha ? HemCaptcha.markWrong : HemCaptcha.refresh)('#loginCaptcha');
                         showToast(err.responseJSON?.message || 'Something went wrong. Please try again.', false);
                     }
                 });
@@ -135,7 +148,9 @@
                 const payload = {
                     email: inputVal,
                     password: passwordVal,
-                    rememberMe: rememberMe // <-- Backend par rememberMe bhej rahe hain
+                    rememberMe: rememberMe, // <-- Backend par rememberMe bhej rahe hain
+                    captchaToken: captcha.captchaToken,
+                    captchaCode: captcha.captchaCode
                 };
 
                 (function doLogin() {
@@ -170,6 +185,7 @@
                         } else {
                             $btnText.text('Sign In to Dashboard');
                             showToast(res.message || 'Invalid credentials', false);
+                            HemCaptcha.refresh('#loginCaptcha');
                         }
                     },
                     error: function(err) {
@@ -184,6 +200,8 @@
                         $btn.prop('disabled', false);
                         $spinner.addClass('d-none');$btnText.text('Sign In to Dashboard');
                         showToast(err.responseJSON?.message || 'Invalid credentials or account inactive.', false);
+                        // A picture code works once: show a new one for the next try.
+                        (err.responseJSON && err.responseJSON.captcha ? HemCaptcha.markWrong : HemCaptcha.refresh)('#loginCaptcha');
                     }
                 });
                 })();
