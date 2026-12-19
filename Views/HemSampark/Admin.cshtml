@@ -5,6 +5,7 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/hem-sampark-admin.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/hem-sampark-share.css" asp-append-version="true" />
 }
 
 <div class="hsa-root" id="hsaRoot">
@@ -24,6 +25,7 @@
         <button type="button" class="hsa-tab" data-hsa-tab="publications"><i class="bi bi-file-earmark-pdf"></i> Publications</button>
         <button type="button" class="hsa-tab" data-hsa-tab="master"><i class="bi bi-sliders"></i> Master Settings</button>
         <button type="button" class="hsa-tab" data-hsa-tab="reports"><i class="bi bi-bar-chart-line"></i> User Performance</button>
+        <button type="button" class="hsa-tab" data-hsa-tab="feedback"><i class="bi bi-chat-heart"></i> Daily Feedback</button>
     </div>
 
     <!-- ===================== DASHBOARD ===================== -->
@@ -213,6 +215,79 @@
             <div class="hsa-pager" id="hsaRPager"></div>
         </div>
     </section>
+
+    <!-- ===================== DAILY FEEDBACK ===================== -->
+    <section class="hsa-panel" data-hsa-panel="feedback">
+        <div class="hsa-card">
+            <div class="hsa-filters">
+                <div>
+                    <label for="hsaFSearch">Search</label>
+                    <input type="search" class="form-control" id="hsaFSearch" placeholder="User name, mobile or words in the feedback" autocomplete="off">
+                </div>
+                <div>
+                    <label for="hsaFRating">Feeling</label>
+                    <select class="form-select" id="hsaFRating">
+                        <option value="">All</option>
+                        <option value="5">🤩 Great</option>
+                        <option value="4">🙂 Good</option>
+                        <option value="3">😐 Fine</option>
+                        <option value="2">🙁 Okay-ish</option>
+                        <option value="1">😟 Not good</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="hsaFFrom">Given from</label>
+                    <input type="date" class="form-control" id="hsaFFrom">
+                </div>
+                <div>
+                    <label for="hsaFTo">Given to</label>
+                    <input type="date" class="form-control" id="hsaFTo">
+                </div>
+                <div>
+                    <button type="button" class="btn hsa-btn hsa-btn-light w-100" id="hsaFReset"><i class="bi bi-arrow-counterclockwise"></i> Reset</button>
+                </div>
+            </div>
+            <div id="hsaFPubNote" class="hsa-sub mb-2" hidden></div>
+            <div class="hsa-fb-summary" id="hsaFSummary"></div>
+            <div id="hsaFRows" class="hsa-fb-list"></div>
+            <div class="hsa-pager" id="hsaFPager"></div>
+        </div>
+    </section>
+</div>
+
+<!-- Notify users about a publication -->
+<div class="modal fade hsa-modal" id="hsaNotify" tabindex="-1" aria-labelledby="hsaNotifyTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="hsaNotifyTitle"><i class="bi bi-bell"></i> Notify users</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body hsa-form">
+                <div class="hsa-sub mb-2" id="hsaNotifyPub"></div>
+                <label class="form-label">Send to</label>
+                <div class="hsa-notify-aud">
+                    <label><input type="radio" name="hsaNAud" value="participants" checked> <span><b>HEM Sampark participants</b><small id="hsaNPartCount">Users who took a quiz recently</small></span></label>
+                    <label><input type="radio" name="hsaNAud" value="pending"> <span><b>Participants who have not taken this quiz</b><small>A reminder</small></span></label>
+                    <label><input type="radio" name="hsaNAud" value="roles"> <span><b>Users of chosen roles</b><small>For example students and teachers</small></span></label>
+                </div>
+                <div id="hsaNRolesBox" class="hsa-notify-roles" hidden></div>
+                <label class="form-label mt-3" for="hsaNTitle">Title</label>
+                <input type="text" class="form-control" id="hsaNTitle" maxlength="200">
+                <label class="form-label mt-2" for="hsaNMessage">Message</label>
+                <textarea class="form-control" id="hsaNMessage" rows="3" maxlength="1000"></textarea>
+                <div class="hsa-notify-ch mt-3">
+                    <span class="hsa-chip on"><i class="bi bi-bell-fill"></i> In-app bell</span>
+                    <label class="hsa-chip" id="hsaNWaWrap"><input type="checkbox" id="hsaNWa"> <i class="bi bi-whatsapp"></i> WhatsApp</label>
+                </div>
+                <div class="hsa-sub mt-2" id="hsaNHint"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn hsa-btn hsa-btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn hsa-btn hsa-btn-primary" id="hsaNSend"><i class="bi bi-send"></i> Send notification</button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- ===================== EDITOR ===================== -->
@@ -384,5 +459,6 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/hem-sampark-share.js" asp-append-version="true"></script>
     <script src="~/js/hem-sampark-admin.js" asp-append-version="true"></script>
 }

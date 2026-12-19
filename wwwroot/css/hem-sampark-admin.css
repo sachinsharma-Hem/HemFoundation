@@ -233,3 +233,41 @@ button.hsa-stat:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba
     .hsa-section-opt:not(.hsa-section-custom) > span { width: 100%; justify-content: center; }
     .hsa-section-custom { flex-wrap: wrap; }
 }
+
+/* ---------- 2026-12: today figures, daily feedback, notify ---------- */
+.hsa-today-figs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.hsa-today-figs span { background: #f3f0fd; color: #4830b4; border-radius: 999px; padding: 3px 10px; font-size: .78rem; font-weight: 600; }
+.hsa-fb-summary { display: grid; grid-template-columns: 180px 1fr; gap: 16px; align-items: center; margin: 8px 0 16px; }
+.hsa-fb-avg { text-align: center; background: linear-gradient(135deg, #efeafd, #fdf0f6); border-radius: 16px; padding: 14px 8px; }
+.hsa-fb-avg b { display: block; font-size: 2rem; color: #5b3fd6; line-height: 1.1; }
+.hsa-fb-avg span { display: block; font-size: .85rem; font-weight: 600; }
+.hsa-fb-avg small { color: #6b6884; }
+.hsa-fb-bars { display: grid; gap: 6px; }
+.hsa-fb-bar { display: grid; grid-template-columns: 120px 1fr 40px; gap: 8px; align-items: center; font-size: .82rem; }
+.hsa-fb-bar i { height: 10px; border-radius: 6px; background: #f1eefa; overflow: hidden; display: block; }
+.hsa-fb-bar em { display: block; height: 100%; background: linear-gradient(90deg, #8b74f0, #5b3fd6); border-radius: 6px; }
+.hsa-fb-bar b { text-align: right; }
+.hsa-fb-list { display: grid; gap: 10px; }
+.hsa-fb-item { display: flex; gap: 12px; border: 1px solid #e6e2f3; border-radius: 14px; padding: 12px 14px; background: #fff; }
+.hsa-fb-mood { font-size: 1.8rem; line-height: 1; }
+.hsa-fb-body { flex: 1; min-width: 0; }
+.hsa-fb-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: .85rem; }
+.hsa-fb-head span { color: #6b6884; font-size: .78rem; }
+.hsa-fb-pub { font-size: .78rem; color: #6b6884; margin: 2px 0 6px; }
+.hsa-fb-body p { margin: 0 0 4px; font-size: .88rem; overflow-wrap: anywhere; }
+.hsa-notify-aud { display: grid; gap: 8px; }
+.hsa-notify-aud label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #e6e2f3; border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+.hsa-notify-aud label:has(input:checked) { border-color: #5b3fd6; background: #f6f3ff; }
+.hsa-notify-aud input { margin-top: 4px; accent-color: #5b3fd6; }
+.hsa-notify-aud b { display: block; font-size: .88rem; }
+.hsa-notify-aud small { color: #6b6884; font-size: .76rem; }
+.hsa-notify-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; margin-top: 8px; max-height: 180px; overflow: auto;
+    border: 1px solid #e6e2f3; border-radius: 12px; padding: 10px; font-size: .84rem; }
+.hsa-notify-ch { display: flex; gap: 8px; flex-wrap: wrap; }
+.hsa-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e6e2f3; border-radius: 999px; padding: 5px 12px; font-size: .82rem; font-weight: 600; cursor: pointer; margin: 0; }
+.hsa-chip.on { background: #e6f6ec; border-color: #bfe8cf; color: #1e9e5a; }
+.hsa-chip.is-off { opacity: .5; cursor: not-allowed; }
+@media (max-width: 640px) {
+    .hsa-fb-summary { grid-template-columns: 1fr; }
+    .hsa-fb-bar { grid-template-columns: 100px 1fr 32px; }
+}

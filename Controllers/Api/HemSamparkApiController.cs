@@ -59,6 +59,12 @@ namespace HemFoundation.Controllers
             return System.IO.File.Exists(Path.Combine(_env.WebRootPath, "images", "HemSampark", fileName)) ? url : null;
         }
 
+        // Public share links (/hem-sampark/share/{id}/{token}) for published publications.
+        private HemSamparkShare Share => HttpContext.RequestServices.GetRequiredService<HemSamparkShare>();
+
+        // "Read first" records and daily feedback (optional tables, see HemSamparkEngagement).
+        private HemSamparkEngagement Engagement => HttpContext.RequestServices.GetRequiredService<HemSamparkEngagement>();
+
         // The [HemSamparkUser] filter guarantees a logged-in user.
         private HemSamparkIdentity Me => _access.Current!;
 
@@ -184,6 +190,11 @@ namespace HemFoundation.Controllers
                     .FirstOrDefaultAsync(s => s.DailyEntryId == entry.Id && s.UserId == me.Key);
 
                 bool pdfAvailable = _pdf.ResolvePdfPath(entry.PublishedPdfUrl) != null;
+
+                // Learn stage: the quiz opens after "I have read it" (only when the tables exist).
+                bool gate = await Engagement.ReadyAsync();
+                DateTime? readAt = gate ? await Engagement.ReadAtAsync(me.Key, entry.Id) : null;
+                var feedback = gate && submission != null ? await Engagement.GetFeedbackAsync(me.Key, entry.Id) : null;
                 string version = (entry.PublishedAt?.Ticks ?? 0).ToString();
                 string baseUrl = $"/api/hem-sampark/publications/{entry.Id}";
 
@@ -203,13 +214,29 @@ namespace HemFoundation.Controllers
                     valuesInFocusHi = snapshot.ValuesInFocusHi,
                     pictureUrl = ExistingImageUrl(snapshot.ImageUrl),
                     pdfAvailable,
+                    shareUrl = Share.Url(entry.Id),
                     pdfUrl = pdfAvailable ? $"{baseUrl}/pdf?v={version}" : null,
                     downloadUrl = pdfAvailable ? $"{baseUrl}/pdf?download=true&v={version}" : null,
                     imageUrl = _pdf.ResolvePreviewImagePath(entry.PublishedPdfUrl) != null
                         ? $"{baseUrl}/image?v={version}"
                         : null,
+                    learn = new
+                    {
+                        required = gate,
+                        read = !gate || readAt != null || submission != null,
+                        readAt = readAt?.ToString(DateTimeDisplay, CultureInfo.InvariantCulture)
+                    },
+                    feedback = new
+                    {
+                        enabled = gate,
+                        given = feedback != null,
+                        rating = feedback?.Rating ?? 0,
+                        learned = feedback?.Learned,
+                        willPractise = feedback?.WillPractise
+                    },
                     quiz = new
                     {
+                        locked = gate && readAt == null && submission == null,
                         totalQuestions = snapshot.Questions.Count,
                         available = snapshot.Questions.Count > 0,
                         attempted = submission != null,
@@ -298,9 +325,32 @@ namespace HemFoundation.Controllers
                 })
                 .ToList();
 
+            // This month: published days so far and how many of them I completed.
+            var monthStart = new DateTime(today.Year, today.Month, 1);
+            var monthDays = published.Where(p => p.EntryDate >= monthStart).GroupBy(p => p.EntryDate.Date).ToList();
+            int monthTotal = monthDays.Count;
+            int monthDone = monthDays.Count(g => g.Any(p => doneIds.Contains(p.Id)));
+
+            int readCount = 0;
+            try { if (await Engagement.ReadyAsync()) readCount = await Engagement.ReadCountAsync(userKey); }
+            catch (Exception ex) { _logger.LogWarning(ex, "HEM Sampark: read count failed"); }
+
+            // Best streak in the window (same rules as the current streak).
+            int bestStreak = 0, run = 0;
+            for (var day = windowStart; day <= today; day = day.AddDays(1))
+            {
+                if (!byDate.TryGetValue(day, out var done)) continue;
+                if (done) { run++; bestStreak = Math.Max(bestStreak, run); }
+                else if (day != today) run = 0;
+            }
+
             return new
             {
                 attempts,
+                readCount = Math.Max(readCount, attempts),
+                monthDone,
+                monthTotal,
+                bestStreak = Math.Max(bestStreak, streak),
                 averagePercent = Math.Round(average, 1),
                 bestPercent = Math.Round(best, 1),
                 streak,
@@ -392,6 +442,9 @@ namespace HemFoundation.Controllers
             if (snapshot.Questions.Count == 0)
                 return Fail(404, "No quiz is available for today's publication.");
 
+            if (await NeedsReadAsync(entry.Id, key))
+                return StatusCode(403, new { success = false, needsRead = true, message = ReadFirstMessage });
+
             return Ok(new
             {
                 success = true,
@@ -461,6 +514,9 @@ namespace HemFoundation.Controllers
                     .AnyAsync(s => s.DailyEntryId == entry.Id && s.UserId == key))
                 return await AlreadySubmitted();
 
+            if (await NeedsReadAsync(entry.Id, key))
+                return StatusCode(403, new { success = false, needsRead = true, message = ReadFirstMessage });
+
             // Score on the server, against the published answers.
             int correctCount = answers.Count(a => questions[a.QuestionId].Correct == a.SelectedOption);
 
@@ -514,6 +570,73 @@ namespace HemFoundation.Controllers
         }
 
         // =====================================================================
+        // LEARN STAGE ("I have read it") and DAILY FEEDBACK
+        // =====================================================================
+
+        private const string ReadFirstMessage =
+            "Please read today's publication first. Tap \"I have read it\" at the end of the publication to open the quiz.";
+
+        private async Task<bool> NeedsReadAsync(int entryId, string key)
+        {
+            try
+            {
+                return await Engagement.ReadyAsync() && await Engagement.ReadAtAsync(key, entryId) == null;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "HEM Sampark: read check failed; quiz left open");
+                return false;
+            }
+        }
+
+        [HttpPost("read")]
+        public async Task<IActionResult> MarkRead([FromBody] HemSamparkReadDto model)
+        {
+            var entry = await FindPublishedForDateAsync(_clock.Today);
+            if (entry == null || model == null || entry.Id != model.DailyEntryId)
+                return Fail(400, "This publication is no longer available. Please refresh the page.");
+
+            if (!await Engagement.ReadyAsync())
+                return Ok(new { success = true, readAt = (string?)null });
+
+            var at = await Engagement.MarkReadAsync(Me.Key, entry.Id, _clock.Now);
+            return Ok(new { success = true, readAt = at.ToString(DateTimeDisplay, CultureInfo.InvariantCulture) });
+        }
+
+        [HttpPost("feedback")]
+        public async Task<IActionResult> SaveFeedback([FromBody] HemSamparkFeedbackDto model)
+        {
+            if (model == null || model.DailyEntryId <= 0) return Fail(400, "Invalid feedback.");
+            if (model.Rating < 1 || model.Rating > 5) return Fail(400, "Please choose how today felt (1 to 5).");
+            if (!await Engagement.ReadyAsync()) return Fail(503, "Feedback is not available yet.");
+
+            string? Clean(string? v)
+            {
+                v = (v ?? "").Trim();
+                return v.Length == 0 ? null : v.Length > 1000 ? v[..1000] : v;
+            }
+
+            var key = Me.Key;
+            var today = _clock.Today;
+            // Feedback belongs to a quiz the user has taken, today or earlier.
+            bool took = await (from s in _context.hemsampark_quiz_submissions
+                               join e in _context.dailysamparkentries on s.DailyEntryId equals e.Id
+                               where s.DailyEntryId == model.DailyEntryId && s.UserId == key && e.EntryDate < today.AddDays(1)
+                               select s.Id).AnyAsync();
+            if (!took) return Fail(400, "Take the quiz first, then share your feedback.");
+
+            var saved = await Engagement.SaveFeedbackAsync(key, model.DailyEntryId, model.Rating,
+                Clean(model.Learned), Clean(model.WillPractise), _clock.Now);
+
+            return Ok(new
+            {
+                success = true,
+                message = "Thank you! Your reflection is saved.",
+                feedback = new { given = true, rating = saved.Rating, learned = saved.Learned, willPractise = saved.WillPractise }
+            });
+        }
+
+        // =====================================================================
         // MY PERFORMANCE / HISTORY (always scoped to the logged-in user)
         // =====================================================================
 
@@ -537,7 +660,10 @@ namespace HemFoundation.Controllers
                     s.SubmittedAt,
                     e.EntryDate,
                     e.Title,
-                    e.CelebrationHeadingEn
+                    e.CelebrationHeadingEn,
+                    EntryId = e.Id,
+                    e.Status,
+                    e.PublishedPdfUrl
                 };
 
             int total = await query.CountAsync();
@@ -579,7 +705,9 @@ namespace HemFoundation.Controllers
                     score = $"{r.Score}/{r.TotalQuestions}",
                     percentage,
                     status = HemSamparkScore.Status(percentage, pass),
-                    passed = percentage >= pass
+                    passed = percentage >= pass,
+                    shareUrl = r.Status == HemSamparkStatus.Published && r.PublishedPdfUrl != null
+                        ? Share.Url(r.EntryId) : null
                 };
             });
 
@@ -612,7 +740,8 @@ namespace HemFoundation.Controllers
                 result = await BuildResultAsync(submission, entry, await GetMasterAsync()),
                 pdfUrl = readable
                     ? $"/api/hem-sampark/publications/{entry.Id}/pdf?v={entry.PublishedAt?.Ticks ?? 0}"
-                    : null
+                    : null,
+                shareUrl = readable ? Share.Url(entry.Id) : null
             });
         }
     }

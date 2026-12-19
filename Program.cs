@@ -212,8 +212,12 @@ builder.Services.AddScoped<ExceptionLoggerService>();
 builder.Services.AddSingleton<HemFoundation.Services.HemSampark.HemSamparkClock>();
 builder.Services.AddScoped<HemFoundation.Services.HemSampark.HemSamparkPdfService>();
 builder.Services.AddScoped<HemFoundation.Services.HemSampark.HemSamparkAccess>();
+builder.Services.AddSingleton<HemFoundation.Services.HemSampark.HemSamparkShare>();
+builder.Services.AddScoped<HemFoundation.Services.HemSampark.HemSamparkEngagement>();
+builder.Services.AddHostedService<HemFoundation.Services.HemSampark.HemSamparkNotifyWorker>();
 
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<HemFoundation.Services.Security.CaptchaService>();
 builder.Services.AddScoped<HemFoundation.Services.Academic.AcademicService>();
 builder.Services.AddScoped<HemFoundation.Services.Parent.ParentService>();
 builder.Services.AddScoped<HemFoundation.Services.TeacherMcq.TeacherMcqService>();

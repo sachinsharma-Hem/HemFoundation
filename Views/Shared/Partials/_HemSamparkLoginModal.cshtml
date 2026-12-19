@@ -68,6 +68,8 @@
                         <div class="hsl-msg" id="samparkPasswordMsg"></div>
                     </div>
 
+                    <div id="samparkCaptcha" data-hem-captcha></div>
+
                     <button type="submit" class="hsl-submit" id="samparkLoginBtn">
                         <i class="bi bi-box-arrow-in-right"></i><span>Login to HEM Sampark</span>
                     </button>
@@ -136,6 +138,10 @@
             if (!okUser) { username.focus(); return; }
             if (!okPass) { password.focus(); return; }
 
+            var captchaProblem = window.HemCaptcha ? HemCaptcha.check('#samparkCaptcha') : '';
+            if (captchaProblem) { showError(captchaProblem); return; }
+            var captcha = window.HemCaptcha ? HemCaptcha.data('#samparkCaptcha') : {};
+
             setBusy(true);
 
             try {
@@ -144,7 +150,8 @@
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         credentials: 'same-origin',
-                        body: JSON.stringify({ email: user, password: password.value, rememberMe: true, forceLogout: !!force })
+                        body: JSON.stringify({ email: user, password: password.value, rememberMe: true, forceLogout: !!force,
+                                               captchaToken: captcha.captchaToken, captchaCode: captcha.captchaCode })
                     });
                     var body = {};
                     try { body = await r.json(); } catch (parseError) { body = {}; }
@@ -168,8 +175,9 @@
                     (response.status >= 500
                         ? "The server could not process your login. Please try again in a moment."
                         : "Invalid username or password."));
-                password.focus();
-                password.select();
+                // A picture code works once: a new one for the next try.
+                if (window.HemCaptcha) (result.captcha ? HemCaptcha.markWrong : HemCaptcha.refresh)('#samparkCaptcha');
+                if (!result.captcha) { password.focus(); password.select(); }
             } catch (err) {
                 showError("Could not reach the server. Please check your internet connection and try again.");
             }
@@ -177,7 +185,10 @@
             setBusy(false);
         });
 
-        modalEl.addEventListener("shown.bs.modal", function () { username.focus(); });
+        modalEl.addEventListener("shown.bs.modal", function () {
+            if (window.HemCaptcha) HemCaptcha.refresh('#samparkCaptcha');
+            username.focus();
+        });
         modalEl.addEventListener("hidden.bs.modal", function () {
             showError("");
             fieldError(username, "samparkUsernameMsg", "");

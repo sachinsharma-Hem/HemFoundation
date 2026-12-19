@@ -1,4 +1,5 @@
-﻿using HemFoundation.Data;
+﻿using HemFoundation.Services.Notifications;
+using HemFoundation.Data;
 using HemFoundation.Models;
 using HemFoundation.Models.HemSampark;
 using HemFoundation.Services.HemSampark;
@@ -398,7 +399,10 @@ namespace HemFoundation.Controllers
                     todayEntry.Status,
                     hasUnpublishedChanges = todayEntry.Status == HemSamparkStatus.Published
                         && (outdated || todayEntry.PdfUrl != todayEntry.PublishedPdfUrl),
-                    attempts = await submissions.CountAsync(s => s.DailyEntryId == todayEntry.Id)
+                    attempts = await submissions.CountAsync(s => s.DailyEntryId == todayEntry.Id),
+                    figures = await EntryFiguresAsync(todayEntry.Id),
+                    shareUrl = todayEntry.Status == HemSamparkStatus.Published && todayEntry.PublishedPdfUrl != null
+                        ? HttpContext.RequestServices.GetRequiredService<HemSamparkShare>().Url(todayEntry.Id) : null
                 };
             }
 
@@ -580,7 +584,10 @@ namespace HemFoundation.Controllers
                     pdfGeneratedAt = Display(r.PdfGeneratedAt),
                     publishedAt = Display(r.PublishedAt),
                     questions = r.Questions,
-                    attempts = attempts.GetValueOrDefault(r.Id)
+                    attempts = attempts.GetValueOrDefault(r.Id),
+                    // public link; it opens from the publication date while the publication is live
+                    shareUrl = published && r.PublishedPdfUrl != null
+                        ? HttpContext.RequestServices.GetRequiredService<HemSamparkShare>().Url(r.Id) : null
                 };
             });
 
@@ -1208,6 +1215,255 @@ namespace HemFoundation.Controllers
 
             Response.Headers.CacheControl = "private, no-store";
             return PhysicalFile(path, "image/png");
+        }
+
+        // =====================================================================
+        // ENGAGEMENT: reads, daily feedback and notifications
+        // =====================================================================
+
+        private HemSamparkEngagement Engagement => HttpContext.RequestServices.GetRequiredService<HemSamparkEngagement>();
+
+        private async Task<object?> EntryFiguresAsync(int entryId)
+        {
+            try
+            {
+                if (!await Engagement.ReadyAsync()) return null;
+                var f = await Engagement.EntryFiguresAsync(entryId);
+                return new { reads = f.Reads, feedback = f.Feedback, averageRating = f.Average };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "HEM Sampark: engagement figures failed");
+                return null;
+            }
+        }
+
+        [HttpGet("feedback")]
+        public async Task<IActionResult> GetFeedback(
+            [FromQuery] int? publicationId, [FromQuery] string? from, [FromQuery] string? to,
+            [FromQuery] int? rating, [FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+        {
+            if (!await Engagement.ReadyAsync())
+                return Ok(new { success = true, enabled = false, total = 0, page = 1, pageSize, items = Array.Empty<object>() });
+
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 5, 100);
+
+            List<string>? userKeys = null;
+            search = search?.Trim();
+            if (!string.IsNullOrEmpty(search))
+            {
+                var pattern = LikePattern(search);
+                userKeys = (await _context.Users.AsNoTracking()
+                    .Where(u => EF.Functions.ILike((u.FirstName ?? "") + " " + (u.LastName ?? ""), pattern, "\\") ||
+                                EF.Functions.ILike(u.MobileNo ?? "", pattern, "\\"))
+                    .Select(u => u.UserID).Take(2000).ToListAsync())
+                    .Select(id => id.ToString()).ToList();
+            }
+
+            DateTime? fromDate = TryParseDate(from, out var f1) ? f1 : null;
+            DateTime? toDate = TryParseDate(to, out var t1) ? t1 : null;
+
+            var (rows, total, summary) = await Engagement.ListFeedbackAsync(publicationId, fromDate, toDate, rating, search, userKeys, page, pageSize);
+
+            var users = await LoadUsersAsync(rows.Select(r => r.UserKey));
+            var entryIds = rows.Select(r => r.DailyEntryId).Distinct().ToList();
+            var entries = await _context.dailysamparkentries.AsNoTracking()
+                .Where(e => entryIds.Contains(e.Id))
+                .Select(e => new { e.Id, e.EntryDate, e.Title, e.CelebrationHeadingEn })
+                .ToDictionaryAsync(e => e.Id);
+
+            var items = rows.Select(r =>
+            {
+                users.TryGetValue(r.UserKey, out var u);
+                entries.TryGetValue(r.DailyEntryId, out var e);
+                return new
+                {
+                    r.Id,
+                    userName = u?.Name ?? "Unknown user",
+                    mobile = u?.Mobile ?? "",
+                    publicationId = r.DailyEntryId,
+                    publicationTitle = e == null ? "" : !string.IsNullOrWhiteSpace(e.Title) ? e.Title : e.CelebrationHeadingEn ?? "HEM Sampark",
+                    publicationDate = e?.EntryDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture) ?? "",
+                    r.Rating,
+                    r.Learned,
+                    r.WillPractise,
+                    givenAt = (r.UpdatedAt ?? r.CreatedAt).ToString(DateTimeDisplay, CultureInfo.InvariantCulture)
+                };
+            });
+
+            return Ok(new
+            {
+                success = true,
+                enabled = true,
+                total, page, pageSize,
+                summary = new
+                {
+                    count = summary.Count, average = summary.Average,
+                    ratings = new[] { summary.R1, summary.R2, summary.R3, summary.R4, summary.R5 }
+                },
+                items
+            });
+        }
+
+        private bool WhatsAppEnabled =>
+            !string.IsNullOrWhiteSpace(_config["HemSampark:WhatsAppTemplate"]) &&
+            !string.IsNullOrWhiteSpace(_config["AppSettings:WhatsApp_ApiKey"]);
+
+        [HttpGet("notify/options")]
+        public async Task<IActionResult> GetNotifyOptions()
+        {
+            var since = _clock.Now.AddDays(-HemSamparkNotifyWorker.ParticipantDays);
+            int participants = await _context.hemsampark_quiz_submissions
+                .Where(s => s.SubmittedAt >= since).Select(s => s.UserId).Distinct().CountAsync();
+            var roles = await _context.AspNetRoles.AsNoTracking()
+                .Where(r => r.Name != null).OrderBy(r => r.Name).Select(r => r.Name!).ToListAsync();
+            return Ok(new
+            {
+                success = true,
+                participants,
+                participantDays = HemSamparkNotifyWorker.ParticipantDays,
+                roles,
+                whatsApp = WhatsAppEnabled,
+                autoNotify = _config.GetValue<bool?>("HemSampark:AutoNotify") ?? true,
+                notifyHour = _config.GetValue<int?>("HemSampark:NotifyHour") ?? 7,
+                reminderHour = _config.GetValue<int?>("HemSampark:ReminderHour") ?? 18
+            });
+        }
+
+        [HttpPost("publications/{id:int}/notify")]
+        public async Task<IActionResult> Notify(int id, [FromBody] HemSamparkNotifyDto model)
+        {
+            var entry = await _context.dailysamparkentries.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            if (entry == null) return Fail(404, "Publication not found.");
+            if (entry.Status != HemSamparkStatus.Published || entry.PublishedPdfUrl == null)
+                return Fail(400, "Publish this publication first, then notify users.");
+
+            model ??= new HemSamparkNotifyDto();
+            var targets = new List<NotificationTarget>();
+            switch (model.Audience)
+            {
+                case "pending":
+                    targets.AddRange(HemSamparkNotifyWorker.Audience(_config, true, entry.Id));
+                    break;
+                case "roles":
+                    var valid = await _context.AspNetRoles.AsNoTracking().Select(r => r.Name!).ToListAsync();
+                    targets.AddRange((model.Roles ?? new()).Where(r => valid.Contains(r)).Distinct().Select(NotificationTarget.Role));
+                    if (targets.Count == 0) return Fail(400, "Choose at least one role.");
+                    break;
+                default:
+                    targets.Add(new NotificationTarget { Type = "hemsampark", Value = HemSamparkNotifyWorker.ParticipantDays.ToString(), Label = "HEM Sampark participants" });
+                    break;
+            }
+
+            string title = HemSamparkSnapshot.DisplayTitle(entry);
+            bool today = entry.EntryDate.Date == _clock.Today;
+            string heading = string.IsNullOrWhiteSpace(model.Title)
+                ? (today ? "Today's HEM Sampark is live 🌅" : "HEM Sampark: " + title)
+                : model.Title.Trim();
+            string message = string.IsNullOrWhiteSpace(model.Message)
+                ? $"\"{title}\" – read the publication, take the quiz and keep your value streak going."
+                : model.Message.Trim();
+
+            var me = _access.Current;
+            var notifications = HttpContext.RequestServices.GetRequiredService<NotificationService>();
+            long? notificationId;
+            try
+            {
+                if (!await notifications.ReadyAsync())
+                    return Fail(503, "Notifications are not set up on this database yet (run the notifications SQL script).");
+                notificationId = await notifications.PublishAsync(new NotificationRequest
+                {
+                    Title = heading,
+                    Message = message,
+                    Link = "/hem-sampark/dashboard",
+                    Category = "hemsampark",
+                    Targets = targets,
+                    CreatedByKind = me?.IsAdminAccount == true ? "admin" : "user",
+                    CreatedByName = me?.DisplayName
+                });
+            }
+            catch (NotificationService.NotificationException ex)
+            {
+                return Fail(400, ex.Message);
+            }
+
+            int whatsAppQueued = 0;
+            if (model.WhatsApp && WhatsAppEnabled)
+                whatsAppQueued = await QueueWhatsAppAsync(model.Audience, model.Roles, entry.Id, title);
+
+            return Ok(new
+            {
+                success = true,
+                notificationId,
+                whatsAppQueued,
+                message = "Notification sent. Users will see it in the bell 🔔 within a minute." +
+                          (whatsAppQueued > 0 ? $" WhatsApp messages are going out to {whatsAppQueued} numbers in the background." : "")
+            });
+        }
+
+        /// <summary>
+        /// WhatsApp through the approved template HemSampark:WhatsAppTemplate (variable 1 = publication title).
+        /// Sent in the background, a few per second; returns how many numbers were queued.
+        /// </summary>
+        private async Task<int> QueueWhatsAppAsync(string audience, List<string>? roles, int entryId, string title)
+        {
+            var since = _clock.Now.AddDays(-HemSamparkNotifyWorker.ParticipantDays);
+            List<string> mobiles;
+            if (audience == "roles")
+            {
+                var names = roles ?? new();
+                mobiles = await (from u in _context.Users
+                                 join ur in _context.UserRoles on u.AspNetUserID equals ur.UserId
+                                 join r in _context.Roles on ur.RoleId equals r.Id
+                                 where names.Contains(r.Name!) && u.MobileNo != null
+                                 select u.MobileNo!).Distinct().Take(5000).ToListAsync();
+            }
+            else
+            {
+                var keys = _context.hemsampark_quiz_submissions.Where(s => s.SubmittedAt >= since);
+                if (audience == "pending")
+                {
+                    var done = _context.hemsampark_quiz_submissions.Where(d => d.DailyEntryId == entryId).Select(d => d.UserId);
+                    keys = keys.Where(s => !done.Contains(s.UserId));
+                }
+                var ids = (await keys.Select(s => s.UserId).Distinct().ToListAsync())
+                    .Select(k => int.TryParse(k, out var n) ? n : 0).Where(n => n > 0).ToList();
+                mobiles = await _context.Users.Where(u => ids.Contains(u.UserID) && u.MobileNo != null)
+                    .Select(u => u.MobileNo!).Distinct().Take(5000).ToListAsync();
+            }
+
+            var clean = mobiles
+                .Select(m => new string(m.Where(char.IsDigit).ToArray()))
+                .Select(m => m.Length == 12 && m.StartsWith("91") ? m[2..] : m.TrimStart('0'))
+                .Where(m => m.Length == 10).Distinct().ToList();
+            if (clean.Count == 0) return 0;
+
+            string apiKey = _config["AppSettings:WhatsApp_ApiKey"] ?? "";
+            string template = _config["HemSampark:WhatsAppTemplate"] ?? "";
+            var factory = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>();
+            var log = _logger;
+            _ = Task.Run(async () =>
+            {
+                using var http = factory.CreateClient();
+                http.Timeout = TimeSpan.FromSeconds(20);
+                int sent = 0;
+                foreach (var mobile in clean)
+                {
+                    try
+                    {
+                        string url = "http://wa.iconicsolution.co.in/wapp/api/send/bytemplate?apikey=" + Uri.EscapeDataString(apiKey) +
+                                     "&templatename=" + Uri.EscapeDataString(template) + "&mobile=" + mobile +
+                                     "&dvariables=" + Uri.EscapeDataString(title);
+                        await http.GetStringAsync(url);
+                        sent++;
+                    }
+                    catch (Exception ex) { log.LogWarning(ex, "HEM Sampark WhatsApp to {Mobile} failed", mobile); }
+                    await Task.Delay(300);
+                }
+                log.LogInformation("HEM Sampark WhatsApp: {Sent} of {Total} sent for entry {Id}", sent, clean.Count, entryId);
+            });
+            return clean.Count;
         }
 
         // =====================================================================

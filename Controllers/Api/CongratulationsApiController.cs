@@ -170,7 +170,7 @@ namespace HemFoundation.Controllers.Api
                 if (v != null || !onlyFilled) assign(v);
             }
 
-            Set(m.Mobile, v => c.Mobile = v);
+            Set(m.Mobile, v => c.Mobile = v == null ? null : HemFoundation.Common.InputRules.NormalizeMobile(v) ?? v);
             Set(m.Notes, v => c.Notes = v);
             Set(m.Email, v => c.Email = v);
             Set(m.Address, v => c.Address = v);
@@ -188,7 +188,11 @@ namespace HemFoundation.Controllers.Api
             if (occasion.Length == 0) return "Choose Birthday or Anniversary.";
             if (!DateTime.TryParseExact(m.Date, "yyyy-MM-dd", Inv, DateTimeStyles.None, out date))
                 return "Please choose a valid date.";
-            if ((m.Mobile?.Trim().Length ?? 0) > 20) return "The mobile number is too long.";
+            if (!string.IsNullOrWhiteSpace(m.Mobile) && HemFoundation.Common.InputRules.NormalizeMobile(m.Mobile) == null)
+                return "Mobile: enter a 10-digit number (digits only).";
+            if (!HemFoundation.Common.InputRules.IsSafeText(m.Name) || !HemFoundation.Common.InputRules.IsSafeText(m.Address)
+                || !HemFoundation.Common.InputRules.IsSafeText(m.Notes) || !HemFoundation.Common.InputRules.IsSafeText(m.City))
+                return "The characters < and > are not allowed.";
             if ((m.Notes?.Trim().Length ?? 0) > 250) return "The notes must be 250 characters or fewer.";
 
             var email = Clean(m.Email);
@@ -202,15 +206,24 @@ namespace HemFoundation.Controllers.Api
             return null;
         }
 
-        [HttpGet("contacts")]
-        public async Task<IActionResult> GetContacts(
-            [FromQuery] string? search, [FromQuery] string? occasion, [FromQuery] int? month,
-            [FromQuery] int page = 1, [FromQuery] int pageSize = 25)
-        {
-            page = Math.Max(1, page);
-            pageSize = Math.Clamp(pageSize, 5, 100);
-            var today = _clock.Today;
+        private static DateTime? ParseDay(string? v) =>
+            DateTime.TryParseExact(v, "yyyy-MM-dd", Inv, DateTimeStyles.None, out var d) ? d.Date : null;
 
+        /// <summary>First time the occasion falls on or after 'from' (the day and month, any year).</summary>
+        private static DateTime OccurrenceFrom(DateTime from, int month, int day)
+        {
+            var date = OccasionIn(from.Year, month, day);
+            return date >= from ? date : OccasionIn(from.Year + 1, month, day);
+        }
+
+        /// <summary>
+        /// Contacts matching the filters, sorted by the next date. With a date range,
+        /// only those whose day falls in the range (any year) and sorted by that date.
+        /// </summary>
+        private async Task<List<(CongratulationContact c, DateTime on)>> FilteredContactsAsync(
+            string? search, string? occasion, int? month, string? from, string? to)
+        {
+            var today = _clock.Today;
             var query = _db.CongratulationContacts.AsNoTracking().Where(c => c.IsActive);
 
             var occ = CongratulationOccasion.Normalize(occasion);
@@ -226,12 +239,35 @@ namespace HemFoundation.Controllers.Api
                                          || EF.Functions.ILike(c.City ?? "", pattern, "\\"));
             }
 
-            // Sorted by the next date it comes round, so the nearest is first.
             var all = await query.ToListAsync();
-            var sorted = all
-                .Select(c => new { c, next = NextOccurrence(today, c.OccasionMonth, c.OccasionDay) })
-                .OrderBy(x => x.next).ThenBy(x => x.c.FullName)
+
+            var f = ParseDay(from);
+            var t = ParseDay(to);
+            if (f != null && t == null) t = f;
+            if (t != null && f == null) f = t;
+            if (f != null && t < f) (f, t) = (t, f);
+            if (f != null && (t!.Value - f.Value).TotalDays > 366) t = f.Value.AddDays(366);
+
+            // Sorted by the next date it comes round (or the date in the range), nearest first.
+            return all
+                .Select(c => (c, on: f != null ? OccurrenceFrom(f.Value, c.OccasionMonth, c.OccasionDay)
+                                               : NextOccurrence(today, c.OccasionMonth, c.OccasionDay)))
+                .Where(x => f == null || x.on <= t)
+                .OrderBy(x => x.on).ThenBy(x => x.c.FullName)
                 .ToList();
+        }
+
+        [HttpGet("contacts")]
+        public async Task<IActionResult> GetContacts(
+            [FromQuery] string? search, [FromQuery] string? occasion, [FromQuery] int? month,
+            [FromQuery] string? from, [FromQuery] string? to,
+            [FromQuery] int page = 1, [FromQuery] int pageSize = 25)
+        {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 5, 100);
+            var today = _clock.Today;
+
+            var sorted = await FilteredContactsAsync(search, occasion, month, from, to);
 
             return Ok(new
             {
@@ -241,6 +277,80 @@ namespace HemFoundation.Controllers.Api
                 pageSize,
                 items = sorted.Skip((page - 1) * pageSize).Take(pageSize).Select(x => ContactDto(x.c, today))
             });
+        }
+
+        /// <summary>The contact list as Excel, with the same filters as the screen.</summary>
+        [HttpGet("contacts/export")]
+        public async Task<IActionResult> ExportContacts(
+            [FromQuery] string? search, [FromQuery] string? occasion, [FromQuery] int? month,
+            [FromQuery] string? from, [FromQuery] string? to)
+        {
+            var today = _clock.Today;
+            var rows = await FilteredContactsAsync(search, occasion, month, from, to);
+
+            string[] headers = { "S.No.", "Name", "Occasion", "Date", "Year", "Next date", "Days left", "Mobile", "Email", "Address", "City", "PIN code", "Notes", "Added on" };
+            return Excel("Contacts", headers, rows.Select((x, i) =>
+            {
+                var next = NextOccurrence(today, x.c.OccasionMonth, x.c.OccasionDay);
+                return new object?[]
+                {
+                    i + 1, x.c.FullName, x.c.Occasion,
+                    new DateTime(2000, x.c.OccasionMonth, x.c.OccasionDay).ToString("dd MMM", Inv),
+                    x.c.OccasionYear is > 0 ? x.c.OccasionYear.Value.ToString(Inv) : "",
+                    next, (int)(next - today).TotalDays,
+                    x.c.Mobile, x.c.Email, x.c.Address, x.c.City, x.c.Pincode, x.c.Notes, x.c.CreatedAt
+                };
+            }), "Congratulations-Contacts");
+        }
+
+        /// <summary>Builds an .xlsx: a bold header row, then the rows (dates formatted, text kept as text).</summary>
+        private FileContentResult Excel(string sheet, string[] headers, IEnumerable<object?[]> rows, string fileName)
+        {
+            using var wb = new ClosedXML.Excel.XLWorkbook();
+            var ws = wb.AddWorksheet(sheet);
+            for (int i = 0; i < headers.Length; i++)
+            {
+                var h = ws.Cell(1, i + 1);
+                h.Value = headers[i];
+                h.Style.Font.Bold = true;
+                h.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#FDE2E3");
+            }
+
+            int r = 2;
+            foreach (var row in rows)
+            {
+                for (int c = 0; c < row.Length; c++)
+                {
+                    var cell = ws.Cell(r, c + 1);
+                    switch (row[c])
+                    {
+                        case null: break;
+                        case DateTime dt:
+                            cell.Value = dt;
+                            cell.Style.DateFormat.Format = dt.TimeOfDay == TimeSpan.Zero ? "dd-mmm-yyyy" : "dd-mmm-yyyy hh:mm AM/PM";
+                            break;
+                        case int n: cell.Value = n; break;
+                        default:
+                            // As text, so mobile numbers and PIN codes keep their digits
+                            // and nothing is read as a formula.
+                            var text = row[c]!.ToString() ?? "";
+                            if (text.Length > 0 && "=+-@".Contains(text[0])) text = "'" + text;
+                            cell.SetValue(text);
+                            break;
+                    }
+                }
+                r++;
+            }
+
+            ws.Columns().AdjustToContents(1, Math.Min(r, 300));
+            foreach (var col in ws.ColumnsUsed()) if (col.Width > 60) col.Width = 60;
+            ws.SheetView.FreezeRows(1);
+            if (r > 2) ws.Range(1, 1, r - 1, headers.Length).SetAutoFilter();
+
+            using var ms = new MemoryStream();
+            wb.SaveAs(ms);
+            return File(ms.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"{fileName}-{_clock.Today:yyyy-MM-dd}.xlsx");
         }
 
         [HttpPost("contacts")]
@@ -276,12 +386,36 @@ namespace HemFoundation.Controllers.Api
                 _db.CongratulationContacts.Add(contact);
             }
 
+            var before = model.Id > 0 ? new { contact.FullName, contact.Occasion, contact.OccasionDay, contact.OccasionMonth } : null;
+
             contact.FullName = name;
             contact.Occasion = occasion;
             contact.OccasionDay = (short)date.Day;
             contact.OccasionMonth = (short)date.Month;
             contact.OccasionYear = model.YearKnown ? (short)date.Year : null;
             ApplyDetails(contact, model);
+
+            // Contact corrected: a card made for it but not given yet follows the correction,
+            // so making the card again does not leave the old one behind.
+            if (before != null && (before.FullName != name || before.Occasion != occasion ||
+                                   before.OccasionDay != date.Day || before.OccasionMonth != date.Month))
+            {
+                var today = _clock.Today;
+                var next = NextOccurrence(today, date.Month, date.Day);
+                var open = await _db.CongratulationWishes
+                    .Where(w => w.ContactId == contact.Id && w.Status == CongratulationWish.Generated &&
+                                w.PhotoPath == null && w.WishDate >= today)
+                    .OrderByDescending(w => w.GeneratedAt)
+                    .FirstOrDefaultAsync();
+                bool slotTaken = open != null && await _db.CongratulationWishes.AnyAsync(w =>
+                    w.Id != open.Id && w.ContactId == contact.Id && w.Occasion == occasion && w.WishDate == next);
+                if (open != null && !slotTaken)
+                {
+                    if (open.NameOnCard == before.FullName) open.NameOnCard = name;
+                    open.Occasion = occasion;
+                    open.WishDate = next;
+                }
+            }
 
             await _db.SaveChangesAsync();
 
@@ -641,23 +775,26 @@ namespace HemFoundation.Controllers.Api
         // ---------------------------------------------------------------
 
         [HttpGet("upcoming")]
-        public async Task<IActionResult> GetUpcoming([FromQuery] int days = 7)
+        public async Task<IActionResult> GetUpcoming([FromQuery] int days = 7, [FromQuery] string? from = null, [FromQuery] string? to = null)
         {
             days = Math.Clamp(days, 1, 60);
             var today = _clock.Today;
-            var until = today.AddDays(days - 1);
+            var start = ParseDay(from) ?? today;
+            var until = ParseDay(to) ?? start.AddDays(days - 1);
+            if (until < start) (start, until) = (until, start);
+            if ((until - start).TotalDays > 366) until = start.AddDays(366);
 
             var contacts = await _db.CongratulationContacts.AsNoTracking().Where(c => c.IsActive).ToListAsync();
 
             var upcoming = contacts
-                .Select(c => new { c, next = NextOccurrence(today, c.OccasionMonth, c.OccasionDay) })
+                .Select(c => new { c, next = OccurrenceFrom(start, c.OccasionMonth, c.OccasionDay) })
                 .Where(x => x.next <= until)
                 .OrderBy(x => x.next).ThenBy(x => x.c.FullName)
                 .ToList();
 
             var ids = upcoming.Select(x => x.c.Id).ToList();
             var wishes = await _db.CongratulationWishes.AsNoTracking()
-                .Where(w => w.ContactId != null && ids.Contains(w.ContactId.Value) && w.WishDate >= today && w.WishDate <= until)
+                .Where(w => w.ContactId != null && ids.Contains(w.ContactId.Value) && w.WishDate >= start && w.WishDate <= until)
                 .ToListAsync();
 
             return Ok(new
@@ -665,12 +802,18 @@ namespace HemFoundation.Controllers.Api
                 success = true,
                 today = today.ToString("yyyy-MM-dd"),
                 todayLabel = today.ToString("dddd, dd MMMM yyyy", Inv),
+                from = start.ToString("yyyy-MM-dd"),
+                to = until.ToString("yyyy-MM-dd"),
+                rangeLabel = start == until ? Label(start) : Label(start) + " – " + Label(until),
                 items = upcoming.Select(x =>
                 {
                     var wish = wishes.FirstOrDefault(w => w.ContactId == x.c.Id && w.Occasion == x.c.Occasion && w.WishDate == x.next);
                     return new
                     {
                         contact = ContactDto(x.c, today),
+                        on = x.next.ToString("yyyy-MM-dd"),
+                        onLabel = Label(x.next),
+                        daysFromToday = (int)(x.next - today).TotalDays,
                         wish = wish == null ? null : WishDto(wish)
                     };
                 })
@@ -720,15 +863,27 @@ namespace HemFoundation.Controllers.Api
                         w.Id != existing.Id && w.ContactId == existing.ContactId && w.Occasion == occasion && w.WishDate == date))
                     return Fail(409, "This person already has another card for the same occasion and date. Delete one of them first.");
 
+                var oldName = existing.NameOnCard;
                 existing.NameOnCard = name;
                 existing.Occasion = occasion;
                 existing.WishDate = date;
                 existing.GeneratedAt = _clock.Now;
                 existing.GeneratedBy = CurrentUser;
-                await _db.SaveChangesAsync();
 
+                // A correction on the card is also a correction of the contact it came from.
                 var linked = existing.ContactId == null ? null
-                    : await _db.CongratulationContacts.AsNoTracking().FirstOrDefaultAsync(c => c.Id == existing.ContactId);
+                    : await _db.CongratulationContacts.FirstOrDefaultAsync(c => c.Id == existing.ContactId && c.IsActive);
+                if (linked != null && model.SaveContact && linked.Occasion == occasion && string.Equals(linked.FullName, oldName, StringComparison.OrdinalIgnoreCase))
+                    await CorrectContactAsync(linked, name, occasion, date, model.Mobile);
+
+                if (existing.ContactId == null && model.SaveContact)
+                {
+                    // Saved without a contact before; link it now instead of making a second card.
+                    linked = await FindOrAddContactAsync(name, occasion, date, model.Mobile);
+                    existing.ContactId = linked.Id;
+                }
+
+                await _db.SaveChangesAsync();
                 return Ok(new
                 {
                     success = true,
@@ -746,31 +901,18 @@ namespace HemFoundation.Controllers.Api
             if (model.ContactId is > 0)
             {
                 contact = await _db.CongratulationContacts.FirstOrDefaultAsync(c => c.Id == model.ContactId && c.IsActive);
+
+                // Card made from a contact and the name or date corrected in the form:
+                // correct that contact instead of adding a second one.
+                if (contact != null && contact.Occasion == occasion)
+                {
+                    if (model.SaveContact) await CorrectContactAsync(contact, name, occasion, date, model.Mobile);
+                }
+                else contact = null;
             }
 
             if (contact == null && model.SaveContact)
-            {
-                contact = await _db.CongratulationContacts.FirstOrDefaultAsync(c =>
-                    c.IsActive && c.Occasion == occasion && c.OccasionDay == date.Day &&
-                    c.OccasionMonth == date.Month && c.FullName.ToLower() == name.ToLower());
-
-                if (contact == null)
-                {
-                    contact = new CongratulationContact
-                    {
-                        FullName = name,
-                        Occasion = occasion,
-                        OccasionDay = (short)date.Day,
-                        OccasionMonth = (short)date.Month,
-                        OccasionYear = null,
-                        Mobile = string.IsNullOrWhiteSpace(model.Mobile) ? null : model.Mobile.Trim(),
-                        CreatedAt = _clock.Now,
-                        CreatedBy = CurrentUser
-                    };
-                    _db.CongratulationContacts.Add(contact);
-                    await _db.SaveChangesAsync();
-                }
-            }
+                contact = await FindOrAddContactAsync(name, occasion, date, model.Mobile);
 
             CongratulationWish? wish = null;
 
@@ -778,6 +920,26 @@ namespace HemFoundation.Controllers.Api
             {
                 wish = await _db.CongratulationWishes.FirstOrDefaultAsync(w =>
                     w.ContactId == contact.Id && w.Occasion == occasion && w.WishDate == wishDate);
+
+                // Date corrected in the form: the card already made for this person
+                // (not given yet, around the same time) is corrected, not made twice.
+                if (wish == null)
+                {
+                    var from = wishDate.AddDays(-45);
+                    var to = wishDate.AddDays(45);
+                    wish = await _db.CongratulationWishes
+                        .Where(w => w.ContactId == contact.Id && w.Occasion == occasion &&
+                                    w.Status == CongratulationWish.Generated && w.PhotoPath == null &&
+                                    w.WishDate >= from && w.WishDate <= to && w.WishDate >= today)
+                        .OrderByDescending(w => w.GeneratedAt)
+                        .FirstOrDefaultAsync();
+                    if (wish != null)
+                    {
+                        wish.WishDate = wishDate;
+                        wish.GeneratedAt = _clock.Now;
+                        wish.GeneratedBy = CurrentUser;
+                    }
+                }
             }
 
             if (wish == null)
@@ -806,14 +968,116 @@ namespace HemFoundation.Controllers.Api
             });
         }
 
+        /// <summary>Contact with this name, occasion and day, or a new one.</summary>
+        private async Task<CongratulationContact> FindOrAddContactAsync(string name, string occasion, DateTime date, string? mobile)
+        {
+            var contact = await _db.CongratulationContacts.FirstOrDefaultAsync(c =>
+                c.IsActive && c.Occasion == occasion && c.OccasionDay == date.Day &&
+                c.OccasionMonth == date.Month && c.FullName.ToLower() == name.ToLower());
+            if (contact != null) return contact;
+
+            contact = new CongratulationContact
+            {
+                FullName = name,
+                Occasion = occasion,
+                OccasionDay = (short)date.Day,
+                OccasionMonth = (short)date.Month,
+                OccasionYear = null,
+                Mobile = string.IsNullOrWhiteSpace(mobile) ? null : mobile.Trim(),
+                CreatedAt = _clock.Now,
+                CreatedBy = CurrentUser
+            };
+            _db.CongratulationContacts.Add(contact);
+            await _db.SaveChangesAsync();
+            return contact;
+        }
+
+        /// <summary>
+        /// Name / day corrected while making the card. Skipped when another
+        /// contact already has the corrected details (that would be a duplicate).
+        /// </summary>
+        private async Task CorrectContactAsync(CongratulationContact contact, string name, string occasion, DateTime date, string? mobile)
+        {
+            bool sameName = string.Equals(contact.FullName, name, StringComparison.Ordinal);
+            bool sameDay = contact.OccasionDay == date.Day && contact.OccasionMonth == date.Month;
+            var cleanMobile = string.IsNullOrWhiteSpace(mobile) ? null : mobile.Trim();
+
+            if (!sameName || !sameDay)
+            {
+                bool taken = await _db.CongratulationContacts.AnyAsync(c =>
+                    c.IsActive && c.Id != contact.Id && c.Occasion == occasion &&
+                    c.OccasionDay == date.Day && c.OccasionMonth == date.Month &&
+                    c.FullName.ToLower() == name.ToLower());
+                if (!taken)
+                {
+                    contact.FullName = name;
+                    if (!sameDay)
+                    {
+                        contact.OccasionDay = (short)date.Day;
+                        contact.OccasionMonth = (short)date.Month;
+                        if (contact.OccasionYear is > 0)
+                            contact.OccasionYear = DateTime.DaysInMonth(contact.OccasionYear.Value, date.Month) >= date.Day ? contact.OccasionYear : null;
+                    }
+                    contact.UpdatedAt = _clock.Now;
+                }
+            }
+
+            if (cleanMobile != null && string.IsNullOrEmpty(contact.Mobile)) contact.Mobile = cleanMobile;
+        }
+
         [HttpGet("wishes")]
         public async Task<IActionResult> GetWishes(
             [FromQuery] string? status, [FromQuery] string? search,
+            [FromQuery] string? from, [FromQuery] string? to, [FromQuery] string? occasion, [FromQuery] string? prasad,
             [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 5, 100);
 
+            var query = FilteredWishes(status, search, from, to, occasion, prasad);
+
+            int total = await query.CountAsync();
+            var rows = await query
+                .OrderByDescending(w => w.DeliveredAt ?? w.GeneratedAt)
+                .Skip((page - 1) * pageSize).Take(pageSize)
+                .ToListAsync();
+
+            return Ok(new { success = true, total, page, pageSize, items = rows.Select(WishDto) });
+        }
+
+        /// <summary>Cards made / given as Excel, with the same filters as the screen.</summary>
+        [HttpGet("wishes/export")]
+        public async Task<IActionResult> ExportWishes(
+            [FromQuery] string? status, [FromQuery] string? search,
+            [FromQuery] string? from, [FromQuery] string? to, [FromQuery] string? occasion, [FromQuery] string? prasad)
+        {
+            var rows = await FilteredWishes(status, search, from, to, occasion, prasad)
+                .OrderByDescending(w => w.DeliveredAt ?? w.GeneratedAt)
+                .Take(50000)
+                .ToListAsync();
+
+            var contactIds = rows.Where(w => w.ContactId != null).Select(w => w.ContactId!.Value).Distinct().ToList();
+            var contacts = await _db.CongratulationContacts.AsNoTracking()
+                .Where(c => contactIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id);
+
+            string[] headers = { "S.No.", "Name on card", "Occasion", "Card date", "Status", "Card made on", "Given on", "Photo", "Prasad given on", "Mobile", "City" };
+            bool given = string.Equals(status, CongratulationWish.Delivered, StringComparison.OrdinalIgnoreCase);
+            return Excel(given ? "Cards given" : "Cards", headers, rows.Select((w, i) =>
+            {
+                contacts.TryGetValue(w.ContactId ?? 0, out var c);
+                return new object?[]
+                {
+                    i + 1, w.NameOnCard, w.Occasion, w.WishDate,
+                    w.Status == CongratulationWish.Delivered ? "Given" : "Card made (photo pending)",
+                    w.GeneratedAt, w.DeliveredAt, string.IsNullOrEmpty(w.PhotoPath) ? "No" : "Yes",
+                    w.PrasadDeliveredOn, c?.Mobile, c?.City
+                };
+            }), given ? "Congratulations-Cards-Given" : "Congratulations-Cards-Pending");
+        }
+
+        private IQueryable<CongratulationWish> FilteredWishes(string? status, string? search, string? from, string? to, string? occasion, string? prasad)
+        {
             var query = _db.CongratulationWishes.AsNoTracking().AsQueryable();
 
             if (string.Equals(status, CongratulationWish.Delivered, StringComparison.OrdinalIgnoreCase))
@@ -827,13 +1091,21 @@ namespace HemFoundation.Controllers.Api
                 query = query.Where(w => EF.Functions.ILike(w.NameOnCard, pattern, "\\"));
             }
 
-            int total = await query.CountAsync();
-            var rows = await query
-                .OrderByDescending(w => w.DeliveredAt ?? w.GeneratedAt)
-                .Skip((page - 1) * pageSize).Take(pageSize)
-                .ToListAsync();
+            // Date range on the card date (the birthday / anniversary).
+            var f = ParseDay(from);
+            var t = ParseDay(to);
+            if (f != null) query = query.Where(w => w.WishDate >= f);
+            if (t != null) query = query.Where(w => w.WishDate <= t);
 
-            return Ok(new { success = true, total, page, pageSize, items = rows.Select(WishDto) });
+            var occ = CongratulationOccasion.Normalize(occasion);
+            if (occ != null) query = query.Where(w => w.Occasion == occ);
+
+            if (string.Equals(prasad, "pending", StringComparison.OrdinalIgnoreCase))
+                query = query.Where(w => w.PrasadDeliveredOn == null);
+            else if (string.Equals(prasad, "given", StringComparison.OrdinalIgnoreCase))
+                query = query.Where(w => w.PrasadDeliveredOn != null);
+
+            return query;
         }
 
         /// <summary>Photo taken when the card was handed over (gallery or camera).</summary>

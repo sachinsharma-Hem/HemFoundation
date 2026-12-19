@@ -1,0 +1,177 @@
+@model HemFoundation.Models.HemSampark.HemSamparkSharePage
+@{
+    Layout = null;
+    var description = Model.Available
+        ? (!string.IsNullOrWhiteSpace(Model.MorningMantra) ? Model.MorningMantra : Model.Summary)
+        : Model.Message;
+    if (description != null && description.Length > 200) description = description.Substring(0, 200) + "…";
+    var pageTitle = Model.Available ? Model.Title + " – HEM Sampark" : "HEM Sampark";
+    var shareText = Model.Available
+        ? "📖 " + Model.Title + " (" + Model.Date + ")\nRead today's HEM Sampark publication:"
+        : "HEM Sampark";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#5b3fd6" />
+    <title>@pageTitle</title>
+    <meta name="description" content="@description" />
+    @if (!Model.Available) { <meta name="robots" content="noindex" /> }
+    <!-- Link previews (WhatsApp, Facebook, Telegram, X) -->
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="HEM Sampark" />
+    <meta property="og:title" content="@pageTitle" />
+    <meta property="og:description" content="@description" />
+    <meta property="og:url" content="@Model.PageUrl" />
+    <meta property="og:image" content="@(Model.ImageUrl ?? Model.LogoUrl)" />
+    <meta name="twitter:card" content="@(Model.ImageUrl != null ? "summary_large_image" : "summary")" />
+    <meta name="twitter:title" content="@pageTitle" />
+    <meta name="twitter:description" content="@description" />
+    <meta name="twitter:image" content="@(Model.ImageUrl ?? Model.LogoUrl)" />
+    <link rel="icon" href="~/favicon.ico" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="~/css/hem-sampark-share.css" asp-append-version="true" />
+    <style>
+        :root { --p: #5b3fd6; --p-dark: #4830b4; --p-soft: #efeafd; --ink: #1f1b3a; --muted: #6b6884; --line: #e6e2f3; --bg: #f6f4fc; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'Poppins', 'Segoe UI', Arial, sans-serif; }
+        .sp-top { background: #fff; border-bottom: 1px solid var(--line); }
+        .sp-top-in, .sp-main { max-width: 860px; margin: 0 auto; padding: 12px 16px; }
+        .sp-top-in { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .sp-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); min-width: 0; }
+        .sp-brand img { width: 42px; height: 42px; object-fit: contain; }
+        .sp-brand b { display: block; font-size: 16px; }
+        .sp-brand span { display: block; font-size: 11px; color: var(--muted); }
+        .sp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; padding: 11px 18px; font-weight: 600; font-size: 14px; text-decoration: none; border: 1px solid transparent; cursor: pointer; font-family: inherit; }
+        .sp-btn-primary { background: var(--p); color: #fff; }
+        .sp-btn-primary:hover { background: var(--p-dark); color: #fff; }
+        .sp-btn-ghost { background: #fff; color: var(--p); border-color: var(--line); }
+        .sp-btn-ghost:hover { background: var(--p-soft); }
+        .sp-btn-sm { padding: 8px 12px; font-size: 13px; }
+        .sp-main { padding-top: 20px; padding-bottom: 40px; }
+        .sp-card { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: 0 4px 18px rgba(31, 27, 58, .05); }
+        .sp-eyebrow { display: inline-block; background: var(--p-soft); color: var(--p); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+        .sp-card h1 { font-size: 22px; margin: 12px 0 4px; line-height: 1.3; }
+        .sp-hi { color: var(--muted); margin: 0 0 6px; }
+        .sp-meta { font-size: 13px; color: var(--muted); }
+        .sp-steps { display: grid; gap: 10px; margin: 16px 0; }
+        .sp-step { background: var(--bg); border-radius: 12px; padding: 12px 14px; }
+        .sp-step b { display: block; font-size: 13px; color: var(--p); margin-bottom: 4px; }
+        .sp-step p { margin: 0; font-size: 14px; line-height: 1.55; }
+        .sp-page { margin-top: 16px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; }
+        .sp-page img { display: block; width: 100%; height: auto; }
+        .sp-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+        .sp-actions .sp-btn { flex: 1 1 180px; }
+        .sp-cta { margin-top: 16px; background: linear-gradient(135deg, #5b3fd6, #7c5ce6); color: #fff; border-radius: 18px; padding: 20px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; }
+        .sp-cta h2 { margin: 0 0 4px; font-size: 18px; }
+        .sp-cta p { margin: 0; font-size: 14px; opacity: .9; }
+        .sp-cta .sp-btn { background: #fff; color: var(--p); }
+        .sp-empty { text-align: center; padding: 40px 20px; }
+        .sp-empty .sp-ic { font-size: 44px; }
+        .sp-foot { text-align: center; font-size: 12px; color: var(--muted); margin-top: 24px; }
+        @@media (max-width: 480px) { .sp-card { padding: 16px; } .sp-card h1 { font-size: 19px; } .sp-brand span { display: none; } }
+    </style>
+</head>
+<body>
+    <header class="sp-top">
+        <div class="sp-top-in">
+            <a class="sp-brand" href="/" aria-label="HEM Virtues home">
+                <img src="~/images/homepage/Hem Sampark.png" alt="" />
+                <div><b>HEM Sampark</b><span>Values for a Brighter Tomorrow</span></div>
+            </a>
+            @if (Model.Available)
+            {
+                <button type="button" class="sp-btn sp-btn-ghost sp-btn-sm" id="spShareTop"><i class="bi bi-share"></i> Share</button>
+            }
+        </div>
+    </header>
+
+    <main class="sp-main">
+        @if (!Model.Available)
+        {
+            <div class="sp-card sp-empty">
+                <div class="sp-ic">📭</div>
+                <h1>Publication not available</h1>
+                <p class="sp-meta">@Model.Message</p>
+                <div class="sp-actions" style="justify-content:center">
+                    <a class="sp-btn sp-btn-primary" href="@Model.LoginUrl" style="flex:0 1 auto"><i class="bi bi-box-arrow-in-right"></i> Open HEM Sampark</a>
+                </div>
+            </div>
+        }
+        else
+        {
+            <article class="sp-card">
+                <span class="sp-eyebrow"><i class="bi bi-calendar3"></i> @Model.Date@(Model.IssueNumber > 0 ? " · Issue " + Model.IssueNumber : "")</span>
+                <h1>@Model.Title</h1>
+                @if (!string.IsNullOrWhiteSpace(Model.HeadingHi))
+                {
+                    <p class="sp-hi">@Model.HeadingHi</p>
+                }
+
+                <div class="sp-steps">
+                    @if (!string.IsNullOrWhiteSpace(Model.MorningMantra) || !string.IsNullOrWhiteSpace(Model.MorningMantraHi))
+                    {
+                        <div class="sp-step"><b>Morning Mantra</b><p>@string.Join(" / ", new[] { Model.MorningMantra, Model.MorningMantraHi }.Where(x => !string.IsNullOrWhiteSpace(x)))</p></div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model.ValuesInFocus) || !string.IsNullOrWhiteSpace(Model.ValuesInFocusHi))
+                    {
+                        <div class="sp-step"><b>Values in Focus</b><p>@string.Join(" / ", new[] { Model.ValuesInFocus, Model.ValuesInFocusHi }.Where(x => !string.IsNullOrWhiteSpace(x)))</p></div>
+                    }
+                    @if (Model.ImageUrl == null && !string.IsNullOrWhiteSpace(Model.Summary))
+                    {
+                        <div class="sp-step"><b>Today</b><p>@Model.Summary</p></div>
+                    }
+                </div>
+
+                @if (Model.ImageUrl != null)
+                {
+                    <div class="sp-page"><img src="@Model.ImageUrl" alt="@Model.Title – publication page" loading="lazy" /></div>
+                }
+
+                <div class="sp-actions">
+                    @if (Model.PdfUrl != null)
+                    {
+                        <a class="sp-btn sp-btn-primary" href="@Model.PdfUrl" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i> Open PDF</a>
+                        <a class="sp-btn sp-btn-ghost" href="@Model.DownloadUrl"><i class="bi bi-download"></i> Download</a>
+                    }
+                    <button type="button" class="sp-btn sp-btn-ghost" id="spShare"><i class="bi bi-share"></i> Share</button>
+                </div>
+            </article>
+
+            <section class="sp-cta">
+                <div>
+                    <h2>Take today's quiz</h2>
+                    <p>Log in to HEM Sampark to answer the quiz and track your daily streak.</p>
+                </div>
+                <a class="sp-btn" href="@Model.LoginUrl"><i class="bi bi-box-arrow-in-right"></i> Log in to HEM Sampark</a>
+            </section>
+        }
+        <p class="sp-foot">HEM Sampark · Hema Foundation</p>
+    </main>
+
+    @if (Model.Available)
+    {
+        <script src="~/js/hem-sampark-share.js" asp-append-version="true"></script>
+        <script>
+            (function () {
+                var opts = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    title = Model.Title,
+                    text = shareText,
+                    url = Model.PageUrl,
+                    imageUrl = Model.ImageUrl,
+                    fileName = "HEM-Sampark-" + Model.Title
+                }));
+                function share() { window.HemSamparkShare.open(opts); }
+                document.getElementById('spShare').addEventListener('click', share);
+                document.getElementById('spShareTop').addEventListener('click', share);
+            })();
+        </script>
+    }
+</body>
+</html>

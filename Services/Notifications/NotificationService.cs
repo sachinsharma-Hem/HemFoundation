@@ -70,8 +70,8 @@ namespace HemFoundation.Services.Notifications
         private static volatile bool _ready;            // tables exist (checked once, then remembered)
         private static bool? _adminRoleColumn;          // "Admins"."RoleName" exists?
 
-        public static readonly string[] Categories = { "manual", "mcq_assigned", "mcq_submitted", "affiliate_bill", "affiliate_expense", "bulk_upload" };
-        public static readonly string[] TargetTypes = { "role", "institute", "student", "user", "admin" };
+        public static readonly string[] Categories = { "manual", "mcq_assigned", "mcq_submitted", "affiliate_bill", "affiliate_expense", "bulk_upload", "hemsampark" };
+        public static readonly string[] TargetTypes = { "role", "institute", "student", "user", "admin", "hemsampark", "hemsampark_pending" };
         public static readonly string[] Audiences = { "all", "students", "teachers", "school" };
 
         public NotificationService(IConfiguration configuration, NotificationQueue queue, ILogger<NotificationService> logger)
@@ -176,7 +176,7 @@ namespace HemFoundation.Services.Notifications
 
         private static string Summary(List<NotificationTarget> t)
         {
-            string Name(string type) => type switch { "role" => "role", "institute" => "school", "student" => "student", "admin" => "admin", _ => "user" };
+            string Name(string type) => type switch { "role" => "role", "institute" => "school", "student" => "student", "admin" => "admin", "hemsampark" or "hemsampark_pending" => "HEM Sampark group", _ => "user" };
             if (t.Count == 1)
             {
                 var x = t[0];
@@ -246,6 +246,29 @@ namespace HemFoundation.Services.Notifications
                                 INSERT INTO hf_notification_recipient (notification_id, recipient_kind, recipient_id, delivered_date)
                                 SELECT @id, 'user', u.userid, @now FROM users u WHERE u.userid = @n
                                 ON CONFLICT DO NOTHING", p);
+                            break;
+                        // HEM Sampark participants: took a quiz in the last n days (value = n).
+                        // hemsampark_pending: the same people who have not taken quiz n (value = daily entry id) yet.
+                        case "hemsampark":
+                        case "hemsampark_pending":
+                            string pendingFilter = t.Type == "hemsampark_pending"
+                                ? "AND NOT EXISTS (SELECT 1 FROM hemsampark_quiz_submissions d WHERE d.daily_entry_id = @n AND d.user_id = s.user_id)"
+                                : "";
+                            var sp = new { id, now, n, since = now.AddDays(-(t.Type == "hemsampark" ? Math.Clamp(n, 1, 365) : 60)) };
+                            await db.ExecuteAsync($@"
+                                INSERT INTO hf_notification_recipient (notification_id, recipient_kind, recipient_id, delivered_date)
+                                SELECT DISTINCT @id, 'user', u.userid, @now
+                                FROM hemsampark_quiz_submissions s
+                                JOIN users u ON u.userid::text = s.user_id
+                                WHERE s.submitted_at >= @since {pendingFilter}
+                                ON CONFLICT DO NOTHING", sp, commandTimeout: 300);
+                            await db.ExecuteAsync($@"
+                                INSERT INTO hf_notification_recipient (notification_id, recipient_kind, recipient_id, delivered_date)
+                                SELECT DISTINCT @id, 'admin', a.""Id"", @now
+                                FROM hemsampark_quiz_submissions s
+                                JOIN ""Admins"" a ON s.user_id = 'admin:' || a.""Id""::text AND NOT a.""IsDeleted""
+                                WHERE s.submitted_at >= @since {pendingFilter}
+                                ON CONFLICT DO NOTHING", sp);
                             break;
                         case "admin":
                             await db.ExecuteAsync(@"

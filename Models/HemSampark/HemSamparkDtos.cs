@@ -193,4 +193,31 @@ namespace HemFoundation.Models.HemSampark
             : percentage >= passPercentage ? "Passed"
             : "Needs Improvement";
     }
+
+    // ---------- User: Learn stage and daily feedback ----------
+
+    public class HemSamparkReadDto
+    {
+        public int DailyEntryId { get; set; }
+    }
+
+    public class HemSamparkFeedbackDto
+    {
+        public int DailyEntryId { get; set; }
+        public int Rating { get; set; }            // 1..5
+        public string? Learned { get; set; }       // what I learned today
+        public string? WillPractise { get; set; }  // what I will practise / improve
+    }
+
+    // ---------- Admin: send a HEM Sampark notification ----------
+
+    public class HemSamparkNotifyDto
+    {
+        /// <summary>participants | pending | roles</summary>
+        public string Audience { get; set; } = "participants";
+        public List<string>? Roles { get; set; }
+        public string? Title { get; set; }
+        public string? Message { get; set; }
+        public bool WhatsApp { get; set; }
+    }
 }

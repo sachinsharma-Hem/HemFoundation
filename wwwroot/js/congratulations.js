@@ -202,10 +202,12 @@
         if (problem) return;
 
         button.disabled = true;
+        var saved = null;
 
         recordCard()
             .then(function (res) {
                 if (res.contact) $('cgContactId').value = res.contact.id;
+                saved = res.wish;
                 return cardJpeg();
             })
             .then(function (blob) {
@@ -225,8 +227,9 @@
                 }).then(function (pdf) { saveBlob(pdf, fileBase() + '.pdf'); });
             })
             .then(function () {
-                toast('success', $('cgWishId').value ? 'Card made again and downloaded.' : 'Card downloaded.');
-                endRemake();
+                toast('success', $('cgWishId').value ? 'Card updated and downloaded.' : 'Card downloaded.');
+                // Downloading again (JPEG after PDF, or after a correction) updates this same card.
+                if (saved) keepEditing(saved);
                 refreshAll();
             })
             .catch(function (e) { showError('cgFormError', e.message); })
@@ -248,6 +251,11 @@
         $('cgRemakeWho').textContent = wish.name + ' · ' + wish.occasion + ' · ' + wish.dateLabel;
         $('cgRemake').hidden = false;
         $('cgName').focus({ preventScroll: true });
+    }
+    function keepEditing(wish) {
+        $('cgWishId').value = wish.id;
+        $('cgRemakeWho').textContent = wish.name + ' · ' + wish.occasion + ' · ' + wish.dateLabel;
+        $('cgRemake').hidden = false;
     }
     function endRemake() {
         $('cgWishId').value = '';
@@ -271,13 +279,17 @@
     // ------------------------------------------------------------------
     function loadSummary() {
         api('GET', '/summary').then(function (s) {
+            // Each chip opens the list it counts.
+            var chip = function (go, cls, html, title) {
+                return '<button type="button" class="cg-chip' + (cls ? ' ' + cls : '') + '" data-go="' + go + '" title="' + title + '">' + html + '</button>';
+            };
             $('cgSummary').innerHTML =
-                '<span class="cg-chip is-hot">Today <b>' + s.today + '</b></span>' +
-                '<span class="cg-chip">Next 7 days <b>' + s.next7 + '</b></span>' +
-                '<span class="cg-chip">Contacts <b>' + s.contacts + '</b> (' + s.birthdays + ' birthdays, ' + s.anniversaries + ' anniversaries)</span>' +
-                '<span class="cg-chip">Given <b>' + s.delivered + '</b></span>' +
-                '<span class="cg-chip">Photo pending <b>' + s.pending + '</b></span>' +
-                '<span class="cg-chip' + (s.prasadPending ? ' is-hot' : '') + '">Prasad pending <b>' + (s.prasadPending || 0) + '</b></span>';
+                chip('range:1', 'is-hot', 'Today <b>' + s.today + '</b>', 'Show today\'s birthdays and anniversaries') +
+                chip('range:7', '', 'Next 7 days <b>' + s.next7 + '</b>', 'Show the next 7 days') +
+                chip('tab:contacts', '', 'Contacts <b>' + s.contacts + '</b> (' + s.birthdays + ' birthdays, ' + s.anniversaries + ' anniversaries)', 'Open the contact list') +
+                chip('tab:given', '', 'Given <b>' + s.delivered + '</b>', 'Open cards given') +
+                chip('tab:pending', '', 'Photo pending <b>' + s.pending + '</b>', 'Open cards with photo pending') +
+                chip('prasad', s.prasadPending ? 'is-hot' : '', 'Prasad pending <b>' + (s.prasadPending || 0) + '</b>', 'Open cards with prasad pending');
         }).catch(function () { });
     }
 
@@ -290,28 +302,43 @@
 
     var upcomingItems = [];
 
+    var upRange = { days: 7, from: '', to: '' };
+
+    function setRange(days) {
+        upRange = { days: days, from: '', to: '' };
+        $('cgUpFrom').value = ''; $('cgUpTo').value = '';
+        loadUpcoming();
+    }
+
     function loadUpcoming() {
-        api('GET', '/upcoming?days=7').then(function (res) {
-            $('cgToday').textContent = '· from ' + res.todayLabel;
+        var q = upRange.from ? 'from=' + upRange.from + '&to=' + (upRange.to || upRange.from) : 'days=' + upRange.days;
+        root.querySelectorAll('.cg-range [data-range]').forEach(function (b) {
+            b.classList.toggle('active', !upRange.from && Number(b.getAttribute('data-range')) === upRange.days);
+        });
+        $('cgUpTitle').textContent = upRange.from ? 'Dates' : upRange.days === 1 ? 'Today' : 'Next ' + upRange.days + ' days';
+
+        api('GET', '/upcoming?' + q).then(function (res) {
+            $('cgToday').textContent = upRange.from ? '· ' + res.rangeLabel : '· from ' + res.todayLabel;
             upcomingItems = res.items;
 
             $('cgUpcoming').innerHTML = res.items.length ? res.items.map(function (x, i) {
-                var c = x.contact, w = x.wish;
-                var when = c.daysLeft === 0 ? '<span class="cg-badge is-today">Today</span>'
-                    : c.daysLeft === 1 ? 'Tomorrow' : 'In ' + c.daysLeft + ' days';
+                var c = x.contact, w = x.wish, d = x.daysFromToday;
+                var when = d === 0 ? '<span class="cg-badge is-today">Today</span>'
+                    : d === 1 ? 'Tomorrow' : d === -1 ? 'Yesterday' : d < 0 ? (-d) + ' days ago' : 'In ' + d + ' days';
 
-                return '<div class="cg-up' + (c.daysLeft === 0 ? ' is-today' : '') + '">' +
+                return '<div class="cg-up' + (d === 0 ? ' is-today' : '') + '">' +
                     (w && w.photoUrl ? '<img class="cg-up-photo" src="' + esc(w.photoUrl) + '" alt="Photo when the card was given">' : '') +
                     '<div class="cg-up-top"><span class="cg-up-ico' + (c.occasion === 'Anniversary' ? ' is-anniv' : '') + '"><i class="bi ' +
                     (c.occasion === 'Anniversary' ? 'bi-heart-fill' : 'bi-cake2-fill') + '"></i></span>' +
                     '<div><button type="button" class="cg-up-name" data-up-photo="' + i + '" title="Add the photo when the card is given">' + esc(c.name) + '</button>' +
-                    '<div class="cg-up-meta">' + esc(c.occasion) + ' · ' + esc(c.nextLabel) + ' · ' + when + '</div></div></div>' +
+                    '<div class="cg-up-meta">' + esc(c.occasion) + ' · ' + esc(x.onLabel) + ' · ' + when + '</div></div></div>' +
                     '<div>' + statusBadge(w) + '</div>' +
                     '<div class="cg-up-actions">' +
                     '<button type="button" class="cg-btn is-sm is-primary" data-up-make="' + i + '"><i class="bi bi-magic"></i> Make card</button>' +
                     '<button type="button" class="cg-btn is-sm" data-up-photo="' + i + '"><i class="bi bi-camera"></i> ' + (w && w.photoUrl ? 'Change photo' : 'Add photo') + '</button>' +
                     '</div></div>';
-            }).join('') : '<div class="cg-empty">No birthdays or anniversaries in the next 7 days.</div>';
+            }).join('') : '<div class="cg-empty">No birthdays or anniversaries ' +
+                (upRange.from ? 'on these dates.' : upRange.days === 1 ? 'today.' : 'in the next ' + upRange.days + ' days.') + '</div>';
         }).catch(function (e) {
             $('cgUpcoming').innerHTML = '<div class="cg-empty">' + esc(e.message) + '</div>';
         });
@@ -332,11 +359,16 @@
         });
     }
 
-    function loadContacts() {
-        var q = new URLSearchParams({
+    function contactFilters() {
+        return new URLSearchParams({
             search: $('cgSearch').value.trim(), occasion: $('cgFilterType').value,
-            month: $('cgFilterMonth').value, page: pages.contacts, pageSize: 25
+            month: $('cgFilterMonth').value, from: $('cgFrom').value, to: $('cgTo').value
         });
+    }
+
+    function loadContacts() {
+        var q = contactFilters();
+        q.set('page', pages.contacts); q.set('pageSize', 25);
 
         api('GET', '/contacts?' + q).then(function (res) {
             contactItems = res.items;
@@ -388,12 +420,30 @@
     // ------------------------------------------------------------------
     var wishItems = { pending: [], given: [] };
 
-    function loadWishes(kind) {
-        var q = new URLSearchParams({
-            status: kind === 'given' ? 'Delivered' : 'Generated',
-            search: kind === 'given' ? $('cgGivenSearch').value.trim() : '',
-            page: pages[kind], pageSize: 12
+    function wishFilters(kind) {
+        var q = new URLSearchParams({ status: kind === 'given' ? 'Delivered' : 'Generated' });
+        root.querySelectorAll('[data-wish-filters="' + kind + '"] [data-f]').forEach(function (el) {
+            if (el.value.trim()) q.set(el.getAttribute('data-f'), el.value.trim());
         });
+        return q;
+    }
+
+    function exportFile(path, q) {
+        var a = document.createElement('a');
+        a.href = API + path + '?' + q.toString();
+        document.body.appendChild(a); a.click(); a.remove();
+        toast('success', 'Excel download started.');
+    }
+
+    function openTab(tab) {
+        var b = root.querySelector('.cg-tabs button[data-tab="' + tab + '"]');
+        if (b) b.click();
+        root.querySelector('.cg-tabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function loadWishes(kind) {
+        var q = wishFilters(kind);
+        q.set('page', pages[kind]); q.set('pageSize', 12);
         var box = kind === 'given' ? $('cgGiven') : $('cgPending');
 
         api('GET', '/wishes?' + q).then(function (res) {
@@ -444,7 +494,7 @@
 
         api('POST', '/wishes', {
             contactId: item.contact.id, name: item.contact.name, occasion: item.contact.occasion,
-            date: item.contact.nextDate, mobile: item.contact.mobile, saveContact: true
+            date: item.on || item.contact.nextDate, mobile: item.contact.mobile, saveContact: true
         }).then(function (res) {
             item.wish = res.wish;
             openPhoto(res.wish);
@@ -561,7 +611,7 @@
     // Any English still in the name is converted before the card is saved.
     $('cgDownloadJpg').addEventListener('click', function () { var b = this; convertCardName(true).then(function () { download('jpg', b); }); });
     $('cgDownloadPdf').addEventListener('click', function () { var b = this; convertCardName(true).then(function () { download('pdf', b); }); });
-    $('cgRemakeCancel').addEventListener('click', endRemake);
+    $('cgRemakeCancel').addEventListener('click', function () { $('cgClear').click(); });
     $('cgClear').addEventListener('click', function () {
         endRemake();
         $('cgForm').reset();
@@ -570,12 +620,13 @@
         showError('cgFormError', '');
         draw();
     });
-    $('cgName').addEventListener('input', function () { $('cgContactId').value = ''; });
+    // Editing the name keeps the link to the contact / card: the correction updates them
+    // instead of adding a second entry. "New card" (or Clear) starts a separate one.
 
     $('cgUpcoming').addEventListener('click', function (e) {
         var make = e.target.closest('[data-up-make]');
         var photo = e.target.closest('[data-up-photo]');
-        if (make) { var it = upcomingItems[Number(make.getAttribute('data-up-make'))]; fillMaker(it.contact, it.contact.nextDate); }
+        if (make) { var it = upcomingItems[Number(make.getAttribute('data-up-make'))]; fillMaker(it.contact, it.on); }
         else if (photo) openPhotoForUpcoming(upcomingItems[Number(photo.getAttribute('data-up-photo'))]);
     });
 
@@ -591,7 +642,55 @@
     $('cgSearch').addEventListener('input', function () { clearTimeout(searchTimer); searchTimer = setTimeout(function () { pages.contacts = 1; loadContacts(); }, 300); });
     $('cgFilterType').addEventListener('change', function () { pages.contacts = 1; loadContacts(); });
     $('cgFilterMonth').addEventListener('change', function () { pages.contacts = 1; loadContacts(); });
-    $('cgGivenSearch').addEventListener('input', function () { clearTimeout(searchTimer); searchTimer = setTimeout(function () { pages.given = 1; loadWishes('given'); }, 300); });
+    ['cgFrom', 'cgTo'].forEach(function (id) { $(id).addEventListener('change', function () { pages.contacts = 1; loadContacts(); }); });
+    $('cgFilterReset').addEventListener('click', function () {
+        ['cgSearch', 'cgFilterType', 'cgFilterMonth', 'cgFrom', 'cgTo'].forEach(function (id) { $(id).value = ''; });
+        pages.contacts = 1; loadContacts();
+    });
+    $('cgExportContacts').addEventListener('click', function () { exportFile('/contacts/export', contactFilters()); });
+
+    root.querySelectorAll('[data-wish-filters]').forEach(function (box) {
+        var kind = box.getAttribute('data-wish-filters');
+        var reload = function () { pages[kind] = 1; loadWishes(kind); };
+        box.querySelectorAll('[data-f]').forEach(function (el) {
+            el.addEventListener(el.type === 'search' ? 'input' : 'change', function () {
+                clearTimeout(searchTimer); searchTimer = setTimeout(reload, el.type === 'search' ? 300 : 0);
+            });
+        });
+        box.querySelector('[data-f-reset]').addEventListener('click', function () {
+            box.querySelectorAll('[data-f]').forEach(function (el) { el.value = ''; });
+            reload();
+        });
+        box.querySelector('[data-f-export]').addEventListener('click', function () { exportFile('/wishes/export', wishFilters(kind)); });
+    });
+
+    // Upcoming: Today / 2 / 7 / 15 / 30 days, or a date range.
+    root.querySelectorAll('.cg-range [data-range]').forEach(function (b) {
+        b.addEventListener('click', function () { setRange(Number(b.getAttribute('data-range'))); });
+    });
+    $('cgUpGo').addEventListener('click', function () {
+        var f = $('cgUpFrom').value, t = $('cgUpTo').value;
+        if (!f && !t) { toast('info', 'Choose a date first.'); return; }
+        upRange = { days: 7, from: f || t, to: t || f };
+        loadUpcoming();
+    });
+
+    // Summary chips open the list they count.
+    $('cgSummary').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-go]');
+        if (!b) return;
+        var go = b.getAttribute('data-go');
+        if (go.indexOf('range:') === 0) {
+            setRange(Number(go.slice(6)));
+            $('cgUpcomingPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else if (go === 'prasad') {
+            var box = root.querySelector('[data-wish-filters="given"]');
+            box.querySelectorAll('[data-f]').forEach(function (el) { el.value = ''; });
+            box.querySelector('[data-f="prasad"]').value = 'pending';
+            pages.given = 1; loadWishes('given');
+            openTab('given');
+        } else openTab(go.slice(4));
+    });
     $('cgAddContact').addEventListener('click', function () { openContact(null); });
 
     $('cgContacts').addEventListener('click', function (e) {
