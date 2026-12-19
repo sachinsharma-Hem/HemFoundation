@@ -187,17 +187,11 @@ namespace HemFoundation.Controllers
                             model.MainCourseName = res?.ToString() ?? "";
                         }
 
-                        // 3. Fetch Certificate Image/Bytes using your helper method
-                        DataTable certificateData = await GetInstituteCertificateAsync(userId, courseId, instituteId);
-                        if (certificateData.Rows.Count > 0 && certificateData.Rows[0]["certificate"] != DBNull.Value)
-                        {
-                            byte[] data = (byte[])certificateData.Rows[0]["certificate"];
-                            base64ImageRepresentation = "data:image/png;base64," + Convert.ToBase64String(data);
-                        }
-                        else
-                        {
-                            TempData["Error"] = "No certificate found...";
-                        }
+                        // 3. The certificate is drawn on the page from the common template,
+                        //    the value image and the school logo (see _GetStudentCertificateViewNew).
+                        model.Id = eventID;
+                        model.CourseId = courseId;
+                        model.InstituteId = instituteId;
 
                         // 4. Fetch Course Featured Image
                         string courseImgQuery = "SELECT featuredimage FROM courses WHERE courseid = @CourseID LIMIT 1;";
@@ -215,7 +209,7 @@ namespace HemFoundation.Controllers
                             model.InstituteUrl = (await cmd.ExecuteScalarAsync())?.ToString();
                         }
 
-                        model.CertificationTemplateUrl = base64ImageRepresentation;
+                        model.CertificationTemplateUrl = "/images/certificates/value-certificate-template.jpg";
                     }
                 }
             }

@@ -1,184 +1,224 @@
-
 @model HemFoundation.Models.StudentCertificateModel
-
+@*
+    Value certificate, drawn on a canvas:
+    - one common template (wwwroot/images/certificates/value-certificate-template.jpg)
+    - the value image (Value of the Year image of this value)
+    - the school logo from the school's profile photo, if the school has one
+    - student name, standard, school, value and month/year
+    Positions below are in the template's own pixels (990 x 693).
+*@
 <style>
-    @@font-face {
-        font-family: 'SourceSansPro-Light';
-        src: url('/Content/fonts/SourceSansPro-Light.woff') format('woff');
-    }
-
-    @@font-face {
-        font-family: 'diavlo-light';
-        src: url('/Content/fonts/diavlo-light.woff') format('woff');
-    }
-
-    @@font-face {
-        font-family: 'SourceSansPro-Regular';
-        src: url('/Content/fonts/SourceSansPro-Regular.woff') format('woff');
-    }
-    /*css by sagar*/
-    .cerificate-block {
-        position: relative;
-    }
-
-    .cerificate-content {
-        position: absolute;
-        top: 378px;
-        left: 348px;
-    }
-
-        .cerificate-content .static-content {
-            font-size: 14px;
-            color: black;
-        }
-
-        .cerificate-content .dynamic-content {
-            font-size: 14px;
-            font-weight: bold;
-            color: black;
-            border-bottom: 1px solid black;
-            display: inline-table;
-        }
-
-
-    .certify-links {
-        text-align: center;
-        margin-top: 15px;
-    }
-
-    .certify-btn {
-        padding: 5px 10px;
-        background-color: #17b4db;
-        color: #fff;
-        border-radius: 5px;
-        display: inline-block;
-        margin: 0 5px;
-    }
-
-        .certify-btn:hover, .certify-btn:focus, .certify-btn:visited {
-            text-decoration: none;
-            color: #fff;
-            background-color: #10add4;
-            cursor: pointer;
-        }
+    .vc-wrap { width: 100%; max-width: 1000px; margin: 0 auto; text-align: center; }
+    .vc-wrap canvas { width: 100%; height: auto; display: block; border-radius: 6px; box-shadow: 0 6px 24px rgba(15, 23, 42, .12); }
+    .vc-loading { padding: 40px 0; color: #64748b; }
+    .certify-links { text-align: center; margin: 16px 0 8px; }
+    .certify-btn { padding: 8px 18px; background-color: #17b4db; color: #fff !important; border-radius: 6px; display: inline-block; margin: 0 5px; text-decoration: none; cursor: pointer; font-weight: 600; }
+    .certify-btn:hover, .certify-btn:focus { background-color: #10add4; text-decoration: none; }
+    .certify-btn.is-disabled { opacity: .5; pointer-events: none; }
 </style>
-<style>
-    /* Force the generated image to be responsive */
-    #prvimg img {
-        max-width: 100% !important;
-        height: auto !important;
-        display: block;
-        margin: 0 auto;
-    }
 
-    /* Ensure the wrapper doesn't force a large width */
-    .cerificate-block {
-        width: 100%;
-        max-width: 1080px; /* Optional cap */
-        margin: 0 auto;
-    }
-</style>
-@{
-    //string cerid = Model.CertificationNo;
-    string cerid = "h88y8ju";
-}
 @if (Model != null)
 {
+    var fullName = ((Model.FirstName ?? "") + " " + (Model.LastName ?? "")).Trim();
+    var valueName = string.IsNullOrWhiteSpace(Model.MainCourseName) ? (Model.CourseName ?? "") : Model.MainCourseName;
+    var hasLogo = !string.IsNullOrWhiteSpace(Model.InstituteUrl);
+    var cert = new
+    {
+        template = Model.CertificationTemplateUrl ?? "/images/certificates/value-certificate-template.jpg",
+        valueImage = Url.Action("CertificateAsset", "Learn", new { courseId = Model.CourseId, kind = "value", certId = Model.Id > 0 ? Model.Id : (int?)null }),
+        logo = hasLogo ? Url.Action("CertificateAsset", "Learn", new { courseId = Model.CourseId, kind = "logo", certId = Model.Id > 0 ? Model.Id : (int?)null }) : null,
+        name = fullName,
+        standard = Model.Standard ?? "",
+        school = Model.InstituteName ?? "",
+        value = valueName,
+        date = DateTime.Now.ToString("MMM yyyy"),
+        fileName = "Certificate-" + valueName + "-" + fullName
+    };
 
-    <div class="mt-lg cerificate-block">
-        <input type="hidden" name="imageData" id="imageData" value="" style="display:none" />
-        <input type="hidden" name="Cerid" id="Cerid" value="@cerid" />
-        <div id="prvimg"></div>
-        <div id="dv_certificate_basic" style="background-image: url(@Model.CertificationTemplateUrl); background-position: center; background-repeat: no-repeat; width: 1080px; height: 895px">
-            @**@<div class="clearfix"></div>
-            <div class="cerificate-content">
-                <div class="clearfix"></div>
-                <div style="padding-top:150px;">
-                    <p>
-                        <span class="static-content">Ms./Master&nbsp;&nbsp;</span><span class="dynamic-content" style="width:485px;">@Model.FirstName @Model.LastName</span><br>
-                        <span class="static-content">Std: &nbsp;&nbsp;</span><span class="dynamic-content" style="width:540px;">@Model.Standard</span><br>
-
-                        <span class="static-content">of &nbsp;&nbsp;</span><span class="dynamic-content" style="width:540px;">@Model.InstituteName</span><br>
-                        <span class="static-content">has completed the value </span><span class="dynamic-content">@Model.MainCourseName&nbsp;&nbsp;</span>
-                        <span class="static-content">of Hem Virtues in the year</span><span class="dynamic-content">&nbsp;@DateTime.Now.ToString("MMM yyyy")&nbsp;&nbsp;&nbsp;</span> <br>
-                    </p>
-                </div>
-            </div>
-        </div>
+    <div class="mt-lg vc-wrap">
+        <div id="vcLoading" class="vc-loading"><i class="fa fa-spinner fa-spin"></i> Preparing your certificate...</div>
+        <canvas id="vcCanvas" style="display:none"></canvas>
         <div class="certify-links">
-            @*<a class="certify-btn" onclick="ConvertToImage()"><i class="fa fa-download"></i> Download</a>*@
-            <a class="certify-btn" onclick="DownloadCertificate()"><i class="fa fa-download"></i> Download</a>
-            <a class="certify-btn hidden" style="display:none"><i class="fa fa-share-alt"></i> Share</a>
-            <a class="certify-btn hidden" onclick="ViewCertificate()" style="display:none"><i class="fa fa-eye"></i> View</a>
+            <a id="vcDownload" class="certify-btn is-disabled" onclick="DownloadCertificate()"><i class="fa fa-download"></i> Download</a>
         </div>
     </div>
-}
 
-<script src="~/js/jquery-3.2.1.js"></script>
-<script src="~/js/jquery-ui.js"></script>
-<script src="~/js/html2canvas.min.js"></script>
-<script type="text/javascript">
-    var image;
-    var settimeout;
-    var ImageGenrated = false;
-    $(document).ready(function () {
-        setTimeout(function () {
-            ConvertToImage();
-        }, 1000);
-    });
-    function DownloadCertificate()
-    {
-        debugger
+    <script type="text/javascript">
+        (function () {
+            var data = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(cert));
+            var SCALE = 2; // draw at 2x for sharper text
 
-        var imagepath = $("#imageData").val();
-        var certificateID = $("#Cerid").val();
-        var element = document.createElement('a');
-        element.setAttribute('href', imagepath);
-        element.setAttribute('download', certificateID);
-        element.style.display = 'none';
-        document.body.appendChild(element);
-        element.click();
-        document.body.removeChild(element);
-    }
+            // Layout in template pixels
+            var L = {
+                valueBox: { x: 403, y: 246, w: 187, h: 114, r: 8 },
+                logoBox: { x: 800, y: 40, w: 104, h: 108 },
+                textX: 301,
+                lines: [446, 468, 490, 512],
+                lineEnd: 878,
+                size: 12.5
+            };
 
-    function ViewCertificate()
-    {
-        var imagepath = $("#imageData").val();
-        window.open(imagepath, "_blank");
-    }
-    function ConvertToImage() {
-        try {
-            if (ImageGenrated == false) {
-                html2canvas($("#dv_certificate_basic")[0]).then(function (canvas) {
-                    var base64 = canvas.toDataURL('image/png');
-                    image = base64.replace('data:image/png;base64,', '');
-                    $("#imageData").val(base64);
-                    $('#prvimg').append('<img src="' + base64 + '" class="img-responsive">');
-                    ImageGenrated=true;
-                   // document.getElementById("dv_certificate_basic").style.display = "none";
-                    document.getElementById("dv_certificate_basic").style.visibility = "hidden";
-    document.getElementById("dv_certificate_basic").style.position = "absolute";
-                    //SaveImage();
+            function loadImg(src) {
+                return new Promise(function (resolve) {
+                    if (!src) return resolve(null);
+                    var img = new Image();
+                    img.onload = function () { resolve(img); };
+                    img.onerror = function () { resolve(null); };
+                    img.src = src;
                 });
             }
-        }
-        catch (e) { alert(e); }
-        return false;
-    }
-    var currentStudentID = @Model.UserID;
-    function SaveImage() {
-        var studentID = currentStudentID;
-        var Cerid = $("#Cerid").val();
-        $.ajax({
-            type: 'Post',
-            url: "@Url.Action("CompetitionImageCerification", "Student")",
-            // data: '{ "StudentID" : ' + studentID + ',"imageData" : "' + image + '" }',
-            data: '{CertificationId: "' + Cerid + '",imageData : "' + image + '" }',
-            contentType: 'application/json; charset=utf-8',
-            dataType: 'json',
-            success: function (msg) {
-                location.reload();
+
+            function roundRect(ctx, x, y, w, h, r) {
+                ctx.beginPath();
+                ctx.moveTo(x + r, y);
+                ctx.arcTo(x + w, y, x + w, y + h, r);
+                ctx.arcTo(x + w, y + h, x, y + h, r);
+                ctx.arcTo(x, y + h, x, y, r);
+                ctx.arcTo(x, y, x + w, y, r);
+                ctx.closePath();
             }
-        });
-    }
-</script>
+
+            function drawCover(ctx, img, b) {
+                var s = Math.max(b.w / img.naturalWidth, b.h / img.naturalHeight);
+                var w = img.naturalWidth * s, h = img.naturalHeight * s;
+                ctx.drawImage(img, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h);
+            }
+
+            function drawContain(ctx, img, b) {
+                var s = Math.min(b.w / img.naturalWidth, b.h / img.naturalHeight);
+                var w = img.naturalWidth * s, h = img.naturalHeight * s;
+                ctx.drawImage(img, b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h);
+            }
+
+            var FONT = "'Poppins', 'Segoe UI', Arial, sans-serif";
+            function font(bold, size) { return (bold ? '700 ' : '400 ') + size + 'px ' + FONT; }
+
+            // Bold value text, shrunk to fit if needed, with an underline from x to endX
+            function valueText(ctx, text, x, y, endX) {
+                var size = L.size;
+                ctx.font = font(true, size);
+                var max = endX - x - 8;
+                while (ctx.measureText(text).width > max && size > 7) { size -= 0.5; ctx.font = font(true, size); }
+                ctx.fillText(text, x + 6, y);
+                underline(ctx, x, endX, y);
+                return endX;
+            }
+
+            function underline(ctx, x1, x2, y) {
+                ctx.beginPath();
+                ctx.lineWidth = 0.9;
+                ctx.moveTo(x1, y + 4.5);
+                ctx.lineTo(x2, y + 4.5);
+                ctx.stroke();
+            }
+
+            function label(ctx, text, x, y) {
+                ctx.font = font(false, L.size);
+                ctx.fillText(text, x, y);
+                return x + ctx.measureText(text).width;
+            }
+
+            function draw(tpl, valueImg, logoImg) {
+                var canvas = document.getElementById('vcCanvas');
+                var W = tpl.naturalWidth, H = tpl.naturalHeight;
+                var k = W / 990; // in case a bigger template with the same layout is used
+                canvas.width = W * SCALE;
+                canvas.height = H * SCALE;
+                var ctx = canvas.getContext('2d');
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(tpl, 0, 0, canvas.width, canvas.height);
+                ctx.scale(SCALE * k, SCALE * k);
+
+                // Value image in a rounded frame
+                var vb = L.valueBox;
+                if (valueImg) {
+                    ctx.save();
+                    roundRect(ctx, vb.x, vb.y, vb.w, vb.h, vb.r);
+                    ctx.clip();
+                    drawCover(ctx, valueImg, vb);
+                    ctx.restore();
+                } else {
+                    ctx.save();
+                    roundRect(ctx, vb.x, vb.y, vb.w, vb.h, vb.r);
+                    ctx.fillStyle = '#2b3a8c';
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = font(true, 20);
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(data.value, vb.x + vb.w / 2, vb.y + vb.h / 2);
+                    ctx.restore();
+                }
+                ctx.save();
+                roundRect(ctx, vb.x, vb.y, vb.w, vb.h, vb.r);
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#2aa6dc';
+                ctx.stroke();
+                ctx.restore();
+
+                // School logo (top right), only when the school has one
+                if (logoImg) drawContain(ctx, logoImg, L.logoBox);
+
+                // Text
+                ctx.fillStyle = '#111111';
+                ctx.strokeStyle = '#111111';
+                ctx.textBaseline = 'alphabetic';
+                var x;
+
+                x = label(ctx, 'Ms./Master', L.textX, L.lines[0]);
+                valueText(ctx, data.name, x + 4, L.lines[0], L.lineEnd);
+
+                x = label(ctx, 'Std:', L.textX, L.lines[1]);
+                valueText(ctx, data.standard, x + 4, L.lines[1], L.lineEnd);
+
+                x = label(ctx, 'of', L.textX, L.lines[2]);
+                valueText(ctx, data.school, x + 4, L.lines[2], L.lineEnd);
+
+                // has completed the value [Value] of Hem Virtues in the year [Mon yyyy]
+                var y = L.lines[3];
+                x = label(ctx, 'has completed the value', L.textX, y) + 4;
+                ctx.font = font(true, L.size);
+                var vw = ctx.measureText(data.value).width;
+                ctx.fillText(data.value, x + 3, y);
+                underline(ctx, x, x + vw + 8, y);
+                x = label(ctx, 'of Hem Virtues in the year', x + vw + 12, y) + 4;
+                ctx.font = font(true, L.size);
+                var dw = ctx.measureText(data.date).width;
+                ctx.fillText(data.date, x + 3, y);
+                underline(ctx, x, x + dw + 8, y);
+
+                document.getElementById('vcLoading').style.display = 'none';
+                canvas.style.display = 'block';
+                document.getElementById('vcDownload').classList.remove('is-disabled');
+            }
+
+            var fontsReady = (document.fonts && document.fonts.load)
+                ? Promise.all([document.fonts.load("400 12px 'Poppins'"), document.fonts.load("700 12px 'Poppins'")]).catch(function () { })
+                : Promise.resolve();
+
+            Promise.all([loadImg(data.template), loadImg(data.valueImage), loadImg(data.logo), fontsReady])
+                .then(function (r) {
+                    if (!r[0]) {
+                        document.getElementById('vcLoading').innerHTML = '<span class="text-danger">Certificate template could not be loaded. Please refresh.</span>';
+                        return;
+                    }
+                    draw(r[0], r[1], r[2]);
+                });
+
+            window.DownloadCertificate = function () {
+                var canvas = document.getElementById('vcCanvas');
+                if (!canvas || canvas.style.display === 'none') return;
+                var name = (data.fileName || 'Certificate').replace(/[^A-Za-z0-9 _-]+/g, '').replace(/\s+/g, '-') + '.png';
+                canvas.toBlob(function (blob) {
+                    if (!blob) return;
+                    var a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = name;
+                    document.body.appendChild(a);
+                    a.click();
+                    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+                }, 'image/png');
+            };
+        })();
+    </script>
+}
