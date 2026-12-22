@@ -5,6 +5,20 @@
 }
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+<style>
+    .cp-pattern, .cp-box { border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; margin: 10px 0 18px; background: #fafbff; }
+    .cp-label { font-weight: 700; font-size: .9rem; margin-bottom: 8px; color: #1f2937; }
+    .cp-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; cursor: pointer; margin: 0; }
+    .cp-opt:hover { background: #eef2ff; }
+    .cp-opt input { margin-top: 4px; }
+    .cp-opt span { display: flex; flex-direction: column; }
+    .cp-opt small { color: #6b7280; font-size: .8rem; }
+    .cp-default { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+    .cp-default label { display: inline-flex; gap: 6px; align-items: center; margin: 0; cursor: pointer; }
+    .cp-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+    .cp-badge.is-new { background: #dcfce7; color: #166534; }
+    .cp-badge.is-old { background: #fef3c7; color: #92400e; }
+</style>
 <div class="bg-default align-center p-xlg">
     <div class="container mt-sm pt-sm pb-xlg mb-xlg">
         <div class="col-md-12">
@@ -19,12 +33,23 @@
                                     @using (Html.BeginForm("UploadCertificate", "School", FormMethod.Post, new { id = "Upload_Form", enctype = "multipart/form-data", onsubmit = "return goUpload();" }))
                                     {
                                         @Html.AntiForgeryToken()
+                                        <div class="cp-pattern">
+                                            <div class="cp-label">Certificate pattern</div>
+                                            <label class="cp-opt">
+                                                <input type="radio" name="pattern" value="new" checked>
+                                                <span><b>New – automatic</b><small>Drawn from the common template: value image, school logo, name and school. No upload needed.</small></span>
+                                            </label>
+                                            <label class="cp-opt">
+                                                <input type="radio" name="pattern" value="old">
+                                                <span><b>Old – uploaded design</b><small>Upload the design for this quiz / course / school; the name and details are written over it.</small></span>
+                                            </label>
+                                        </div>
                                         <div class="row">
                                             <div class="col-md-12 mb-sm">
                                                 <!-- Quiz Name Dropdown -->
                                                 <div class="form-group">
                                                     <label><i class="fa fa-bank"></i> Quiz Name</label>
-                                                    <select class="form-control select2" id="QuizID" name="quizID" required>
+                                                    <select class="form-control select2" id="QuizID" name="quizID">
                                                         <option value="0">Please select the Quiz</option>
                                                         @if (ViewBag.QuizList != null)
                                                         {
@@ -54,28 +79,49 @@
                                                 <!-- Institute Name Dropdown -->
                                                 <div class="form-group">
                                                     <label><i class="fa fa-bank"></i> Institute Name</label>
-                                                    <select id="InstituteID" name="instituteID" class="form-control select2" required>
-                                                        <option value="0">Please select the Institute</option>
+                                                    <select id="InstituteID" name="instituteID" class="form-control select2">
+                                                        <option value="0">All schools</option>
                                                     </select>
                                                 </div>
                                             </div>
                                         </div>
                                         <div><br /></div>
-                                        <div class="row">
+                                        <div class="row" id="cpFileRow" style="display:none">
                                             <div class="col-md-12 mb-sm">
                                                 <div class="form-group">
                                                     <i class="fa fa-folder-open-o"></i>
-                                                    <label> Select file</label>
-                                                    <input type="file" name="imageData" class="form-control" id="Certificate_Image" required />
+                                                    <label> Select file (PNG / JPG)</label>
+                                                    <input type="file" name="imageData" class="form-control" id="Certificate_Image" accept=".png,.jpg,.jpeg,image/png,image/jpeg" />
+                                                    <small class="text-muted">Leave empty to use the design uploaded earlier for this course.</small>
                                                 </div>
                                             </div>
                                         </div>
                                         <div class="row mt-md">
                                             <div class="col-xs-12 center">
-                                                <button type="submit" class="btn btn-primary btn-lg">Upload</button>
+                                                <button type="submit" class="btn btn-primary btn-lg" id="cpSubmit">Save</button>
                                             </div>
                                         </div>
                                     }
+
+                                    <div class="cp-box">
+                                        <div class="cp-label">Default for courses without their own setting</div>
+                                        <div class="cp-default">
+                                            <label><input type="radio" name="cpDefault" value="new" checked> New – automatic</label>
+                                            <label><input type="radio" name="cpDefault" value="old"> Old – uploaded design</label>
+                                            <button type="button" class="btn btn-outline-primary btn-sm" id="cpDefaultSave">Save default</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="cp-box">
+                                        <div class="cp-label">Saved settings</div>
+                                        <div class="table-responsive">
+                                            <table class="table table-sm align-middle mb-0">
+                                                <thead><tr><th>Course</th><th>School</th><th>Pattern</th><th>Updated</th></tr></thead>
+                                                <tbody id="cpRows"><tr><td colspan="4" class="text-muted">Loading…</td></tr></tbody>
+                                            </table>
+                                        </div>
+                                        <small class="text-muted">A school's own setting is used first, then the course setting, then the default. With no setting, the new pattern is used.</small>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -97,7 +143,7 @@
             });
 
             // 2. Fetch and populate Institute dropdown via AJAX
-            var temp = "<option value='0'>Please select the Institute</option>";
+            var temp = "<option value='0'>All schools</option>";
 
             $.ajax({
                 type: "GET",
@@ -124,17 +170,47 @@
             });
         });
 
+        // Pattern radio: the file is only for the old (uploaded design) pattern.
+        function cpPattern() { return $('input[name="pattern"]:checked').val(); }
+        function cpToggle() {
+            var old = cpPattern() === 'old';
+            $('#cpFileRow').toggle(old);
+            $('#cpSubmit').text(old ? 'Upload / Save' : 'Save');
+        }
+        $(document).on('change', 'input[name="pattern"]', cpToggle);
+
+        function cpEsc(v) { return $('<div>').text(v == null ? '' : v).html(); }
+        function cpLoad() {
+            $.getJSON('@Url.Action("CertificatePatterns", "School")', function (rows) {
+                $('#cpRows').html(rows.length ? rows.map(function (r) {
+                    return '<tr><td>' + cpEsc(r.course) + '</td><td>' + cpEsc(r.institute) + '</td><td><span class="cp-badge is-' + r.pattern + '">' +
+                        (r.pattern === 'old' ? 'Old – uploaded design' : 'New – automatic') + '</span></td><td><small>' + cpEsc(r.updated) + (r.by ? ' · ' + cpEsc(r.by) : '') + '</small></td></tr>';
+                }).join('') : '<tr><td colspan="4" class="text-muted">Nothing saved yet – every certificate uses the new pattern.</td></tr>');
+                var def = rows.filter(function (r) { return r.courseId === 0 && r.instituteId === 0; })[0];
+                if (def) $('input[name="cpDefault"][value="' + def.pattern + '"]').prop('checked', true);
+            });
+        }
+        $(function () { cpToggle(); cpLoad(); });
+
+        $(document).on('click', '#cpDefaultSave', function () {
+            $.post('@Url.Action("SaveDefaultCertificatePattern", "School")', {
+                pattern: $('input[name="cpDefault"]:checked').val(),
+                __RequestVerificationToken: $('#Upload_Form input[name="__RequestVerificationToken"]').val()
+            }, function (res) { alert(res.message); cpLoad(); });
+        });
+
         function goUpload() {
             var CID = $('#CourseID').val();
             var QID = $('#QuizID').val();
             var IID = $('#InstituteID').val();
+            var hasFile = $('#Certificate_Image')[0].files.length > 0;
 
-            if (QID == "0" || QID === "" || QID === null) {
-                alert("Please Select Quiz...");
-                return false;
-            }
             if (CID == "0" || CID === "" || CID === null) {
                 alert("Please Select Course...");
+                return false;
+            }
+            if (cpPattern() === 'old' && hasFile && (QID == "0" || QID === "" || QID === null)) {
+                alert("Please Select Quiz...");
                 return false;
             }
             // if (IID == "0" || IID === "" || IID === null) {
@@ -154,7 +230,9 @@
                 success: function (response) {
                     if (response.success) {
                         alert(response.message);
+                        cpLoad();
                         formName[0].reset();
+                        cpToggle();
 
                         // Reset Select2 dropdown values and trigger change to reflect UI
                         $('#InstituteID').val('0').trigger('change');

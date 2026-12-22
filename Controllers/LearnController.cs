@@ -283,6 +283,18 @@ namespace HemFoundation.Controllers
                     }
 
                     model.CertificationTemplateUrl = "/images/certificates/value-certificate-template.jpg";
+
+                    // Old pattern chosen on School → Upload Certificate: the uploaded design, when there is one.
+                    if (await HemFoundation.Services.Certificates.CertificatePattern.GetAsync(_connectionString, courseId, instituteID)
+                        == HemFoundation.Services.Certificates.CertificatePattern.Old)
+                    {
+                        DataTable certificateData = await GetInstituteCertificateAsync(studentId, courseId, instituteID);
+                        if (certificateData.Rows.Count > 0 && certificateData.Rows[0]["certificate"] != DBNull.Value)
+                        {
+                            model.CertificationTemplateUrl = "data:image/png;base64," + Convert.ToBase64String((byte[])certificateData.Rows[0]["certificate"]);
+                            return PartialView("~/Views/Learn/Shared/_GetStudentCertificateViewOld.cshtml", model);
+                        }
+                    }
                     return PartialView("~/Views/Learn/Shared/_GetStudentCertificateViewNew.cshtml", model);
                 }
                 else

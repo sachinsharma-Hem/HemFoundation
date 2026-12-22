@@ -43,27 +43,6 @@
         }
     </section>
 
-    @if (Has("congratulations"))
-    {
-        <!-- Congratulations -->
-        <section class="rdash-panel" id="wCongrats">
-            <div class="rdash-panel-head">
-                <h3><i class="bi bi-balloon-heart" style="color:#c7040a"></i> Congratulations</h3>
-                <a class="rdash-open" href="/Congratulations/Index">Open <i class="bi bi-arrow-right"></i></a>
-            </div>
-            <div class="rdash-kpis">
-                <div class="rdash-kpi is-hot"><span>Today</span><b data-k="today">–</b><small>birthdays &amp; anniversaries</small></div>
-                <div class="rdash-kpi"><span>Next 7 days</span><b data-k="next7">–</b><small>coming up</small></div>
-                <div class="rdash-kpi"><span>Cards made</span><b data-k="made">–</b><small>all time</small></div>
-                <div class="rdash-kpi is-ok"><span>Cards given</span><b data-k="delivered">–</b><small>with photo</small></div>
-                <div class="rdash-kpi is-warn"><span>Photo pending</span><b data-k="pending">–</b><small>card made, not given</small></div>
-                <div class="rdash-kpi"><span>Contacts</span><b data-k="contacts">–</b><small data-k="split"></small></div>
-            </div>
-            <h4 class="rdash-sub">Next 7 days</h4>
-            <div class="rdash-list" id="wCongratsList"><div class="rdash-muted">Loading…</div></div>
-        </section>
-    }
-
     @if (Has("sampark"))
     {
         <!-- HEM Sampark -->
@@ -170,28 +149,6 @@
             };
 
             document.getElementById('rdashDate').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
-
-            // Congratulations
-            var wc = document.getElementById('wCongrats');
-            if (wc) {
-                getJson('/api/congratulations/summary').then(function (s) {
-                    set(wc, 'today', num(s.today)); set(wc, 'next7', num(s.next7));
-                    set(wc, 'made', num((s.delivered || 0) + (s.pending || 0))); set(wc, 'delivered', num(s.delivered));
-                    set(wc, 'pending', num(s.pending)); set(wc, 'contacts', num(s.contacts));
-                    set(wc, 'split', s.birthdays + ' birthdays, ' + s.anniversaries + ' anniversaries');
-                }).catch(function (e) { fail(wc, e.message); });
-
-                getJson('/api/congratulations/upcoming?days=7').then(function (res) {
-                    var box = document.getElementById('wCongratsList');
-                    if (!res.items || !res.items.length) { box.innerHTML = '<div class="rdash-muted">No birthdays or anniversaries in the next 7 days.</div>'; return; }
-                    box.innerHTML = res.items.slice(0, 8).map(function (x) {
-                        var c = x.contact, w = x.wish;
-                        var when = c.daysLeft === 0 ? '<span class="rdash-pill today">Today</span>' : '<span class="rdash-muted">' + esc(c.nextLabel) + '</span>';
-                        var st = !w ? '<span class="rdash-pill new">Card not made</span>' : w.status === 'Delivered' ? '<span class="rdash-pill given">Given</span>' : '<span class="rdash-pill made">Photo pending</span>';
-                        return '<div class="rdash-row"><i class="bi ' + (c.occasion === 'Anniversary' ? 'bi-heart' : 'bi-cake2') + '" style="color:#c7040a"></i><b>' + esc(c.name) + '</b><span class="rdash-muted">' + esc(c.occasion) + '</span>' + when + '<span class="ms-auto">' + st + '</span></div>';
-                    }).join('') + (res.items.length > 8 ? '<a class="rdash-open" href="/Congratulations/Index">+ ' + (res.items.length - 8) + ' more</a>' : '');
-                }).catch(function (e) { document.getElementById('wCongratsList').innerHTML = ''; fail(document.getElementById('wCongratsList'), e.message); });
-            }
 
             // HEM Sampark
             var ws = document.getElementById('wSampark');
