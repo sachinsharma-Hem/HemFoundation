@@ -30,7 +30,6 @@ namespace HemFoundation.Services
         /// <summary>Summary cards: widget key → the menu (controller part of its link) that unlocks it.</summary>
         public static readonly (string Widget, string[] Controllers)[] WidgetMenus =
         {
-            ("congratulations", new[] { "congratulations" }),
             ("evaluation", new[] { "projectevaluation" }),
             ("sampark", new[] { "hemsampark" }),
             ("users", new[] { "usermanagement" })
