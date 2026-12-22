@@ -52,6 +52,46 @@ namespace HemFoundation.Controllers.Api
             _fileStorage = fileStorage;
         }
 
+        private bool IsLoggedIn() =>
+            HttpContext.Session.GetString("IsAdminLoggedIn") == "true" || (User.Identity?.IsAuthenticated ?? false);
+
+        /// <summary>Digits-only mobile, names without special characters, and so on.</summary>
+        private static string? CheckInput(UniversalRegisterDto m, string? guardianName, string? qualification,
+                                          string? division, string? referredBy)
+        {
+            if (!InputRules.IsPersonName(m.FirstName))
+                return "First name: use letters only (no digits or special characters).";
+            if (!string.IsNullOrWhiteSpace(m.LastName) && !InputRules.IsPersonName(m.LastName))
+                return "Last name: use letters only (no digits or special characters).";
+            if (InputRules.NormalizeMobile(m.MobileNo) == null)
+                return "Please enter a valid 10-digit mobile number (digits only).";
+            if (!string.IsNullOrWhiteSpace(m.EmailID) && !InputRules.IsEmail(m.EmailID))
+                return "Please enter a valid email address.";
+            if (!string.IsNullOrWhiteSpace(m.OrganisationName) && !InputRules.IsOrgName(m.OrganisationName))
+                return "Organisation / school name has characters that are not allowed.";
+            if (!string.IsNullOrWhiteSpace(m.BranchName) && !InputRules.IsOrgName(m.BranchName))
+                return "Branch name has characters that are not allowed.";
+            if (!string.IsNullOrWhiteSpace(m.TypeOfOrganisation) && !InputRules.IsOrgName(m.TypeOfOrganisation, 80))
+                return "Please choose a valid type of organisation.";
+            if (!string.IsNullOrWhiteSpace(m.City) && !InputRules.IsPlace(m.City))
+                return "City: use letters only.";
+            if (!string.IsNullOrWhiteSpace(m.State) && !InputRules.IsPlace(m.State))
+                return "State: use letters only.";
+            if (!string.IsNullOrWhiteSpace(m.Pincode) && !InputRules.IsPincode(m.Pincode))
+                return "PIN code must be 6 digits.";
+            if (!InputRules.IsSafeText(m.Address))
+                return "Address: the characters < and > are not allowed (max 300 characters).";
+            if (!string.IsNullOrWhiteSpace(guardianName) && !InputRules.IsPersonName(guardianName, 100))
+                return "Guardian name: use letters only (no digits or special characters).";
+            if (!string.IsNullOrWhiteSpace(qualification) && !InputRules.IsOrgName(qualification, 100))
+                return "Qualification has characters that are not allowed.";
+            if (!InputRules.IsShortCode(division, 20))
+                return "Division: use letters or digits only.";
+            if (!InputRules.IsShortCode(referredBy, 50))
+                return "Invalid referral.";
+            return null;
+        }
+
         [HttpPost("register")]
         public async Task<IActionResult> Register(
      [FromForm] UniversalRegisterDto model,
@@ -78,6 +118,26 @@ namespace HemFoundation.Controllers.Api
 
                 return BadRequest(new { success = false, message = errorMessages });
             }
+
+            // Someone already logged in (a school adding a student, etc.) is not asked for the picture code.
+            bool loggedIn = IsLoggedIn();
+
+            if (!loggedIn)
+            {
+                var captcha = HttpContext.RequestServices.GetRequiredService<HemFoundation.Services.Security.CaptchaService>();
+                if (!captcha.Verify(Request.Form["captchaToken"], Request.Form["captchaCode"], out var captchaMessage))
+                    return BadRequest(new { success = false, captcha = true, message = captchaMessage });
+            }
+
+            var inputError = CheckInput(model, guardianName, qualification, division, referredBy);
+            if (inputError != null)
+                return BadRequest(new { success = false, message = inputError });
+
+            model.MobileNo = InputRules.NormalizeMobile(model.MobileNo)!;
+            model.FirstName = model.FirstName.Trim();
+            model.LastName = (model.LastName ?? "").Trim();
+            if (!string.IsNullOrWhiteSpace(model.EmailID)) model.EmailID = model.EmailID.Trim();
+
             string messagerolename = "";
             var portal = await _context.PortalMasters
                 .FirstOrDefaultAsync(p => p.Id == model.PortalId && p.IsActive);
@@ -85,7 +145,16 @@ namespace HemFoundation.Controllers.Api
             if (portal == null)
                 return BadRequest(new { success = false, message = "Invalid Portal selected." });
 
-            string roleName = role ?? portal.PortalName;
+            // The role comes from the portal. Only a logged-in page may name one of the
+            // roles it registers (student / teacher / volunteer); nobody can pick any other role.
+            string[] pageRoles = { "WJ_Students", "WJ_Teacher", "HF_Volunteers" };
+            string roleName = portal.PortalName;
+            if (!string.IsNullOrWhiteSpace(role) && role != portal.PortalName)
+            {
+                if (!loggedIn || !pageRoles.Contains(role))
+                    return BadRequest(new { success = false, message = "Invalid registration type." });
+                roleName = role;
+            }
 
             // Parent: the role may be named "HF_PARENT" or "Parent" — use the one that exists.
             if (HemFoundation.Common.Utility.IsParentRole(roleName))
@@ -113,11 +182,18 @@ namespace HemFoundation.Controllers.Api
             string photoUrl = "-";
             if (model.ProfilePhoto != null && model.ProfilePhoto.Length > 0)
             {
+                // Pictures only, up to 5 MB; the saved name never keeps the uploaded one.
+                var photoExt = Path.GetExtension(model.ProfilePhoto.FileName).ToLowerInvariant();
+                if (!new[] { ".jpg", ".jpeg", ".png", ".webp" }.Contains(photoExt))
+                    return BadRequest(new { success = false, message = "The photo must be a JPG, PNG or WEBP picture." });
+                if (model.ProfilePhoto.Length > 5 * 1024 * 1024)
+                    return BadRequest(new { success = false, message = "The photo must be 5 MB or smaller." });
+
                 string uploadsFolder = Path.Combine(_env.WebRootPath, "uploads", "profiles", roleName);
                 if (!Directory.Exists(uploadsFolder))
                     Directory.CreateDirectory(uploadsFolder);
 
-                string uniqueFileName = Guid.NewGuid().ToString() + "_" + model.ProfilePhoto.FileName;
+                string uniqueFileName = Guid.NewGuid().ToString("N") + photoExt;
                 string filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
                 using (var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -181,8 +257,9 @@ namespace HemFoundation.Controllers.Api
 
             if (roleName == "WJ_School")
             {
+                int refUserId = int.TryParse(referredBy, out var parsedRef) ? parsedRef : -1;
                 var referralCode = await _context.WJ_ReferralCodes
-                .Where(x => x.UserID ==Convert.ToInt32(referredBy))
+                .Where(x => x.UserID == refUserId)
                 .Select(x => x.ReferralCode)
                 .FirstOrDefaultAsync();
                 messagerolename = "School";
@@ -411,6 +488,7 @@ namespace HemFoundation.Controllers.Api
 
             return Ok(new { success = true, message = $"{messagerolename} registered successfully!" });
         }
+        [NonAction] // old copy: no route, so it cannot be called
         public async Task<IActionResult> Registerold(
             [FromForm] UniversalRegisterDto model,
             [FromForm] string? referredBy,
@@ -646,6 +724,10 @@ namespace HemFoundation.Controllers.Api
     [FromForm] IFormFile excelFile,
     [FromForm] string uploadType)
         {
+            // Creating many users at once is only for a logged-in school / admin.
+            if (!IsLoggedIn())
+                return StatusCode(401, new { success = false, message = "Please log in again." });
+
             if (excelFile == null || excelFile.Length == 0)
             {
                 return BadRequest(new

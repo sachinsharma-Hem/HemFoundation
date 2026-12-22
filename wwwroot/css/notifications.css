@@ -32,6 +32,7 @@
 .hfn-ic.c-mcq_assigned, .hfn-ic.c-mcq_submitted { background: #E6F6F2; color: #0F766E; }
 .hfn-ic.c-affiliate_bill, .hfn-ic.c-affiliate_expense { background: #FEF3C7; color: #B45309; }
 .hfn-ic.c-bulk_upload { background: #DBEAFE; color: #1D4ED8; }
+.hfn-ic.c-hemsampark { background: #EDE9FE; color: #6D28D9; }
 .hfn-txt { min-width: 0; flex: 1; }
 .hfn-txt b { display: block; font-size: .88rem; line-height: 1.3; }
 .hfn-item.is-unread .hfn-txt b::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--hfn-red); margin-left: 6px; vertical-align: middle; }

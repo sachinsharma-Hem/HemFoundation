@@ -11,8 +11,8 @@
     var btn = $('hfnToggle'), panel = $('hfnPanel'), list = $('hfnList'), dlg = $('hfnDialog');
     var state = { items: [], unread: 0, latestId: null, timer: null, stopped: false, current: null };
 
-    var ICON = { manual: 'bi-megaphone', mcq_assigned: 'bi-ui-checks', mcq_submitted: 'bi-check2-square', affiliate_bill: 'bi-receipt', affiliate_expense: 'bi-wallet2', bulk_upload: 'bi-cloud-arrow-up' };
-    var CAT = { manual: 'Announcement', mcq_assigned: 'Teacher MCQ', mcq_submitted: 'MCQ submitted', affiliate_bill: 'Monthly bill', affiliate_expense: 'Expense', bulk_upload: 'Bulk upload' };
+    var ICON = { manual: 'bi-megaphone', mcq_assigned: 'bi-ui-checks', mcq_submitted: 'bi-check2-square', affiliate_bill: 'bi-receipt', affiliate_expense: 'bi-wallet2', bulk_upload: 'bi-cloud-arrow-up', hemsampark: 'bi-sunrise' };
+    var CAT = { manual: 'Announcement', mcq_assigned: 'Teacher MCQ', mcq_submitted: 'MCQ submitted', affiliate_bill: 'Monthly bill', affiliate_expense: 'Expense', bulk_upload: 'Bulk upload', hemsampark: 'HEM Sampark' };
     window.HfnCategory = CAT;
 
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }

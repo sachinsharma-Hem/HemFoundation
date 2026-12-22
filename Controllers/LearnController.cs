@@ -256,6 +256,15 @@ namespace HemFoundation.Controllers
                     // Uploaded certificate designs are no longer needed.
                     model.CourseId = courseId;
                     model.InstituteId = instituteID;
+                    try
+                    {
+                        // Std from the student's profile (the value image is picked for this standard too)
+                        using var sconn = new NpgsqlConnection(_connectionString);
+                        var profileStd = await sconn.ExecuteScalarAsync<string?>(
+                            "SELECT standard FROM wj_students WHERE studentid = @s LIMIT 1", new { s = studentId });
+                        if (!string.IsNullOrWhiteSpace(profileStd)) model.Standard = profileStd.Trim();
+                    }
+                    catch { /* keep the standard saved on the certificate */ }
 
                     using (var conn = new NpgsqlConnection(_connectionString))
                     {
@@ -274,6 +283,18 @@ namespace HemFoundation.Controllers
                     }
 
                     model.CertificationTemplateUrl = "/images/certificates/value-certificate-template.jpg";
+
+                    // Old pattern chosen on School → Upload Certificate: the uploaded design, when there is one.
+                    if (await HemFoundation.Services.Certificates.CertificatePattern.GetAsync(_connectionString, courseId, instituteID)
+                        == HemFoundation.Services.Certificates.CertificatePattern.Old)
+                    {
+                        DataTable certificateData = await GetInstituteCertificateAsync(studentId, courseId, instituteID);
+                        if (certificateData.Rows.Count > 0 && certificateData.Rows[0]["certificate"] != DBNull.Value)
+                        {
+                            model.CertificationTemplateUrl = "data:image/png;base64," + Convert.ToBase64String((byte[])certificateData.Rows[0]["certificate"]);
+                            return PartialView("~/Views/Learn/Shared/_GetStudentCertificateViewOld.cshtml", model);
+                        }
+                    }
                     return PartialView("~/Views/Learn/Shared/_GetStudentCertificateViewNew.cshtml", model);
                 }
                 else
@@ -340,90 +361,129 @@ namespace HemFoundation.Controllers
         [HttpGet]
         public async Task<IActionResult> CertificateAsset(int courseId, string kind, int certId = 0)
         {
-            int studentId = HttpContext.Session.GetInt32("UserID") ?? 0;
-            bool loggedIn = studentId > 0 || !string.IsNullOrEmpty(HttpContext.Session.GetString("AdminId"));
+            int sessionUser = HttpContext.Session.GetInt32("UserID") ?? 0;
+            bool loggedIn = sessionUser > 0 || !string.IsNullOrEmpty(HttpContext.Session.GetString("AdminId"));
             if (!loggedIn || (courseId <= 0 && certId <= 0)) return NotFound();
+            bool wantLogo = string.Equals(kind, "logo", StringComparison.OrdinalIgnoreCase);
 
-            int instituteId = 0;
-            string mainCourseName = "", standard = "";
-            using (var conn = new NpgsqlConnection(_connectionString))
+            var candidates = new List<string>();
+            try
             {
+                using var conn = new NpgsqlConnection(_connectionString);
                 await conn.OpenAsync();
+
                 // certId: a school/admin viewing a student's certificate; otherwise the student's own
                 var row = certId > 0
                     ? await conn.QueryFirstOrDefaultAsync(
-                        "SELECT coalesce(courseid, 0)::int AS courseid, coalesce(instituteid, 0)::int AS instituteid, coalesce(standard, '')::text AS standard FROM wj_value_certification WHERE id = @id LIMIT 1",
+                        "SELECT userid, coalesce(courseid, 0)::int AS courseid, coalesce(instituteid, 0)::int AS instituteid, coalesce(standard, '')::text AS standard FROM wj_value_certification WHERE id = @id LIMIT 1",
                         new { id = certId })
                     : await conn.QueryFirstOrDefaultAsync(
-                        "SELECT coalesce(courseid, 0)::int AS courseid, coalesce(instituteid, 0)::int AS instituteid, coalesce(standard, '')::text AS standard FROM wj_value_certification WHERE userid = @u AND courseid = @c LIMIT 1",
-                        new { u = studentId, c = courseId });
+                        "SELECT userid, coalesce(courseid, 0)::int AS courseid, coalesce(instituteid, 0)::int AS instituteid, coalesce(standard, '')::text AS standard FROM wj_value_certification WHERE userid = @u AND courseid = @c LIMIT 1",
+                        new { u = sessionUser, c = courseId });
                 if (row == null) return NotFound(); // only for an earned certificate
-                courseId = (int)row.courseid;
-                instituteId = (int)row.instituteid;
-                standard = ((string)row.standard).Trim();
-                mainCourseName = (await conn.ExecuteScalarAsync<string?>(
-                    "SELECT maincoursename FROM view_wj_syllabus WHERE courseid = @c LIMIT 1", new { c = courseId }) ?? "").Trim();
 
-                var candidates = new List<string>();
-                if (string.Equals(kind, "logo", StringComparison.OrdinalIgnoreCase))
+                int studentId = (int)row.userid;
+                courseId = (int)row.courseid;
+
+                if (wantLogo)
                 {
+                    // The student's school (primary association), else the school saved on the certificate.
+                    int instituteId = await TryAsync(() => conn.ExecuteScalarAsync<int?>(@"
+                        SELECT instituteid FROM wj_studentassociates WHERE studentid = @s AND instituteid IS NOT NULL
+                        ORDER BY (isprimaryassociate::text IN ('1', 'true')) DESC LIMIT 1", new { s = studentId })) ?? 0;
+                    if (instituteId <= 0) instituteId = (int)row.instituteid;
                     if (instituteId > 0)
                     {
-                        var logo = await conn.ExecuteScalarAsync<string?>(
-                            "SELECT photourl FROM users WHERE userid = @i LIMIT 1", new { i = instituteId });
-                        if (!string.IsNullOrWhiteSpace(logo)) candidates.Add(logo.Trim());
+                        var logo = await TryAsync(() => conn.ExecuteScalarAsync<string?>(
+                            "SELECT photourl FROM users WHERE userid = @i LIMIT 1", new { i = instituteId }));
+                        if (!string.IsNullOrWhiteSpace(logo) && !logo.Contains("default-avatar", StringComparison.OrdinalIgnoreCase))
+                            candidates.Add(logo.Trim());
                     }
                 }
                 else
                 {
-                    if (mainCourseName.Length > 0)
+                    // Standard from the student's profile, else the one saved on the certificate.
+                    var standard = (await TryAsync(() => conn.ExecuteScalarAsync<string?>(
+                        "SELECT standard FROM wj_students WHERE studentid = @s LIMIT 1", new { s = studentId })) ?? "").Trim();
+                    if (standard.Length == 0) standard = ((string)row.standard).Trim();
+
+                    var syl = await TryAsync(() => conn.QueryFirstOrDefaultAsync(
+                        "SELECT coalesce(maincourseid, 0)::int AS maincourseid, coalesce(maincoursename, '')::text AS maincoursename FROM view_wj_syllabus WHERE courseid = @c LIMIT 1",
+                        new { c = courseId }));
+                    int mainCourseId = syl == null ? 0 : (int)syl.maincourseid;
+                    string mainCourseName = syl == null ? "" : ((string)syl.maincoursename).Trim();
+
+                    // Same images as the school's Value of the Year page (vw_valueitemmasters):
+                    // this value in the student's standard first, then the value in any standard.
+                    var values = await TryAsync(() => conn.QueryAsync<(string? Grade, string? Title, string? Url, int MainCourseId)>(@"
+                        SELECT grade::text, valuetitleeng::text, valueimageurl::text, coalesce(maincourseid, 0)::int
+                        FROM vw_valueitemmasters
+                        WHERE (@m > 0 AND maincourseid = @m) OR lower(btrim(valuetitleeng)) = lower(@n)",
+                        new { m = mainCourseId, n = mainCourseName }));
+                    var list = (values ?? Enumerable.Empty<(string? Grade, string? Title, string? Url, int MainCourseId)>()).ToList();
+                    bool SameGrade(string? g) => string.Equals((g ?? "").Trim(), standard, StringComparison.OrdinalIgnoreCase);
+                    var ordered = list
+                        .OrderByDescending(v => SameGrade(v.Grade) && mainCourseId > 0 && v.MainCourseId == mainCourseId)
+                        .ThenByDescending(v => SameGrade(v.Grade))
+                        .ThenByDescending(v => mainCourseId > 0 && v.MainCourseId == mainCourseId)
+                        .ToList();
+                    foreach (var v in ordered)
                     {
-                        var name = mainCourseName.ToLower();
-                        var values = await (from v in _context.ValueItemMasters
-                                            join g in _context.ValueGradeMasters on v.GradeId equals g.Id into gj
-                                            from g in gj.DefaultIfEmpty()
-                                            where v.ValueTitleEng.Trim().ToLower() == name && v.ValueImageUrl != null && v.ValueImageUrl != ""
-                                            select new { v.ValueImageUrl, v.IsActive, GradeName = g != null ? g.GradeName : "" })
-                                           .ToListAsync();
-                        candidates.AddRange(values
-                            .OrderByDescending(v => string.Equals((v.GradeName ?? "").Trim(), standard, StringComparison.OrdinalIgnoreCase))
-                            .ThenByDescending(v => v.IsActive)
-                            .Select(v => v.ValueImageUrl!.Trim()));
-                        candidates.Add("/Uploads/Common_Document/" + mainCourseName + ".jpg");
+                        if (!string.IsNullOrWhiteSpace(v.Url)) candidates.Add(v.Url.Trim());
+                        // the Value of the Year page shows this image when the value has none
+                        if (!string.IsNullOrWhiteSpace(v.Title)) candidates.Add("https://www.hemvirtues.in/Uploads/Common_Document/" + v.Title.Trim() + ".jpg");
                     }
-                    var featured = await conn.ExecuteScalarAsync<string?>(
-                        "SELECT featuredimage FROM courses WHERE courseid = @c LIMIT 1", new { c = courseId });
+                    if (mainCourseName.Length > 0) candidates.Add("https://www.hemvirtues.in/Uploads/Common_Document/" + mainCourseName + ".jpg");
+                    var featured = await TryAsync(() => conn.ExecuteScalarAsync<string?>(
+                        "SELECT featuredimage FROM courses WHERE courseid = @c LIMIT 1", new { c = courseId }));
                     if (!string.IsNullOrWhiteSpace(featured)) candidates.Add(featured.Trim());
                 }
+            }
+            catch (Exception ex)
+            {
+                HttpContext.RequestServices.GetService<ILogger<LearnController>>()?.LogWarning(ex, "CertificateAsset lookup failed");
+                return NotFound();
+            }
 
-                foreach (var url in candidates.Distinct())
+            foreach (var url in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var img = await LoadCertificateImageAsync(url);
+                if (img != null)
                 {
-                    var img = await LoadCertificateImageAsync(url);
-                    if (img != null)
-                    {
-                        Response.Headers["Cache-Control"] = "private, max-age=3600";
-                        return File(img.Value.Bytes, img.Value.ContentType);
-                    }
+                    Response.Headers["Cache-Control"] = "private, max-age=3600";
+                    return File(img.Value.Bytes, img.Value.ContentType);
                 }
             }
             return NotFound();
         }
 
-        // Reads an image from wwwroot or from the file server (FileSettings:BaseUrl).
-        // Only our own hosts are fetched; anything else is ignored.
+        private async Task<T?> TryAsync<T>(Func<Task<T>> f)
+        {
+            try { return await f(); }
+            catch (Exception ex)
+            {
+                HttpContext.RequestServices.GetService<ILogger<LearnController>>()?.LogWarning(ex, "CertificateAsset query failed");
+                return default;
+            }
+        }
+
+        // Reads an image from wwwroot, or from our file server / site (hemvirtues hosts only).
         private async Task<(byte[] Bytes, string ContentType)?> LoadCertificateImageAsync(string url)
         {
             try
             {
-                string path = url.Replace('\\', '/');
+                string path = url.Replace('\\', '/').Trim();
+                var baseUrl = (_configuration["FileSettings:BaseUrl"] ?? "https://www.hemvirtues.in").TrimEnd('/');
+                var hosts = new List<string>();
                 if (path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || path.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 {
                     if (!Uri.TryCreate(path, UriKind.Absolute, out var uri)) return null;
                     var host = uri.Host.ToLowerInvariant();
-                    var baseHost = Uri.TryCreate(_configuration["FileSettings:BaseUrl"] ?? "", UriKind.Absolute, out var b) ? b.Host.ToLowerInvariant() : "";
+                    var baseHost = Uri.TryCreate(baseUrl, UriKind.Absolute, out var bu) ? bu.Host.ToLowerInvariant() : "";
                     bool ours = host == baseHost || host.EndsWith("hemvirtues.in") || host.EndsWith("hemvirtues.com") || host == Request.Host.Host.ToLowerInvariant();
                     if (!ours) return null;
-                    path = Uri.UnescapeDataString(uri.AbsolutePath);
+                    path = uri.AbsolutePath;
+                    hosts.Add(uri.GetLeftPart(UriPartial.Authority));
                 }
                 else
                 {
@@ -431,24 +491,47 @@ namespace HemFoundation.Controllers
                     if (k > 0) path = path.Substring(k); // network-share paths
                     if (!path.StartsWith('/')) path = "/" + path;
                 }
-                if (path.Contains("..")) return null;
+                var plainPath = Uri.UnescapeDataString(path);
+                if (plainPath.Contains("..")) return null;
 
+                // 1. a file of this site (profile photos are saved in wwwroot/uploads/...)
                 var env = HttpContext.RequestServices.GetService<Microsoft.AspNetCore.Hosting.IWebHostEnvironment>();
-                if (env != null)
+                if (env?.WebRootPath != null)
                 {
-                    var local = Path.Combine(env.WebRootPath, path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+                    var local = Path.Combine(env.WebRootPath, plainPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
                     if (System.IO.File.Exists(local))
                     {
                         var bytes = await System.IO.File.ReadAllBytesAsync(local);
                         var ct = ImageType(bytes);
-                        return ct == null ? null : (bytes, ct);
+                        if (ct != null) return (bytes, ct);
                     }
                 }
 
-                var dl = await _fileStorage.DownloadAsync(path);
-                if (dl == null || dl.FileBytes.Length == 0) return null;
-                var type = ImageType(dl.FileBytes);
-                return type == null ? null : (dl.FileBytes, type);
+                // 2. the file server
+                try
+                {
+                    var dl = await _fileStorage.DownloadAsync(plainPath);
+                    var type = dl == null ? null : ImageType(dl.FileBytes);
+                    if (type != null) return (dl!.FileBytes, type);
+                }
+                catch { /* try a plain download below */ }
+
+                // 3. a plain download, as the browser does on the Value of the Year page
+                hosts.Add(baseUrl);
+                hosts.Add("https://www.hemvirtues.in");
+                var http = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient();
+                http.Timeout = TimeSpan.FromSeconds(15);
+                foreach (var h in hosts.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var bytes = await http.GetByteArrayAsync(h.TrimEnd('/') + "/" + string.Join("/", plainPath.TrimStart('/').Split('/').Select(Uri.EscapeDataString)));
+                        var ct = ImageType(bytes);
+                        if (ct != null) return (bytes, ct);
+                    }
+                    catch { /* next host */ }
+                }
+                return null;
             }
             catch
             {

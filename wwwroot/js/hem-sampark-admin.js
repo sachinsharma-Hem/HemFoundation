@@ -150,6 +150,7 @@
         if (name === 'publications') loadPublications();
         if (name === 'master' && !state.loaded.master) loadMaster();
         if (name === 'reports') loadReports();
+        if (name === 'feedback') loadFeedback();
     }
 
     // ------------------------------------------------------------------
@@ -202,13 +203,24 @@
                 '<div class="mt-1">' + badges({ status: t.status, hasUnpublishedChanges: t.hasUnpublishedChanges }) + '</div>' +
                 '<div class="hsa-today-sub mt-1">' + (live
                     ? 'Live for users · ' + t.attempts + ' quiz attempt(s) so far'
-                    : 'Not visible to users until it is published') + '</div></div>' +
+                    : 'Not visible to users until it is published') + '</div>' +
+                (live && t.figures
+                    ? '<div class="hsa-today-figs"><span><i class="bi bi-book"></i> ' + t.figures.reads + ' read</span>' +
+                      '<span><i class="bi bi-clipboard-check"></i> ' + t.attempts + ' quiz</span>' +
+                      '<span><i class="bi bi-chat-heart"></i> ' + t.figures.feedback + ' feedback' + (t.figures.feedback ? ' · ' + t.figures.averageRating + ' ★' : '') + '</span></div>'
+                    : '') + '</div>' +
                 '<div class="d-flex gap-2 flex-wrap">' +
+                (t.shareUrl ? '<button type="button" class="btn hsa-btn hsa-btn-light" data-act="share"><i class="bi bi-share"></i> Share</button>' : '') +
+                (t.shareUrl ? '<button type="button" class="btn hsa-btn hsa-btn-light" data-act="notify"><i class="bi bi-bell"></i> Notify users</button>' : '') +
+                (t.shareUrl ? '<button type="button" class="btn hsa-btn hsa-btn-light" data-act="feedback"><i class="bi bi-chat-heart"></i> Feedback</button>' : '') +
                 '<button type="button" class="btn hsa-btn hsa-btn-light" data-act="preview"><i class="bi bi-eye"></i> Preview</button>' +
                 '<button type="button" class="btn hsa-btn hsa-btn-primary" data-act="edit"><i class="bi bi-pencil"></i> Edit</button></div></div>');
 
             $('#hsaToday [data-act="preview"]').on('click', function () { openPreview(t.id); });
             $('#hsaToday [data-act="edit"]').on('click', function () { openEditor(t.id); });
+            $('#hsaToday [data-act="share"]').on('click', function () { sharePublication(t.title, t.shareUrl, null); });
+            $('#hsaToday [data-act="notify"]').on('click', function () { openNotify(t.id, t.title); });
+            $('#hsaToday [data-act="feedback"]').on('click', function () { showFeedbackFor(t.id, t.title); });
         }, function (message) {
             $('#hsaToday').removeClass('hsa-loading').html('<div class="hsa-sub">' + esc(message) + '</div>');
         });
@@ -247,7 +259,8 @@
                     menu += '<li><button class="dropdown-item" data-act="restore"><i class="bi bi-arrow-counterclockwise"></i> Restore</button></li>';
                 }
 
-                return '<tr data-id="' + p.id + '" data-title="' + esc(p.title) + '">' +
+                return '<tr data-id="' + p.id + '" data-title="' + esc(p.title) + '"' +
+                    (p.shareUrl ? ' data-share="' + esc(p.shareUrl) + '" data-date="' + esc(p.entryDateDisplay) + '" data-scheduled="' + (p.isScheduled ? '1' : '') + '"' : '') + '>' +
                     '<td><div class="hsa-title-cell">' + esc(p.title) + '</div><div class="hsa-sub">Issue ' + esc(p.issueNumber) + '</div></td>' +
                     '<td class="text-nowrap">' + esc(p.entryDateDisplay) + '<div class="hsa-sub">' + esc(p.dayHindi || '') + '</div></td>' +
                     '<td>' + badges(p) + '</td>' +
@@ -256,6 +269,9 @@
                     '<td class="text-center text-nowrap">' + p.questions + ' Q<div class="hsa-sub">' + p.attempts + ' attempt(s)</div></td>' +
                     '<td><div class="hsa-actions">' +
                     (p.hasPdf ? '<button type="button" class="hsa-icon-btn" data-act="preview" title="Preview PDF" aria-label="Preview PDF"><i class="bi bi-eye"></i></button>' : '') +
+                    (p.shareUrl ? '<button type="button" class="hsa-icon-btn" data-act="share" title="Share" aria-label="Share"><i class="bi bi-share"></i></button>' : '') +
+                    (p.shareUrl ? '<button type="button" class="hsa-icon-btn" data-act="notify" title="Notify users" aria-label="Notify users"><i class="bi bi-bell"></i></button>' : '') +
+                    (p.shareUrl ? '<button type="button" class="hsa-icon-btn" data-act="feedback" title="Daily feedback" aria-label="Daily feedback"><i class="bi bi-chat-heart"></i></button>' : '') +
                     (!archived ? '<button type="button" class="hsa-icon-btn" data-act="edit" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></button>' : '') +
                     (canPublish ? '<button type="button" class="hsa-icon-btn is-publish" data-act="publish" title="' + (published ? 'Republish' : 'Publish') + '" aria-label="Publish"><i class="bi bi-send-check"></i></button>' : '') +
                     '<div class="dropdown"><button type="button" class="hsa-icon-btn" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" aria-label="More actions"><i class="bi bi-three-dots-vertical"></i></button>' +
@@ -266,6 +282,20 @@
             pager($('#hsaPubPager'), data, function (page) { state.pubPage = page; loadPublications(); });
         }, function (message) {
             $('#hsaPubRows').html('<tr><td colspan="7"><div class="hsa-empty">' + esc(message) + '</div></td></tr>');
+        });
+    }
+
+    // Public share link of a published publication (WhatsApp, Facebook, copy link, ...)
+    function sharePublication(title, shareUrl, note) {
+        if (!shareUrl || !window.HemSamparkShare) return;
+        window.HemSamparkShare.open({
+            heading: 'Share publication',
+            title: title,
+            text: '📖 ' + title + '\nRead the HEM Sampark publication:',
+            url: shareUrl,
+            imageUrl: shareUrl + '/image',
+            fileName: 'HEM-Sampark',
+            note: note || 'Anyone with this link can read the publication. It stops working if the publication is unpublished or archived.'
         });
     }
 
@@ -314,6 +344,12 @@
 
         if (action === 'preview') return openPreview(id);
         if (action === 'edit') return openEditor(id);
+        if (action === 'share') {
+            return sharePublication($row.data('title'), $row.data('share'),
+                $row.data('scheduled') ? 'This publication is scheduled. The link opens from ' + $row.data('date') + '.' : null);
+        }
+        if (action === 'notify') return openNotify(id, $row.data('title'));
+        if (action === 'feedback') return showFeedbackFor(id, $row.data('title'));
         if (action === 'download') {
             window.location.href = API + '/publications/' + id + '/pdf?version=draft&download=true';
             return;
@@ -322,6 +358,126 @@
         workflow(action, id, $row.data('title')).then(function (publication) {
             if (action === 'generate') openPreview(publication.id);
         });
+    });
+
+    // ------------------------------------------------------------------
+    // Daily feedback
+    // ------------------------------------------------------------------
+    var MOODS = ['', '😟', '🙁', '😐', '🙂', '🤩'];
+    var MOOD_TEXT = ['', 'Not good', 'Okay-ish', 'Fine', 'Good', 'Great'];
+    state.fbPage = 1;
+    state.fbPub = null;
+
+    function showFeedbackFor(id, title) {
+        state.fbPub = id ? { id: id, title: title } : null;
+        state.fbPage = 1;
+        showTab('feedback');
+    }
+
+    function loadFeedback() {
+        var q = {
+            search: $.trim($('#hsaFSearch').val()), rating: $('#hsaFRating').val(),
+            from: $('#hsaFFrom').val(), to: $('#hsaFTo').val(), page: state.fbPage, pageSize: 20
+        };
+        if (state.fbPub) q.publicationId = state.fbPub.id;
+        $('#hsaFPubNote').prop('hidden', !state.fbPub).html(state.fbPub
+            ? 'Showing feedback for <b>' + esc(state.fbPub.title) + '</b> · <a href="#" id="hsaFAll">show all publications</a>' : '');
+        $('#hsaFRows').html('<div class="hsa-loading"><span class="hsa-spin"></span></div>');
+
+        api('GET', 'feedback?' + $.param(q)).then(function (d) {
+            if (!d.enabled) {
+                $('#hsaFSummary').empty();
+                $('#hsaFRows').html('<div class="hsa-sub p-3">Daily feedback is not switched on yet. Run <b>RunOnce_HemSampark_ReadFeedback_2026_12_19.sql</b> on the database.</div>');
+                $('#hsaFPager').empty();
+                return;
+            }
+            var s = d.summary, max = Math.max.apply(null, s.ratings.concat([1]));
+            $('#hsaFSummary').html(
+                '<div class="hsa-fb-avg"><b>' + (s.count ? s.average.toFixed(1) : '–') + '</b><span>' + (s.count ? MOODS[Math.round(s.average)] : '') + ' average feeling</span><small>' + s.count + ' response' + (s.count === 1 ? '' : 's') + '</small></div>' +
+                '<div class="hsa-fb-bars">' + [5, 4, 3, 2, 1].map(function (n) {
+                    var c = s.ratings[n - 1];
+                    return '<div class="hsa-fb-bar"><span>' + MOODS[n] + ' ' + MOOD_TEXT[n] + '</span><i><em style="width:' + Math.round(c * 100 / max) + '%"></em></i><b>' + c + '</b></div>';
+                }).join('') + '</div>');
+
+            if (!d.items.length) {
+                $('#hsaFRows').html('<div class="hsa-sub p-3 text-center">No feedback yet for these filters.</div>');
+            } else {
+                $('#hsaFRows').html(d.items.map(function (f) {
+                    return '<div class="hsa-fb-item"><div class="hsa-fb-mood" title="' + MOOD_TEXT[f.rating] + '">' + MOODS[f.rating] + '</div><div class="hsa-fb-body">' +
+                        '<div class="hsa-fb-head"><b>' + esc(f.userName) + '</b>' + (f.mobile ? '<span>' + esc(f.mobile) + '</span>' : '') +
+                        '<span class="ms-auto">' + esc(f.givenAt) + '</span></div>' +
+                        '<div class="hsa-fb-pub"><i class="bi bi-file-earmark-text"></i> ' + esc(f.publicationTitle) + ' · ' + esc(f.publicationDate) + '</div>' +
+                        (f.learned ? '<p><b>Learned:</b> ' + esc(f.learned) + '</p>' : '') +
+                        (f.willPractise ? '<p><b>Will practise:</b> ' + esc(f.willPractise) + '</p>' : '') +
+                        (!f.learned && !f.willPractise ? '<p class="hsa-sub">Only the feeling was shared.</p>' : '') +
+                        '</div></div>';
+                }).join(''));
+            }
+            pager($('#hsaFPager'), d, function (page) { state.fbPage = page; loadFeedback(); });
+        }, function (message) {
+            $('#hsaFRows').html('<div class="hsa-sub p-3">' + esc(message) + '</div>');
+        });
+    }
+
+    $(document).on('click', '#hsaFAll', function (e) { e.preventDefault(); state.fbPub = null; state.fbPage = 1; loadFeedback(); });
+    $(document).on('input', '#hsaFSearch', debounce(function () { state.fbPage = 1; loadFeedback(); }, 400));
+    $(document).on('change', '#hsaFRating, #hsaFFrom, #hsaFTo', function () { state.fbPage = 1; loadFeedback(); });
+    $(document).on('click', '#hsaFReset', function () {
+        $('#hsaFSearch, #hsaFFrom, #hsaFTo').val(''); $('#hsaFRating').val('');
+        state.fbPub = null; state.fbPage = 1; loadFeedback();
+    });
+
+    // ------------------------------------------------------------------
+    // Notify users
+    // ------------------------------------------------------------------
+    var notifyState = { id: 0, options: null };
+
+    function openNotify(id, title) {
+        notifyState.id = id;
+        $('#hsaNotifyPub').html('Publication: <b>' + esc(title) + '</b>');
+        $('#hsaNTitle').val('');
+        $('#hsaNMessage').val('');
+        $('#hsaNTitle').attr('placeholder', "Today's HEM Sampark is live 🌅");
+        $('#hsaNMessage').attr('placeholder', '"' + title + '" – read the publication, take the quiz and keep your value streak going.');
+        $('input[name="hsaNAud"][value="participants"]').prop('checked', true).trigger('change');
+        $('#hsaNWa').prop('checked', false);
+
+        var ready = notifyState.options ? $.Deferred().resolve(notifyState.options).promise() : api('GET', 'notify/options');
+        ready.then(function (o) {
+            notifyState.options = o;
+            $('#hsaNPartCount').text(o.participants + ' users took a quiz in the last ' + o.participantDays + ' days');
+            $('#hsaNRolesBox').html(o.roles.map(function (r) {
+                return '<label><input type="checkbox" value="' + esc(r) + '"> ' + esc(r) + '</label>';
+            }).join(''));
+            $('#hsaNWaWrap').toggleClass('is-off', !o.whatsApp).attr('title', o.whatsApp ? '' : 'Set HemSampark:WhatsAppTemplate (an approved WhatsApp template) to enable');
+            $('#hsaNWa').prop('disabled', !o.whatsApp);
+            $('#hsaNHint').html((o.autoNotify
+                ? '<i class="bi bi-magic"></i> Automatic: users also get “Today\'s HEM Sampark is live” at ' + o.notifyHour + ':00 and a reminder at ' + o.reminderHour + ':00 if they have not taken the quiz.'
+                : 'Automatic notifications are switched off (HemSampark:AutoNotify).') +
+                (o.whatsApp ? '' : '<br><i class="bi bi-info-circle"></i> WhatsApp needs an approved template (HemSampark:WhatsAppTemplate).'));
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('hsaNotify')).show();
+        }, showError);
+    }
+
+    $(document).on('change', 'input[name="hsaNAud"]', function () {
+        $('#hsaNRolesBox').prop('hidden', $('input[name="hsaNAud"]:checked').val() !== 'roles');
+    });
+
+    $(document).on('click', '#hsaNSend', function () {
+        var $b = $(this);
+        var audience = $('input[name="hsaNAud"]:checked').val();
+        var roles = $('#hsaNRolesBox input:checked').map(function () { return this.value; }).get();
+        if (audience === 'roles' && !roles.length) return showError('Choose at least one role.');
+        busy($b, true);
+        api('POST', 'publications/' + notifyState.id + '/notify', {
+            audience: audience, roles: roles,
+            title: $.trim($('#hsaNTitle').val()), message: $.trim($('#hsaNMessage').val()),
+            whatsApp: $('#hsaNWa').is(':checked')
+        }).then(function (res) {
+            busy($b, false);
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('hsaNotify')).hide();
+            toast('success', res.message);
+        }, function (message) { busy($b, false); showError(message); });
     });
 
     // ------------------------------------------------------------------

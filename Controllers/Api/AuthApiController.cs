@@ -38,6 +38,10 @@
                 _configuration = configuration;
             }
 
+            private bool CaptchaOk(string? token, string? code, out string message) =>
+                HttpContext.RequestServices.GetRequiredService<HemFoundation.Services.Security.CaptchaService>()
+                    .Verify(token, code, out message);
+
             [HttpPost("login")]
             public async Task<IActionResult> Login([FromBody] LoginDto model)
             {
@@ -47,6 +51,10 @@
                 string username = model.Email?.Trim() ?? "";
                 if (string.IsNullOrEmpty(username))
                     return BadRequest(new { success = false, message = "Username or Email is required." });
+
+                // Picture code: stops bots from trying passwords.
+                if (!CaptchaOk(model.CaptchaToken, model.CaptchaCode, out var captchaMessage))
+                    return BadRequest(new { success = false, captcha = true, message = captchaMessage });
 
                 var adminUser = await _context.Admins
                     .FirstOrDefaultAsync(a => (a.Email == username || a.IdentityUserId == username) && a.IsActive && !a.IsDeleted);
@@ -433,6 +441,9 @@
                 if (string.IsNullOrEmpty(identifier))
                     return BadRequest(new { success = false, message = "Username or Mobile Number is required." });
 
+                if (!CaptchaOk(model!.CaptchaToken, model.CaptchaCode, out var captchaMessage))
+                    return BadRequest(new { success = false, captcha = true, message = captchaMessage });
+
                 var identityUser = await _context.Set<ApplicationUser>()
                     .FirstOrDefaultAsync(u => u.UserName == identifier);
 
@@ -613,11 +624,16 @@
             public bool RememberMe { get; set; }
             /// <summary>True when the person chose "Close previous session and log in here".</summary>
             public bool ForceLogout { get; set; }
+            /// <summary>Picture code (captcha) shown on the login form.</summary>
+            public string? CaptchaToken { get; set; }
+            public string? CaptchaCode { get; set; }
         }
 
         public class ForgotPasswordDto
         {
             public string? Username { get; set; }
+            public string? CaptchaToken { get; set; }
+            public string? CaptchaCode { get; set; }
         }
         public class DeleteAccountDto
         {

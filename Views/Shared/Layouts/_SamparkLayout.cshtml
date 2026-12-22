@@ -12,8 +12,15 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="~/css/hem-sampark.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/hem-sampark-share.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/notifications.css" asp-append-version="true" />
 </head>
 <body>
+    @* Soft moving colour blobs and floating sparkles behind the page (CSS only, hem-sampark.css). *@
+    <div class="hs-bg" aria-hidden="true">
+        <span class="hs-blob b1"></span><span class="hs-blob b2"></span><span class="hs-blob b3"></span>
+        <span class="hs-spark s1">✦</span><span class="hs-spark s2">✧</span><span class="hs-spark s3">✦</span><span class="hs-spark s4">❀</span><span class="hs-spark s5">✧</span><span class="hs-spark s6">✦</span>
+    </div>
     <div class="hs-app">
         <header class="hs-top">
             <div class="hs-top-in">
@@ -25,6 +32,7 @@
                     </span>
                 </a>
                 <div class="hs-user">
+                    <div class="hs-bell"><partial name="~/Views/Shared/Partials/_NotificationBell.cshtml" /></div>
                     <span class="hs-avatar" id="hsAvatar" aria-hidden="true"><i class="bi bi-person-fill"></i></span>
                     <span class="hs-user-name" id="hsUserName"></span>
                     <button type="button" class="hs-logout" id="hsLogout" aria-label="Log out">
@@ -59,6 +67,7 @@
         document.getElementById('hsLogout').addEventListener('click', logoutAdmin);
     </script>
 
+    <script src="~/js/notifications.js" asp-append-version="true" defer></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

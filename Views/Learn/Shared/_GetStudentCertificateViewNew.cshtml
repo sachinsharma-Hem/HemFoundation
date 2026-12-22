@@ -21,12 +21,12 @@
 {
     var fullName = ((Model.FirstName ?? "") + " " + (Model.LastName ?? "")).Trim();
     var valueName = string.IsNullOrWhiteSpace(Model.MainCourseName) ? (Model.CourseName ?? "") : Model.MainCourseName;
-    var hasLogo = !string.IsNullOrWhiteSpace(Model.InstituteUrl);
     var cert = new
     {
         template = Model.CertificationTemplateUrl ?? "/images/certificates/value-certificate-template.jpg",
         valueImage = Url.Action("CertificateAsset", "Learn", new { courseId = Model.CourseId, kind = "value", certId = Model.Id > 0 ? Model.Id : (int?)null }),
-        logo = hasLogo ? Url.Action("CertificateAsset", "Learn", new { courseId = Model.CourseId, kind = "logo", certId = Model.Id > 0 ? Model.Id : (int?)null }) : null,
+        // the server sends the school's profile photo, or 404 when the school has none (then no logo)
+        logo = Url.Action("CertificateAsset", "Learn", new { courseId = Model.CourseId, kind = "logo", certId = Model.Id > 0 ? Model.Id : (int?)null }),
         name = fullName,
         standard = Model.Standard ?? "",
         school = Model.InstituteName ?? "",

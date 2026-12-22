@@ -133,6 +133,7 @@ namespace HemFoundation.Controllers
         public async Task<IActionResult> GetStudentCertificate(int eventID)
         {
             StudentCertificateModel model = new StudentCertificateModel();
+            bool useOldPattern;
 
             try
             {
@@ -140,6 +141,7 @@ namespace HemFoundation.Controllers
                 int courseId = 0;
                 int instituteId = 0;
                 int userId = 0;
+                useOldPattern = false;
 
                 using (var conn = new NpgsqlConnection(_configuration.GetConnectionString("DefaultConnection")))
                 {
@@ -210,6 +212,19 @@ namespace HemFoundation.Controllers
                         }
 
                         model.CertificationTemplateUrl = "/images/certificates/value-certificate-template.jpg";
+
+                        // Old pattern chosen on Upload Certificate: the uploaded design, when there is one.
+                        string cs = _configuration.GetConnectionString("DefaultConnection") ?? "";
+                        if (await HemFoundation.Services.Certificates.CertificatePattern.GetAsync(cs, courseId, instituteId)
+                            == HemFoundation.Services.Certificates.CertificatePattern.Old)
+                        {
+                            DataTable certificateData = await GetInstituteCertificateAsync(userId, courseId, instituteId);
+                            if (certificateData.Rows.Count > 0 && certificateData.Rows[0]["certificate"] != DBNull.Value)
+                            {
+                                model.CertificationTemplateUrl = "data:image/png;base64," + Convert.ToBase64String((byte[])certificateData.Rows[0]["certificate"]);
+                                useOldPattern = true;
+                            }
+                        }
                     }
                 }
             }
@@ -218,6 +233,8 @@ namespace HemFoundation.Controllers
                 throw new Exception(ex.Message);
             }
 
+            if (useOldPattern)
+                return PartialView("~/Views/Learn/Shared/_GetStudentCertificateViewOld.cshtml", model);
             return PartialView("~/Views/Learn/Shared/_GetStudentCertificateViewNew.cshtml", model);
         }
 
@@ -1385,14 +1402,39 @@ namespace HemFoundation.Controllers
         }
         [HttpPost("UploadCertificate")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> UploadCertificate(int instituteID, int quizID, int courseID, IFormFile imageData)
+        public async Task<IActionResult> UploadCertificate(int instituteID, int quizID, int courseID, IFormFile? imageData, string? pattern)
         {
             try
             {
-                if (quizID <= 0 || courseID <= 0 || imageData == null || imageData.Length == 0)
+                string cs = _configuration.GetConnectionString("DefaultConnection") ?? "";
+                string chosen = HemFoundation.Services.Certificates.CertificatePattern.Normalize(pattern ?? "old");
+                string? by = HttpContext.Session.GetString("UserFullName") ?? HttpContext.Session.GetString("UserEmail");
+
+                if (courseID <= 0)
+                    return Json(new { Success = false, Message = "Please select the course." });
+
+                // New pattern: nothing to upload, the certificate is drawn automatically.
+                if (chosen == HemFoundation.Services.Certificates.CertificatePattern.New)
                 {
-                    return Json(new { Success = false, Message = "Please select valid options and upload an image." });
+                    await HemFoundation.Services.Certificates.CertificatePattern.SaveAsync(cs, courseID, instituteID, chosen, by);
+                    return Json(new { Success = true, Message = "Saved: this course will use the new (automatic) certificate." });
                 }
+
+                // Old pattern with no file: switch to the design uploaded earlier.
+                if (imageData == null || imageData.Length == 0)
+                {
+                    await HemFoundation.Services.Certificates.CertificatePattern.SaveAsync(cs, courseID, instituteID, chosen, by);
+                    return Json(new { Success = true, Message = "Saved: this course will use the old pattern with the design uploaded earlier. If no design was uploaded, the new certificate is shown." });
+                }
+
+                if (quizID <= 0)
+                    return Json(new { Success = false, Message = "Please select the quiz to upload the design." });
+
+                var ext = System.IO.Path.GetExtension(imageData.FileName).ToLowerInvariant();
+                if (ext is not (".png" or ".jpg" or ".jpeg"))
+                    return Json(new { Success = false, Message = "The design must be a PNG or JPG image." });
+                if (imageData.Length > 10 * 1024 * 1024)
+                    return Json(new { Success = false, Message = "The design must be 10 MB or smaller." });
 
                 byte[] bytes;
                 using (var memoryStream = new MemoryStream())
@@ -1403,14 +1445,51 @@ namespace HemFoundation.Controllers
 
                 int? instIdParam = instituteID > 0 ? instituteID : null;
                 await _certificateManager.InsertCertificateAsync(instIdParam, quizID, courseID, bytes);
+                await HemFoundation.Services.Certificates.CertificatePattern.SaveAsync(cs, courseID, instituteID, chosen, by);
 
-                return Json(new { Success = true, Message = "Certificate Uploaded Successfully!!!!" });
+                return Json(new { Success = true, Message = "Certificate design uploaded. This course will use the old pattern." });
             }
             catch (Exception ex)
             {
                 await _exceptionLogger.LogExceptionAsync(ex);
                 return Json(new { Success = false, Message = "Certificate Not Uploaded..... An error occurred." });
             }
+        }
+
+        /// <summary>Default pattern for every course that has no setting of its own.</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveDefaultCertificatePattern(string? pattern)
+        {
+            try
+            {
+                string cs = _configuration.GetConnectionString("DefaultConnection") ?? "";
+                string? by = HttpContext.Session.GetString("UserFullName") ?? HttpContext.Session.GetString("UserEmail");
+                await HemFoundation.Services.Certificates.CertificatePattern.SaveAsync(cs, 0, 0, pattern ?? "new", by);
+                return Json(new { Success = true, Message = "Default certificate pattern saved." });
+            }
+            catch (Exception ex)
+            {
+                await _exceptionLogger.LogExceptionAsync(ex);
+                return Json(new { Success = false, Message = "Could not save. Please run Data/Scripts/RunOnce_CertificatePattern_2026_12_22.sql first." });
+            }
+        }
+
+        /// <summary>Saved patterns, for the list on the Upload Certificate page.</summary>
+        [HttpGet]
+        public async Task<IActionResult> CertificatePatterns()
+        {
+            var rows = await HemFoundation.Services.Certificates.CertificatePattern.ListAsync(_configuration.GetConnectionString("DefaultConnection") ?? "");
+            return Json(rows.Select(r => new
+            {
+                courseId = r.course_id,
+                instituteId = r.institute_id,
+                course = r.course_id == 0 ? "Default (all courses)" : r.course_name ?? ("Course " + r.course_id),
+                institute = r.institute_id == 0 ? "All schools" : r.institute_name ?? ("School " + r.institute_id),
+                pattern = r.pattern,
+                updated = r.updated_at.ToString("dd MMM yyyy, hh:mm tt"),
+                by = r.updated_by
+            }));
         }
     }
 
