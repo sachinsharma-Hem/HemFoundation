@@ -792,12 +792,8 @@
                 <form asp-controller="Anubhuti" asp-action="IndividualCreativity1" method="post" enctype="multipart/form-data">
                     <input type="hidden" name="PractID" id="modalPractID" />
                     <input type="hidden" name="CourseName" id="modelindCourseName" />
-                    <input type="hidden" name="IsReupload" id="modalIsReupload" value="false" />
                     <div class="form-group text-center">
                         <p id="lblTaskName" class="font-weight-bold text-secondary"></p>
-                        <div id="modalReuploadNote" class="alert alert-warning small py-2 text-left" style="display:none;">
-                            <i class="fa fa-refresh mr-1"></i> Re-upload: the new file replaces your old one and will be evaluated again.
-                        </div>
                         <input type="file" name="UploadDoc" class="form-control" required />
                     </div>
                     <button type="submit" id="btnSubmitIndividual" class="btn btn-primary btn-block rounded-pill">Submit Assignment</button>
@@ -818,12 +814,8 @@
                 <form asp-controller="Anubhuti" asp-action="Creativity1" method="post" enctype="multipart/form-data">
                     <input type="hidden" name="PractID" id="FamilymodalPractID" />
                     <input type="hidden" name="CourseName" id="FamilymodelindCourseName" />
-                    <input type="hidden" name="IsReupload" id="FamilymodalIsReupload" value="false" />
                     <div class="form-group text-center">
                         <p id="FamilylblTaskName" class="font-weight-bold text-secondary"></p>
-                        <div id="FamilymodalReuploadNote" class="alert alert-warning small py-2 text-left" style="display:none;">
-                            <i class="fa fa-refresh mr-1"></i> Re-upload: the new file replaces your old one and will be evaluated again.
-                        </div>
                         <input type="file" name="UploadDoc" class="form-control" required />
                     </div>
                     <button type="submit" id="btnSubmitFamily" class="btn btn-primary btn-block rounded-pill">Submit Assignment</button>
@@ -1332,11 +1324,6 @@
                     }
                     if (isAttemptedVal === true) {
                         html += '<a class="btn btn-action-pill btn-pill-primary">Completed</a>';
-                        // Uploaded work can be sent again (files lost on the server).
-                        if (isStudent && (pracCode === 'G_E_011' || pracCode === 'G_E_010')) {
-                            var reuploadFn = pracCode === 'G_E_011' ? 'openUploadModal' : 'openFamilyUploadModal';
-                            html += `<button type="button" onclick="event.stopPropagation();${reuploadFn}(${practicalIdVal}, '${safeName}','${(courseNameVal || '').replace(/'/g, "\\'")}', true)" class="btn btn-action-pill btn-pill-secondary" title="Upload your file again"><i class="fa fa-refresh"></i> Re-upload</button>`;
-                        }
                     } else if (pracCode === 'G_E_011') {
                         if (isStudent) {
                             html += `<button type="button" onclick="openUploadModal(${practicalIdVal}, '${safeName}','${courseNameVal}')" class="btn btn-action-pill btn-pill-primary" style="background:var(--amber-500) !important;"><i class="fa fa-upload"></i> Upload Task</button>`;
@@ -1561,21 +1548,17 @@
             return url;
         }
 
-        function openUploadModal(practId, taskName, courseName, isReupload) {
+        function openUploadModal(practId, taskName, courseName) {
             $('#modalPractID').val(practId);
             $('#modelindCourseName').val(courseName);
             $('#lblTaskName').text(taskName);
-            $('#modalIsReupload').val(isReupload ? 'true' : 'false');
-            $('#modalReuploadNote').toggle(!!isReupload);
             $('#uploadModal').modal('show');
         }
 
-        function openFamilyUploadModal(practId, taskName, courseName, isReupload) {
+        function openFamilyUploadModal(practId, taskName, courseName) {
             $('#FamilymodalPractID').val(practId);
             $('#FamilymodelindCourseName').val(courseName);
             $('#FamilylblTaskName').text(taskName);
-            $('#FamilymodalIsReupload').val(isReupload ? 'true' : 'false');
-            $('#FamilymodalReuploadNote').toggle(!!isReupload);
             $('#FamilyuploadModal').modal('show');
         }
 
