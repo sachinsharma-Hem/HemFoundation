@@ -374,8 +374,7 @@ namespace HemFoundation.Controllers.Api
     [FromForm] IFormFile? ImageFile,
     [FromForm] IFormFile? VideoFile,
     [FromForm] string? VideoDriveFileId,
-    [FromForm] string? VideoCloudUrl,
-    [FromForm] bool IsReupload = false)
+    [FromForm] string? VideoCloudUrl)
     {
         const long MaxVideoSize = 100L * 1024 * 1024;
             if (string.IsNullOrWhiteSpace(Comment))
@@ -422,22 +421,19 @@ namespace HemFoundation.Controllers.Api
             });
         }
 
-        // 3. Validate the capacity/activity. A school that already submitted can upload
-        //    again (files lost on the server): the same record gets the new files.
-        var existing = await _context
+        // 3. Validate the capacity/activity.
+        bool exists = await _context
             .creativityActivitiesSubmission2021s
-            .Where(s =>
+            .AnyAsync(s =>
                 s.InstituteID == institute.instituteid &&
-                s.MainCourseID == ValueItemId)
-            .OrderByDescending(s => s.SubmissionID)
-            .FirstOrDefaultAsync();
+                s.MainCourseID == ValueItemId);
 
-        if (existing != null && !IsReupload)
+        if (exists)
         {
             return BadRequest(new
             {
                 success = false,
-                message = "Activity already submitted for this capacity. Use Re-upload to send the files again."
+                message = "Activity already submitted for this capacity."
             });
         }
 
@@ -596,28 +592,6 @@ namespace HemFoundation.Controllers.Api
             }
 
             submission.VideoActivity = videoResult.filePath;
-        }
-
-        if (existing != null)
-        {
-            string? oldImage = existing.ImageActivity, oldVideo = existing.VideoActivity;
-            existing.ImageActivity = submission.ImageActivity;
-            existing.VideoActivity = submission.VideoActivity;
-            existing.ShortDescription = submission.ShortDescription;
-            existing.ModifiedDate = DateTime.Now;
-            await _context.SaveChangesAsync();
-
-            await HemFoundation.Services.Pbl.PblReuploadLog.LogAsync(
-                _context.Database.GetConnectionString()!, null,
-                HemFoundation.Services.Pbl.PblReuploadLog.GroupPbl, existing.SubmissionID,
-                institute.instituteid, null, currentUserId.Value,
-                oldImage, existing.ImageActivity, oldVideo, existing.VideoActivity);
-
-            return Ok(new
-            {
-                success = true,
-                message = "Files uploaded again. The activity will be evaluated again."
-            });
         }
 
         _context.creativityActivitiesSubmission2021s.Add(submission);

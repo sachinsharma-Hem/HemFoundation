@@ -273,7 +273,7 @@ namespace HemFoundation.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> Creativity1(IFormFile UploadDoc, string CourseName, int PractID, bool IsReupload = false)
+        public async Task<IActionResult> Creativity1(IFormFile UploadDoc, string CourseName, int PractID)
         {
             try
             {
@@ -292,8 +292,6 @@ namespace HemFoundation.Controllers
 
                 string courseName = CourseName.Trim();
                 bool hasAlreadyUploaded = false;
-                int existingId = 0;
-                string? existingFileLink = null;
                 string firstName = "";
                 string lastName = "";
                 int instituteID = 0;
@@ -304,23 +302,16 @@ namespace HemFoundation.Controllers
                     await conn.OpenAsync();
 
                     // 1. Check if already uploaded
-                    // A student who already uploaded can upload again (files lost on the server):
-                    // the same row gets the new file and Project Evaluation highlights it.
                     await using (var cmd = new NpgsqlCommand(
-                        "SELECT id, filelink FROM hf_uploadanubhuti WHERE iscreatedby = @UserID AND coursename = @CourseName ORDER BY id DESC LIMIT 1", conn))
+                        "SELECT COUNT(1) FROM hf_uploadanubhuti WHERE iscreatedby = @UserID AND coursename = @CourseName", conn))
                     {
                         cmd.Parameters.AddWithValue("@UserID", userID);
                         cmd.Parameters.AddWithValue("@CourseName", courseName);
-                        await using var rd = await cmd.ExecuteReaderAsync();
-                        if (await rd.ReadAsync())
-                        {
-                            hasAlreadyUploaded = true;
-                            existingId = rd.GetInt32(0);
-                            existingFileLink = rd.IsDBNull(1) ? null : rd.GetString(1);
-                        }
+                        long count = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+                        hasAlreadyUploaded = (count > 0);
                     }
 
-                    if (hasAlreadyUploaded && !IsReupload)
+                    if (hasAlreadyUploaded)
                     {
                         SetAlert("Thanks", "You have already uploaded", "UseSweetAlert6SP");
                         return RedirectToAction("ShowSweetAlert", "Exam");
@@ -388,30 +379,6 @@ namespace HemFoundation.Controllers
                     throw new InvalidOperationException("File upload to storage failed.");
                 }
 
-                if (hasAlreadyUploaded && existingId > 0)
-                {
-                    await using (var conn = new NpgsqlConnection(_connectionString))
-                    {
-                        await conn.OpenAsync();
-                        await using var cmd = new NpgsqlCommand(
-                            "UPDATE hf_uploadanubhuti SET filelink = @FileLink, filename = @FileName WHERE id = @Id", conn);
-                        cmd.Parameters.AddWithValue("@FileLink", uploadResult.filePath);
-                        cmd.Parameters.AddWithValue("@FileName", (object?)uploadResult.fileName ?? DBNull.Value);
-                        cmd.Parameters.AddWithValue("@Id", existingId);
-                        await cmd.ExecuteNonQueryAsync();
-                    }
-
-                    await HemFoundation.Services.Pbl.PblReuploadLog.LogAsync(
-                        _connectionString, null, HemFoundation.Services.Pbl.PblReuploadLog.Family, existingId,
-                        instituteID == 0 ? null : instituteID, userID, userID, existingFileLink, uploadResult.filePath);
-
-                    TempData["UseSweetAlert6SP"] = true;
-                    TempData["SweetAlertTitle"] = "Success";
-                    TempData["SweetAlertMessage"] = "Your file is uploaded again. It will be evaluated again.";
-                    TempData["SweetAlertType"] = "success";
-                    return RedirectToAction("ShowSweetAlert", "Exam");
-                }
-
                 byte[] bytes = [];
                 await using (var conn = new NpgsqlConnection(_connectionString))
                 {
@@ -446,7 +413,7 @@ namespace HemFoundation.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> IndividualCreativity1(IFormFile UploadDoc, string CourseName, int PractID, bool IsReupload = false)
+        public async Task<IActionResult> IndividualCreativity1(IFormFile UploadDoc, string CourseName, int PractID)
         {
             try
             {
@@ -465,8 +432,6 @@ namespace HemFoundation.Controllers
 
                 string courseName = CourseName.Trim();
                 bool hasAlreadyUploaded = false;
-                int existingId = 0;
-                string? existingFileLink = null;
                 string firstName = "";
                 string lastName = "";
                 int instituteID = 0;
@@ -477,23 +442,16 @@ namespace HemFoundation.Controllers
                     await conn.OpenAsync();
 
                     // 1. Check if already uploaded
-                    // A student who already uploaded can upload again (files lost on the server):
-                    // the same row gets the new file and Project Evaluation highlights it.
                     await using (var cmd = new NpgsqlCommand(
-                        "SELECT id, filelink FROM hf_tbl_uploadindividualproject WHERE iscreatedby = @UserID AND coursename = @CourseName ORDER BY id DESC LIMIT 1", conn))
+                        "SELECT COUNT(1) FROM hf_tbl_uploadindividualproject WHERE iscreatedby = @UserID AND coursename = @CourseName", conn))
                     {
                         cmd.Parameters.AddWithValue("@UserID", userID);
                         cmd.Parameters.AddWithValue("@CourseName", courseName);
-                        await using var rd = await cmd.ExecuteReaderAsync();
-                        if (await rd.ReadAsync())
-                        {
-                            hasAlreadyUploaded = true;
-                            existingId = rd.GetInt32(0);
-                            existingFileLink = rd.IsDBNull(1) ? null : rd.GetString(1);
-                        }
+                        long count = Convert.ToInt64(await cmd.ExecuteScalarAsync());
+                        hasAlreadyUploaded = (count > 0);
                     }
 
-                    if (hasAlreadyUploaded && !IsReupload)
+                    if (hasAlreadyUploaded)
                     {
                         SetAlert("Thanks", "You have already uploaded", "UseSweetAlert6SP");
                         return RedirectToAction("ShowSweetAlert", "Exam");
@@ -559,30 +517,6 @@ namespace HemFoundation.Controllers
                 if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
                 {
                     throw new InvalidOperationException("File upload to storage failed.");
-                }
-
-                if (hasAlreadyUploaded && existingId > 0)
-                {
-                    await using (var conn = new NpgsqlConnection(_connectionString))
-                    {
-                        await conn.OpenAsync();
-                        await using var cmd = new NpgsqlCommand(
-                            "UPDATE hf_tbl_uploadindividualproject SET filelink = @FileLink, filename = @FileName WHERE id = @Id", conn);
-                        cmd.Parameters.AddWithValue("@FileLink", uploadResult.filePath);
-                        cmd.Parameters.AddWithValue("@FileName", (object?)uploadResult.fileName ?? DBNull.Value);
-                        cmd.Parameters.AddWithValue("@Id", existingId);
-                        await cmd.ExecuteNonQueryAsync();
-                    }
-
-                    await HemFoundation.Services.Pbl.PblReuploadLog.LogAsync(
-                        _connectionString, null, HemFoundation.Services.Pbl.PblReuploadLog.Individual, existingId,
-                        instituteID == 0 ? null : instituteID, userID, userID, existingFileLink, uploadResult.filePath);
-
-                    TempData["UseSweetAlertSP"] = true;
-                    TempData["SweetAlertTitle"] = "Success";
-                    TempData["SweetAlertMessage"] = "Your file is uploaded again. It will be evaluated again.";
-                    TempData["SweetAlertType"] = "success";
-                    return RedirectToAction("ShowSweetAlert", "Exam");
                 }
 
                 byte[] bytes = [];
