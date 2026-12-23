@@ -800,7 +800,7 @@
                         </div>
                         <input type="file" name="UploadDoc" class="form-control" required />
                     </div>
-                    <button type="submit" class="btn btn-primary btn-block rounded-pill">Submit Assignment</button>
+                    <button type="submit" id="btnSubmitIndividual" class="btn btn-primary btn-block rounded-pill">Submit Assignment</button>
                 </form>
             </div>
         </div>
@@ -826,7 +826,7 @@
                         </div>
                         <input type="file" name="UploadDoc" class="form-control" required />
                     </div>
-                    <button type="submit" class="btn btn-primary btn-block rounded-pill">Submit Assignment</button>
+                    <button type="submit" id="btnSubmitFamily" class="btn btn-primary btn-block rounded-pill">Submit Assignment</button>
                 </form>
             </div>
         </div>
@@ -1639,5 +1639,54 @@
             $('.week-nav-card').removeClass('active-track');
             fillTeacherMcqBanner();
         }
+        
+        (() => {
+            const forms = document.querySelectorAll(
+                '#uploadModal form, #FamilyuploadModal form'
+            );
+
+            forms.forEach((form) => {
+                let isSubmitting = false;
+
+                form.addEventListener('submit', (e) => {
+                    if (isSubmitting) {
+                        e.preventDefault();
+                        return;
+                    }
+
+                    // Let HTML5 validation run first (e.g., required file input)
+                    if (!form.checkValidity()) {
+                        return;
+                    }
+
+                    isSubmitting = true;
+                    const btn = form.querySelector('button[type="submit"]');
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.dataset.originalHtml = btn.innerHTML;
+                        btn.innerHTML = '<span class="spinner-border spinner-border-sm mr-2" role="status" aria-hidden="true"></span>Uploading...';
+                    }
+
+                    // Prevent dismissing the modal mid-upload (Bootstrap 5)
+                    const modalEl = form.closest('.modal');
+                    if (modalEl && window.bootstrap?.Modal) {
+                        const instance = bootstrap.Modal.getOrCreateInstance(modalEl);
+                        instance._config.backdrop = 'static';
+                        instance._config.keyboard = false;
+                    }
+                });
+
+                // Reset state if user returns via browser Back button (bfcache)
+                window.addEventListener('pageshow', () => {
+                    isSubmitting = false;
+                    const btn = form.querySelector('button[type="submit"]');
+                    if (btn && btn.dataset.originalHtml) {
+                        btn.disabled = false;
+                        btn.innerHTML = btn.dataset.originalHtml;
+                    }
+                });
+            });
+        })();
+
     </script>
 }

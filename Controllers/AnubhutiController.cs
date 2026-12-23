@@ -6,6 +6,7 @@ using HemFoundation.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using System.Collections.Concurrent;
 using System.Data;
 using System.Security.Claims;
 
@@ -271,350 +272,373 @@ namespace HemFoundation.Controllers
 
             return View(pracs);
         }
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> _uploadLocks = new();
 
-        [HttpPost]
-        public async Task<IActionResult> Creativity1(IFormFile UploadDoc, string CourseName, int PractID, bool IsReupload = false)
+        private static async Task<T> RunWithUploadLockAsync<T>(string key, Func<Task<T>> action)
         {
+            var gate = _uploadLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync();
             try
             {
-                int? sessionUserId = HttpContext.Session.GetInt32("UserID");
-                if (sessionUserId == null || sessionUserId <= 0)
-                {
-                    return RedirectToAction("Login", "Account");
-                }
-
-                int userID = sessionUserId.Value;
-                if (string.IsNullOrWhiteSpace(CourseName))
-                {
-                    SetAlert("Alert", "Invalid course name.", "UseSweetAlert11SP");
-                    return RedirectToAction("ShowSweetAlert", "Exam");
-                }
-
-                string courseName = CourseName.Trim();
-                bool hasAlreadyUploaded = false;
-                int existingId = 0;
-                string? existingFileLink = null;
-                string firstName = "";
-                string lastName = "";
-                int instituteID = 0;
-                int courseID = 1;
-
-                await using (var conn = new NpgsqlConnection(_connectionString))
-                {
-                    await conn.OpenAsync();
-
-                    // 1. Check if already uploaded
-                    // A student who already uploaded can upload again (files lost on the server):
-                    // the same row gets the new file and Project Evaluation highlights it.
-                    await using (var cmd = new NpgsqlCommand(
-                        "SELECT id, filelink FROM hf_uploadanubhuti WHERE iscreatedby = @UserID AND coursename = @CourseName ORDER BY id DESC LIMIT 1", conn))
-                    {
-                        cmd.Parameters.AddWithValue("@UserID", userID);
-                        cmd.Parameters.AddWithValue("@CourseName", courseName);
-                        await using var rd = await cmd.ExecuteReaderAsync();
-                        if (await rd.ReadAsync())
-                        {
-                            hasAlreadyUploaded = true;
-                            existingId = rd.GetInt32(0);
-                            existingFileLink = rd.IsDBNull(1) ? null : rd.GetString(1);
-                        }
-                    }
-
-                    if (hasAlreadyUploaded && !IsReupload)
-                    {
-                        SetAlert("Thanks", "You have already uploaded", "UseSweetAlert6SP");
-                        return RedirectToAction("ShowSweetAlert", "Exam");
-                    }
-
-                    // 2. Fetch User First Name & Last Name
-                    await using (var cmd = new NpgsqlCommand(
-                        "SELECT firstname, lastname FROM users WHERE userid = @UserID", conn))
-                    {
-                        cmd.Parameters.AddWithValue("@UserID", userID);
-                        await using var reader = await cmd.ExecuteReaderAsync();
-                        if (await reader.ReadAsync())
-                        {
-                            firstName = reader["firstname"]?.ToString() ?? "";
-                            lastName = reader["lastname"]?.ToString() ?? "";
-                        }
-                    }
-
-                    // 3. Fetch CourseID
-                    await using (var cmd = new NpgsqlCommand(
-                        "SELECT courseid FROM courses WHERE coursename = @CourseName LIMIT 1", conn))
-                    {
-                        cmd.Parameters.AddWithValue("@CourseName", courseName);
-                        var courseIdResult = await cmd.ExecuteScalarAsync();
-                        if (courseIdResult != null && int.TryParse(courseIdResult.ToString(), out int cId))
-                        {
-                            courseID = cId;
-                        }
-                    }
-
-                    // 4. Fetch Institute ID if applicable
-                    await using (var cmd = new NpgsqlCommand(
-                        "SELECT instituteid FROM wj_studentassociates WHERE studentid = @StudentID", conn))
-                    {
-                        cmd.Parameters.AddWithValue("@StudentID", userID);
-                        var resultVal = await cmd.ExecuteScalarAsync();
-                        if (resultVal != null && int.TryParse(resultVal.ToString(), out int instId))
-                        {
-                            instituteID = instId;
-                        }
-                    }
-                }
-
-                if (UploadDoc == null || UploadDoc.Length == 0)
-                {
-                    SetAlert("Alert", "Please Select at least one file.", "UseSweetAlert11SP");
-                    return RedirectToAction("ShowSweetAlert", "Exam");
-                }
-
-                string extension = Path.GetExtension(UploadDoc.FileName).ToLowerInvariant();
-                if (!IsExtensionAllowed(extension))
-                {
-                    SetAlert("Alert", "Only .jpg, .jpeg, .png, .txt, and .pdf extension files are allowed to upload.", "UseSweetAlert5SP");
-                    return RedirectToAction("ShowSweetAlert", "Exam");
-                }
-
-                string dynamicFolderPath = instituteID != 0
-                    ? $"Uploads/Anubhuti/{instituteID}/{userID}"
-                    : $"Uploads/Anubhuti/{userID}";
-
-                // Upload via hardened InHouseFileStorageService
-                var uploadResult = await _fileStorageService.UploadAsync(UploadDoc, dynamicFolderPath);
-                if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
-                {
-                    throw new InvalidOperationException("File upload to storage failed.");
-                }
-
-                if (hasAlreadyUploaded && existingId > 0)
-                {
-                    await using (var conn = new NpgsqlConnection(_connectionString))
-                    {
-                        await conn.OpenAsync();
-                        await using var cmd = new NpgsqlCommand(
-                            "UPDATE hf_uploadanubhuti SET filelink = @FileLink, filename = @FileName WHERE id = @Id", conn);
-                        cmd.Parameters.AddWithValue("@FileLink", uploadResult.filePath);
-                        cmd.Parameters.AddWithValue("@FileName", (object?)uploadResult.fileName ?? DBNull.Value);
-                        cmd.Parameters.AddWithValue("@Id", existingId);
-                        await cmd.ExecuteNonQueryAsync();
-                    }
-
-                    await HemFoundation.Services.Pbl.PblReuploadLog.LogAsync(
-                        _connectionString, null, HemFoundation.Services.Pbl.PblReuploadLog.Family, existingId,
-                        instituteID == 0 ? null : instituteID, userID, userID, existingFileLink, uploadResult.filePath);
-
-                    TempData["UseSweetAlert6SP"] = true;
-                    TempData["SweetAlertTitle"] = "Success";
-                    TempData["SweetAlertMessage"] = "Your file is uploaded again. It will be evaluated again.";
-                    TempData["SweetAlertType"] = "success";
-                    return RedirectToAction("ShowSweetAlert", "Exam");
-                }
-
-                byte[] bytes = [];
-                await using (var conn = new NpgsqlConnection(_connectionString))
-                {
-                    await conn.OpenAsync();
-                    await using var cmd = new NpgsqlCommand(
-                        "CALL public.sp_saveuplodedfiles(@p_courseid, @p_practicalid, @p_uploadedfiles, @p_iscreatedby, @p_filename, @p_filelink, @p_fileextension, @p_firstname, @p_lastname, @p_coursename)",
-                        conn);
-
-                    ConfigureNpgsqlParameterswithpracticalID(
-                        cmd, courseID, bytes, userID, firstName, lastName, courseName,
-                        uploadResult.fileName, uploadResult.filePath, extension, PractID);
-
-                    int result = await cmd.ExecuteNonQueryAsync();
-                    SetSuccessSweetAlert(result);
-
-                    return RedirectToAction("ShowSweetAlert", "Exam");
-                }
+                return await action();
             }
-            catch (InvalidOperationException ex)
+            finally
             {
-                // Validation errors from InHouseFileStorageService (e.g., invalid magic bytes or >100MB)
-                TempData["Error"] = ex.Message;
-                SetAlert("Alert", ex.Message, "UseSweetAlert5SP");
-                return RedirectToAction("ShowSweetAlert", "Exam");
-            }
-            catch
-            {
-                TempData["Error"] = "Upload failed. Please try again.";
-                SetAlert("Alert", "Unable to upload your file right now. Please try again.", "UseSweetAlert11SP");
-                return RedirectToAction("ShowSweetAlert", "Exam");
+                gate.Release();
+                // Optional: prune if gate.CurrentCount == 1 and unused, or keep bounded in production
             }
         }
 
         [HttpPost]
-        public async Task<IActionResult> IndividualCreativity1(IFormFile UploadDoc, string CourseName, int PractID, bool IsReupload = false)
+        public async Task<IActionResult> Creativity1(IFormFile UploadDoc, string CourseName, int PractID, bool IsReupload = false)
         {
-            try
+            int? sessionUserId = HttpContext.Session.GetInt32("UserID");
+            if (sessionUserId == null || sessionUserId <= 0)
             {
-                int? sessionUserId = HttpContext.Session.GetInt32("UserID");
-                if (sessionUserId == null || sessionUserId <= 0)
+                return RedirectToAction("Login", "Account");
+            }
+
+            if (string.IsNullOrWhiteSpace(CourseName))
+            {
+                SetAlert("Alert", "Invalid course name.", "UseSweetAlert11SP");
+                return RedirectToAction("ShowSweetAlert", "Exam");
+            }
+
+            if (UploadDoc == null || UploadDoc.Length == 0)
+            {
+                SetAlert("Alert", "Please Select at least one file.", "UseSweetAlert11SP");
+                return RedirectToAction("ShowSweetAlert", "Exam");
+            }
+
+            string extension = Path.GetExtension(UploadDoc.FileName).ToLowerInvariant();
+            if (!IsExtensionAllowed(extension))
+            {
+                SetAlert("Alert", "Only .jpg, .jpeg, .png, .txt, and .pdf extension files are allowed to upload.", "UseSweetAlert5SP");
+                return RedirectToAction("ShowSweetAlert", "Exam");
+            }
+
+            int userID = sessionUserId.Value;
+            string courseName = CourseName.Trim();
+            string lockKey = $"Creativity1:{userID}:{courseName.ToLowerInvariant()}";
+
+            return await RunWithUploadLockAsync(lockKey, async () =>
+            {
+                try
                 {
-                    return RedirectToAction("Login", "Account");
-                }
+                    bool hasAlreadyUploaded = false;
+                    int existingId = 0;
+                    string? existingFileLink = null;
+                    string firstName = "";
+                    string lastName = "";
+                    int instituteID = 0;
+                    int courseID = 1;
 
-                int userID = sessionUserId.Value;
-                if (string.IsNullOrWhiteSpace(CourseName))
-                {
-                    SetAlert("Alert", "Invalid course name.", "UseSweetAlert11SP");
-                    return RedirectToAction("ShowSweetAlert", "Exam");
-                }
-
-                string courseName = CourseName.Trim();
-                bool hasAlreadyUploaded = false;
-                int existingId = 0;
-                string? existingFileLink = null;
-                string firstName = "";
-                string lastName = "";
-                int instituteID = 0;
-                int courseID = 1;
-
-                await using (var conn = new NpgsqlConnection(_connectionString))
-                {
-                    await conn.OpenAsync();
-
-                    // 1. Check if already uploaded
-                    // A student who already uploaded can upload again (files lost on the server):
-                    // the same row gets the new file and Project Evaluation highlights it.
-                    await using (var cmd = new NpgsqlCommand(
-                        "SELECT id, filelink FROM hf_tbl_uploadindividualproject WHERE iscreatedby = @UserID AND coursename = @CourseName ORDER BY id DESC LIMIT 1", conn))
+                    await using (var conn = new NpgsqlConnection(_connectionString))
                     {
-                        cmd.Parameters.AddWithValue("@UserID", userID);
-                        cmd.Parameters.AddWithValue("@CourseName", courseName);
-                        await using var rd = await cmd.ExecuteReaderAsync();
-                        if (await rd.ReadAsync())
+                        await conn.OpenAsync();
+
+                        // 1. Check if already uploaded (inside lock so concurrent requests serialize)
+                        await using (var cmd = new NpgsqlCommand(
+                            "SELECT id, filelink FROM hf_uploadanubhuti WHERE iscreatedby = @UserID AND coursename = @CourseName ORDER BY id DESC LIMIT 1", conn))
                         {
-                            hasAlreadyUploaded = true;
-                            existingId = rd.GetInt32(0);
-                            existingFileLink = rd.IsDBNull(1) ? null : rd.GetString(1);
+                            cmd.Parameters.AddWithValue("@UserID", userID);
+                            cmd.Parameters.AddWithValue("@CourseName", courseName);
+                            await using var rd = await cmd.ExecuteReaderAsync();
+                            if (await rd.ReadAsync())
+                            {
+                                hasAlreadyUploaded = true;
+                                existingId = rd.GetInt32(0);
+                                existingFileLink = rd.IsDBNull(1) ? null : rd.GetString(1);
+                            }
+                        }
+
+                        if (hasAlreadyUploaded && !IsReupload)
+                        {
+                            SetAlert("Thanks", "You have already uploaded", "UseSweetAlert6SP");
+                            return RedirectToAction("ShowSweetAlert", "Exam");
+                        }
+
+                        // 2. Fetch User First Name & Last Name
+                        await using (var cmd = new NpgsqlCommand(
+                            "SELECT firstname, lastname FROM users WHERE userid = @UserID", conn))
+                        {
+                            cmd.Parameters.AddWithValue("@UserID", userID);
+                            await using var reader = await cmd.ExecuteReaderAsync();
+                            if (await reader.ReadAsync())
+                            {
+                                firstName = reader["firstname"]?.ToString() ?? "";
+                                lastName = reader["lastname"]?.ToString() ?? "";
+                            }
+                        }
+
+                        // 3. Fetch CourseID
+                        await using (var cmd = new NpgsqlCommand(
+                            "SELECT courseid FROM courses WHERE coursename = @CourseName LIMIT 1", conn))
+                        {
+                            cmd.Parameters.AddWithValue("@CourseName", courseName);
+                            var courseIdResult = await cmd.ExecuteScalarAsync();
+                            if (courseIdResult != null && int.TryParse(courseIdResult.ToString(), out int cId))
+                            {
+                                courseID = cId;
+                            }
+                        }
+
+                        // 4. Fetch Institute ID if applicable
+                        await using (var cmd = new NpgsqlCommand(
+                            "SELECT instituteid FROM wj_studentassociates WHERE studentid = @StudentID", conn))
+                        {
+                            cmd.Parameters.AddWithValue("@StudentID", userID);
+                            var resultVal = await cmd.ExecuteScalarAsync();
+                            if (resultVal != null && int.TryParse(resultVal.ToString(), out int instId))
+                            {
+                                instituteID = instId;
+                            }
                         }
                     }
 
-                    if (hasAlreadyUploaded && !IsReupload)
+                    string dynamicFolderPath = instituteID != 0
+                        ? $"Uploads/Anubhuti/{instituteID}/{userID}"
+                        : $"Uploads/Anubhuti/{userID}";
+
+                    var uploadResult = await _fileStorageService.UploadAsync(UploadDoc, dynamicFolderPath);
+                    if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
                     {
-                        SetAlert("Thanks", "You have already uploaded", "UseSweetAlert6SP");
+                        throw new InvalidOperationException("File upload to storage failed.");
+                    }
+
+                    if (hasAlreadyUploaded && existingId > 0)
+                    {
+                        await using (var conn = new NpgsqlConnection(_connectionString))
+                        {
+                            await conn.OpenAsync();
+                            await using var cmd = new NpgsqlCommand(
+                                "UPDATE hf_uploadanubhuti SET filelink = @FileLink, filename = @FileName WHERE id = @Id", conn);
+                            cmd.Parameters.AddWithValue("@FileLink", uploadResult.filePath);
+                            cmd.Parameters.AddWithValue("@FileName", (object?)uploadResult.fileName ?? DBNull.Value);
+                            cmd.Parameters.AddWithValue("@Id", existingId);
+                            await cmd.ExecuteNonQueryAsync();
+                        }
+
+                        await HemFoundation.Services.Pbl.PblReuploadLog.LogAsync(
+                            _connectionString, null, HemFoundation.Services.Pbl.PblReuploadLog.Family, existingId,
+                            instituteID == 0 ? null : instituteID, userID, userID, existingFileLink, uploadResult.filePath);
+
+                        TempData["UseSweetAlert6SP"] = true;
+                        TempData["SweetAlertTitle"] = "Success";
+                        TempData["SweetAlertMessage"] = "Your file is uploaded again. It will be evaluated again.";
+                        TempData["SweetAlertType"] = "success";
                         return RedirectToAction("ShowSweetAlert", "Exam");
                     }
 
-                    // 2. Fetch CourseID
-                    await using (var cmd = new NpgsqlCommand(
-                        "SELECT courseid FROM courses WHERE coursename = @CourseName LIMIT 1", conn))
-                    {
-                        cmd.Parameters.AddWithValue("@CourseName", courseName);
-                        var courseIdResult = await cmd.ExecuteScalarAsync();
-                        if (courseIdResult != null && int.TryParse(courseIdResult.ToString(), out int cId))
-                        {
-                            courseID = cId;
-                        }
-                    }
-
-                    // 3. Fetch User First Name & Last Name
-                    await using (var cmd = new NpgsqlCommand(
-                        "SELECT firstname, lastname FROM users WHERE userid = @UserID", conn))
-                    {
-                        cmd.Parameters.AddWithValue("@UserID", userID);
-                        await using var reader = await cmd.ExecuteReaderAsync();
-                        if (await reader.ReadAsync())
-                        {
-                            firstName = reader["firstname"]?.ToString() ?? "";
-                            lastName = reader["lastname"]?.ToString() ?? "";
-                        }
-                    }
-
-                    // 4. Fetch Institute ID if applicable
-                    await using (var cmd = new NpgsqlCommand(
-                        "SELECT instituteid FROM wj_studentassociates WHERE studentid = @StudentID", conn))
-                    {
-                        cmd.Parameters.AddWithValue("@StudentID", userID);
-                        var resultVal = await cmd.ExecuteScalarAsync();
-                        if (resultVal != null && int.TryParse(resultVal.ToString(), out int instId))
-                        {
-                            instituteID = instId;
-                        }
-                    }
-                }
-
-                if (UploadDoc == null || UploadDoc.Length == 0)
-                {
-                    SetAlert("Alert", "Please Select at least one file.", "UseSweetAlert11SP");
-                    return RedirectToAction("ShowSweetAlert", "Exam");
-                }
-
-                string extension = Path.GetExtension(UploadDoc.FileName).ToLowerInvariant();
-                if (!IsExtensionAllowed(extension))
-                {
-                    SetAlert("Alert", "Only .jpg, .jpeg, .png, .txt, and .pdf extension files are allowed to upload.", "UseSweetAlert5SP");
-                    return RedirectToAction("ShowSweetAlert", "Exam");
-                }
-
-                string dynamicFolderPath = instituteID != 0
-                    ? $"Uploads/IndividualProject/{instituteID}/{userID}"
-                    : $"Uploads/IndividualProject/{userID}";
-
-                // Upload via hardened InHouseFileStorageService
-                var uploadResult = await _fileStorageService.UploadAsync(UploadDoc, dynamicFolderPath);
-                if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
-                {
-                    throw new InvalidOperationException("File upload to storage failed.");
-                }
-
-                if (hasAlreadyUploaded && existingId > 0)
-                {
+                    byte[] bytes = [];
                     await using (var conn = new NpgsqlConnection(_connectionString))
                     {
                         await conn.OpenAsync();
                         await using var cmd = new NpgsqlCommand(
-                            "UPDATE hf_tbl_uploadindividualproject SET filelink = @FileLink, filename = @FileName WHERE id = @Id", conn);
-                        cmd.Parameters.AddWithValue("@FileLink", uploadResult.filePath);
-                        cmd.Parameters.AddWithValue("@FileName", (object?)uploadResult.fileName ?? DBNull.Value);
-                        cmd.Parameters.AddWithValue("@Id", existingId);
-                        await cmd.ExecuteNonQueryAsync();
+                            "CALL public.sp_saveuplodedfiles(@p_courseid, @p_practicalid, @p_uploadedfiles, @p_iscreatedby, @p_filename, @p_filelink, @p_fileextension, @p_firstname, @p_lastname, @p_coursename)",
+                            conn);
+
+                        ConfigureNpgsqlParameterswithpracticalID(
+                            cmd, courseID, bytes, userID, firstName, lastName, courseName,
+                            uploadResult.fileName, uploadResult.filePath, extension, PractID);
+
+                        int result = await cmd.ExecuteNonQueryAsync();
+                        SetSuccessSweetAlert(result);
+
+                        return RedirectToAction("ShowSweetAlert", "Exam");
+                    }
+                }
+                catch (InvalidOperationException ex)
+                {
+                    TempData["Error"] = ex.Message;
+                    SetAlert("Alert", ex.Message, "UseSweetAlert5SP");
+                    return RedirectToAction("ShowSweetAlert", "Exam");
+                }
+                catch
+                {
+                    TempData["Error"] = "Upload failed. Please try again.";
+                    SetAlert("Alert", "Unable to upload your file right now. Please try again.", "UseSweetAlert11SP");
+                    return RedirectToAction("ShowSweetAlert", "Exam");
+                }
+            });
+        }
+
+
+        [HttpPost]
+        public async Task<IActionResult> IndividualCreativity1(IFormFile UploadDoc, string CourseName, int PractID, bool IsReupload = false)
+        {
+            int? sessionUserId = HttpContext.Session.GetInt32("UserID");
+            if (sessionUserId == null || sessionUserId <= 0)
+            {
+                return RedirectToAction("Login", "Account");
+            }
+
+            if (string.IsNullOrWhiteSpace(CourseName))
+            {
+                SetAlert("Alert", "Invalid course name.", "UseSweetAlert11SP");
+                return RedirectToAction("ShowSweetAlert", "Exam");
+            }
+
+            if (UploadDoc == null || UploadDoc.Length == 0)
+            {
+                SetAlert("Alert", "Please Select at least one file.", "UseSweetAlert11SP");
+                return RedirectToAction("ShowSweetAlert", "Exam");
+            }
+
+            string extension = Path.GetExtension(UploadDoc.FileName).ToLowerInvariant();
+            if (!IsExtensionAllowed(extension))
+            {
+                SetAlert("Alert", "Only .jpg, .jpeg, .png, .txt, and .pdf extension files are allowed to upload.", "UseSweetAlert5SP");
+                return RedirectToAction("ShowSweetAlert", "Exam");
+            }
+
+            int userID = sessionUserId.Value;
+            string courseName = CourseName.Trim();
+            string lockKey = $"IndividualCreativity1:{userID}:{courseName.ToLowerInvariant()}";
+
+            return await RunWithUploadLockAsync(lockKey, async () =>
+            {
+                try
+                {
+                    bool hasAlreadyUploaded = false;
+                    int existingId = 0;
+                    string? existingFileLink = null;
+                    string firstName = "";
+                    string lastName = "";
+                    int instituteID = 0;
+                    int courseID = 1;
+
+                    await using (var conn = new NpgsqlConnection(_connectionString))
+                    {
+                        await conn.OpenAsync();
+
+                        // 1. Check if already uploaded (inside lock so concurrent requests serialize)
+                        // A student who already uploaded can upload again (files lost on the server):
+                        // the same row gets the new file and Project Evaluation highlights it.
+                        await using (var cmd = new NpgsqlCommand(
+                            "SELECT id, filelink FROM hf_tbl_uploadindividualproject WHERE iscreatedby = @UserID AND coursename = @CourseName ORDER BY id DESC LIMIT 1", conn))
+                        {
+                            cmd.Parameters.AddWithValue("@UserID", userID);
+                            cmd.Parameters.AddWithValue("@CourseName", courseName);
+                            await using var rd = await cmd.ExecuteReaderAsync();
+                            if (await rd.ReadAsync())
+                            {
+                                hasAlreadyUploaded = true;
+                                existingId = rd.GetInt32(0);
+                                existingFileLink = rd.IsDBNull(1) ? null : rd.GetString(1);
+                            }
+                        }
+
+                        if (hasAlreadyUploaded && !IsReupload)
+                        {
+                            SetAlert("Thanks", "You have already uploaded", "UseSweetAlert6SP");
+                            return RedirectToAction("ShowSweetAlert", "Exam");
+                        }
+
+                        // 2. Fetch CourseID
+                        await using (var cmd = new NpgsqlCommand(
+                            "SELECT courseid FROM courses WHERE coursename = @CourseName LIMIT 1", conn))
+                        {
+                            cmd.Parameters.AddWithValue("@CourseName", courseName);
+                            var courseIdResult = await cmd.ExecuteScalarAsync();
+                            if (courseIdResult != null && int.TryParse(courseIdResult.ToString(), out int cId))
+                            {
+                                courseID = cId;
+                            }
+                        }
+
+                        // 3. Fetch User First Name & Last Name
+                        await using (var cmd = new NpgsqlCommand(
+                            "SELECT firstname, lastname FROM users WHERE userid = @UserID", conn))
+                        {
+                            cmd.Parameters.AddWithValue("@UserID", userID);
+                            await using var reader = await cmd.ExecuteReaderAsync();
+                            if (await reader.ReadAsync())
+                            {
+                                firstName = reader["firstname"]?.ToString() ?? "";
+                                lastName = reader["lastname"]?.ToString() ?? "";
+                            }
+                        }
+
+                        // 4. Fetch Institute ID if applicable
+                        await using (var cmd = new NpgsqlCommand(
+                            "SELECT instituteid FROM wj_studentassociates WHERE studentid = @StudentID", conn))
+                        {
+                            cmd.Parameters.AddWithValue("@StudentID", userID);
+                            var resultVal = await cmd.ExecuteScalarAsync();
+                            if (resultVal != null && int.TryParse(resultVal.ToString(), out int instId))
+                            {
+                                instituteID = instId;
+                            }
+                        }
                     }
 
-                    await HemFoundation.Services.Pbl.PblReuploadLog.LogAsync(
-                        _connectionString, null, HemFoundation.Services.Pbl.PblReuploadLog.Individual, existingId,
-                        instituteID == 0 ? null : instituteID, userID, userID, existingFileLink, uploadResult.filePath);
+                    string dynamicFolderPath = instituteID != 0
+                        ? $"Uploads/IndividualProject/{instituteID}/{userID}"
+                        : $"Uploads/IndividualProject/{userID}";
 
-                    TempData["UseSweetAlertSP"] = true;
-                    TempData["SweetAlertTitle"] = "Success";
-                    TempData["SweetAlertMessage"] = "Your file is uploaded again. It will be evaluated again.";
-                    TempData["SweetAlertType"] = "success";
-                    return RedirectToAction("ShowSweetAlert", "Exam");
+                    // Upload via hardened InHouseFileStorageService
+                    var uploadResult = await _fileStorageService.UploadAsync(UploadDoc, dynamicFolderPath);
+                    if (uploadResult == null || !uploadResult.success || string.IsNullOrWhiteSpace(uploadResult.filePath))
+                    {
+                        throw new InvalidOperationException("File upload to storage failed.");
+                    }
+
+                    if (hasAlreadyUploaded && existingId > 0)
+                    {
+                        await using (var conn = new NpgsqlConnection(_connectionString))
+                        {
+                            await conn.OpenAsync();
+                            await using var cmd = new NpgsqlCommand(
+                                "UPDATE hf_tbl_uploadindividualproject SET filelink = @FileLink, filename = @FileName WHERE id = @Id", conn);
+                            cmd.Parameters.AddWithValue("@FileLink", uploadResult.filePath);
+                            cmd.Parameters.AddWithValue("@FileName", (object?)uploadResult.fileName ?? DBNull.Value);
+                            cmd.Parameters.AddWithValue("@Id", existingId);
+                            await cmd.ExecuteNonQueryAsync();
+                        }
+
+                        await HemFoundation.Services.Pbl.PblReuploadLog.LogAsync(
+                            _connectionString, null, HemFoundation.Services.Pbl.PblReuploadLog.Individual, existingId,
+                            instituteID == 0 ? null : instituteID, userID, userID, existingFileLink, uploadResult.filePath);
+
+                        TempData["UseSweetAlertSP"] = true;
+                        TempData["SweetAlertTitle"] = "Success";
+                        TempData["SweetAlertMessage"] = "Your file is uploaded again. It will be evaluated again.";
+                        TempData["SweetAlertType"] = "success";
+                        return RedirectToAction("ShowSweetAlert", "Exam");
+                    }
+
+                    byte[] bytes = [];
+                    await using (var conn = new NpgsqlConnection(_connectionString))
+                    {
+                        await conn.OpenAsync();
+                        await using var cmd = new NpgsqlCommand(
+                            "CALL public.hf_sp_saveindividualuplodedfiles(@p_courseid, @p_uploadedfiles, @p_iscreatedby, @p_filename, @p_filelink, @p_fileextension, @p_firstname, @p_lastname, @p_coursename, @p_practicalid)",
+                            conn);
+
+                        ConfigureNpgsqlParameterswithpracticalID(
+                            cmd, courseID, bytes, userID, firstName, lastName, courseName,
+                            uploadResult.fileName, uploadResult.filePath, extension, PractID);
+
+                        int result = await cmd.ExecuteNonQueryAsync();
+                        SetSuccessSweetAlertSP(result);
+
+                        return RedirectToAction("ShowSweetAlert", "Exam");
+                    }
                 }
-
-                byte[] bytes = [];
-                await using (var conn = new NpgsqlConnection(_connectionString))
+                catch (InvalidOperationException ex)
                 {
-                    await conn.OpenAsync();
-                    await using var cmd = new NpgsqlCommand(
-                        "CALL public.hf_sp_saveindividualuplodedfiles(@p_courseid, @p_uploadedfiles, @p_iscreatedby, @p_filename, @p_filelink, @p_fileextension, @p_firstname, @p_lastname, @p_coursename, @p_practicalid)",
-                        conn);
-
-                    ConfigureNpgsqlParameterswithpracticalID(
-                        cmd, courseID, bytes, userID, firstName, lastName, courseName,
-                        uploadResult.fileName, uploadResult.filePath, extension, PractID);
-
-                    int result = await cmd.ExecuteNonQueryAsync();
-                    SetSuccessSweetAlertSP(result);
-
+                    TempData["Error"] = ex.Message;
+                    SetAlert("Alert", ex.Message, "UseSweetAlert5SP");
                     return RedirectToAction("ShowSweetAlert", "Exam");
                 }
-            }
-            catch (InvalidOperationException ex)
-            {
-                TempData["Error"] = ex.Message;
-                SetAlert("Alert", ex.Message, "UseSweetAlert5SP");
-                return RedirectToAction("ShowSweetAlert", "Exam");
-            }
-            catch
-            {
-                TempData["Error"] = "Upload failed. Please try again.";
-                SetAlert("Alert", "Unable to upload your file right now. Please try again.", "UseSweetAlert11SP");
-                return RedirectToAction("ShowSweetAlert", "Exam");
-            }
+                catch
+                {
+                    TempData["Error"] = "Upload failed. Please try again.";
+                    SetAlert("Alert", "Unable to upload your file right now. Please try again.", "UseSweetAlert11SP");
+                    return RedirectToAction("ShowSweetAlert", "Exam");
+                }
+            });
         }
 
         private static bool IsExtensionAllowed(string extension)

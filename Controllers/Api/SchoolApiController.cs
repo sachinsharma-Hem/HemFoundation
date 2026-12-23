@@ -196,11 +196,7 @@ namespace HemFoundation.Controllers.Api
                 await using var conn = new NpgsqlConnection(_connectionString);
                 await conn.OpenAsync();
 
-                await using (var cmd = new NpgsqlCommand("CALL public.hf_sp_unmapteacher(@StudentId)", conn))
-                {
-                    cmd.Parameters.AddWithValue("@StudentId", teacherid);
-                    await cmd.ExecuteNonQueryAsync();
-                }
+               
 
                 const string query = @"
                     SELECT 
@@ -228,7 +224,11 @@ namespace HemFoundation.Controllers.Api
                 {
                     return NotFound(new { Success = false, Message = "No teacher data found.", Data = (object?)null });
                 }
-
+                await using (var cmd = new NpgsqlCommand("CALL public.hf_sp_unmapteacher(@StudentId)", conn))
+                {
+                    cmd.Parameters.AddWithValue("@StudentId", teacherid);
+                    await cmd.ExecuteNonQueryAsync();
+                }
                 var row = dt.Rows[0];
                 string studentName = row["studentname"]?.ToString() ?? "";
                 string studentEmail = row["studentemail"]?.ToString() ?? "";

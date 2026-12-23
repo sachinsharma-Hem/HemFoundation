@@ -142,6 +142,7 @@ namespace HemFoundation.Controllers
                 {
                     return NotFound("Teacher profile not found.");
                 }
+              
 
                 var assignedStandards = !string.IsNullOrEmpty(teacherDetails.Standard)
                     ? teacherDetails.Standard.Split(',').Select(s => s.Trim()).ToList()
@@ -152,48 +153,63 @@ namespace HemFoundation.Controllers
                 int mcqCount = await _context.TeacherActivityLogs
                     .Where(log => log.TeacherID == teacherId)
                     .CountAsync();
-
-                var allStudents = await _context.hf_view_studentsdetails
+                if (instituteId is null || assignedStandards.Count == 0)
+                {
+                    ViewBag.ActiveStudentsCount = 0;
+                    ViewBag.TeacherName = $"{teacherDetails.FirstName} {teacherDetails.LastName}".Trim();
+                    ViewBag.AssignedStandards = teacherDetails.Standard;
+                    ViewBag.InstituteName = teacherDetails.InstituteName;
+                    ViewBag.McqCount = mcqCount;
+                    ViewBag.TotalStudentsCount = 0;
+                    ViewBag.CertifiedStudentsCount = 0;
+                    //return; // or return View(...) depending on method signature
+                }
+                else
+                {
+                    var allStudents = await _context.hf_view_studentsdetails
                     .AsNoTracking()
                     .Where(s => s.InstituteID == instituteId)
                     .ToListAsync();
 
-                int totalStudentsCount = allStudents.Count(s =>
-                    assignedStandards.Contains(s.Standard) ||
-                    assignedStandards.Contains(s.Standard + "-" + s.Division)
-                );
+                    int totalStudentsCount = allStudents.Count(s =>
+                        assignedStandards.Contains(s.Standard) ||
+                        assignedStandards.Contains(s.Standard + "-" + s.Division)
+                    );
 
-                var certifiedStudents = await _context.ValueCertifications
-                    .AsNoTracking()
-                    .Where(vc => vc.InstituteID == instituteId)
-                    .ToListAsync();
+                    var certifiedStudents = await _context.ValueCertifications
+                        .AsNoTracking()
+                        .Where(vc => vc.InstituteID == instituteId)
+                        .ToListAsync();
 
-                int certifiedStudentsCount = certifiedStudents.Count(vc =>
-                    assignedStandards.Contains(vc.Standard) ||
-                    assignedStandards.Contains(vc.Standard + "-" + vc.Division)
-                );
+                    int certifiedStudentsCount = certifiedStudents.Count(vc =>
+                        assignedStandards.Contains(vc.Standard) ||
+                        assignedStandards.Contains(vc.Standard + "-" + vc.Division)
+                    );
 
-                var studentLogs = await _context.StudentActivityLogs
-                    .AsNoTracking()
-                    .Where(log => log.InstituteID == instituteId)
-                    .ToListAsync();
+                    var studentLogs = await _context.StudentActivityLogs
+                        .AsNoTracking()
+                        .Where(log => log.InstituteID == instituteId)
+                        .ToListAsync();
 
-                int activeStudentsCount = studentLogs
-                    .Where(log =>
-                        (log.ActivityType == null || !log.ActivityType.Equals("Survey", StringComparison.OrdinalIgnoreCase)) &&
-                        (!string.IsNullOrEmpty(log.Standard) && assignedStandards.Contains(log.Standard.Trim()))
-                    )
-                    .Select(log => log.StudentID)
-                    .Distinct()
-                    .Count();
+                    int activeStudentsCount = studentLogs
+                        .Where(log =>
+                            (log.ActivityType == null || !log.ActivityType.Equals("Survey", StringComparison.OrdinalIgnoreCase)) &&
+                            (!string.IsNullOrEmpty(log.Standard) && assignedStandards.Contains(log.Standard.Trim()))
+                        )
+                        .Select(log => log.StudentID)
+                        .Distinct()
+                        .Count();
 
-                ViewBag.ActiveStudentsCount = activeStudentsCount;
-                ViewBag.TeacherName = teacherDetails.FirstName + " " + teacherDetails.LastName;
-                ViewBag.AssignedStandards = teacherDetails.Standard;
-                ViewBag.InstituteName = teacherDetails.InstituteName;
-                ViewBag.McqCount = mcqCount;
-                ViewBag.TotalStudentsCount = totalStudentsCount;
-                ViewBag.CertifiedStudentsCount = certifiedStudentsCount;
+                    ViewBag.ActiveStudentsCount = activeStudentsCount;
+                    ViewBag.TeacherName = teacherDetails.FirstName + " " + teacherDetails.LastName;
+                    ViewBag.AssignedStandards = teacherDetails.Standard;
+                    ViewBag.InstituteName = teacherDetails.InstituteName;
+                    ViewBag.McqCount = mcqCount;
+                    ViewBag.TotalStudentsCount = totalStudentsCount;
+                    ViewBag.CertifiedStudentsCount = certifiedStudentsCount;
+                }
+
+                
             }
             else if (!string.IsNullOrEmpty(portal) && portal.Equals("student", StringComparison.OrdinalIgnoreCase))
             {
