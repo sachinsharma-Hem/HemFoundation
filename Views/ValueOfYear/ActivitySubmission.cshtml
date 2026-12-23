@@ -109,17 +109,10 @@
     <div class="card border-0 shadow-sm rounded-4 bg-white p-4 glass-card-bg d-none" id="submissionSection">
         <h5 class="fw-bold text-dark mb-4 border-bottom pb-3"><i class="bi bi-cloud-arrow-up-fill text-success me-2"></i> Step 2: Capacity Activity Submission</h5>
 
-        <div id="submittedSummary" class="d-none"></div>
-
         <div id="uploadFormContainer">
             <div class="card bg-light border-0 rounded-4 p-4">
-                <div id="reuploadBanner" class="alert alert-warning small py-2 d-none">
-                    <i class="bi bi-arrow-repeat me-1"></i><b>Re-upload:</b> choose the image and the video again. They replace the old files, and the activity will be evaluated again.
-                    <button type="button" class="btn btn-sm btn-link p-0 ms-2 align-baseline" onclick="cancelReupload()">Cancel</button>
-                </div>
                 <form id="frmSubmitActivity">
                     <input type="hidden" name="ValueItemId" value="@valueItemId" />
-                    <input type="hidden" name="IsReupload" id="IsReupload" value="false" />
                     
                     <div class="mb-3 bg-white p-3 rounded-3 border">
                         <label class="small fw-bold text-dark mb-2">Upload Image Activity (*.jpeg, *.jpg, *.png)</label>
@@ -583,62 +576,37 @@ function createGoogleDrivePicker() {
 
         // ================= SUBMISSION MANAGEMENT (CAPACITY WISE) =================
         function renderSubmissionSection() {
-            if (!existingSubmission) {
-                $('#submittedSummary').addClass('d-none').empty();
-                $('#uploadFormContainer').removeClass('d-none');
-                $('#reuploadBanner').addClass('d-none');
-                $('#IsReupload').val('false');
-                return;
-            }
-
-            var links = '';
-            if (existingSubmission.imageActivity) {
-                links += `<a href="${getCentralFileUrl(existingSubmission.imageActivity)}" target="_blank" class="btn btn-outline-dark fw-bold rounded-pill">
-                              <i class="bi bi-image"></i> View Image</a>`;
-            }
-            if (existingSubmission.videoActivity) {
-                links += `<a href="${getCentralFileUrl(existingSubmission.videoActivity)}" target="_blank" class="btn btn-outline-dark fw-bold rounded-pill">
-                              <i class="bi bi-camera-video"></i> View Video</a>`;
-            }
-            var observation = $('<div>').text(existingSubmission.shortDescription || 'N/A').html();
-
-            $('#submittedSummary').removeClass('d-none').html(`
-                <div class="alert alert-success fw-bold p-4 rounded-4 shadow-sm border-0 d-flex align-items-center">
-                    <i class="bi bi-check-circle-fill fs-2 me-3"></i>
-                    <div>
-                        <h5 class="mb-1 fw-bolder">Capacity Activity Completed!</h5>
-                        <p class="mb-0 text-dark fw-normal">You have successfully submitted the activity for this capacity.</p>
+            if(existingSubmission) {
+                $('#uploadFormContainer').html(`
+                    <div class="alert alert-success fw-bold p-4 rounded-4 shadow-sm border-0 d-flex align-items-center">
+                        <i class="bi bi-check-circle-fill fs-2 me-3"></i> 
+                        <div>
+                            <h5 class="mb-1 fw-bolder">Capacity Activity Completed!</h5>
+                            <p class="mb-0 text-dark fw-normal">You have successfully submitted the activity for this capacity.</p>
+                        </div>
                     </div>
-                </div>
-                <div class="card bg-light border-0 rounded-4 p-4 mt-3">
-                    <p class="mb-3"><b>Your Observation:</b> <br> ${observation}</p>
-                    <div class="d-flex flex-wrap gap-2">
-                        ${links}
-                        <button type="button" class="btn btn-warning fw-bold rounded-pill" onclick="startReupload()">
-                            <i class="bi bi-arrow-repeat"></i> Re-upload files
-                        </button>
+                    <div class="card bg-light border-0 rounded-4 p-4 mt-3">
+                                <p class="mb-3"><b>Your Observation:</b> <br> ${existingSubmission.shortDescription || 'N/A'}</p>
+                        <div class="d-flex gap-2">
+                                ${existingSubmission.imageActivity
+                        ? `<a href="${getCentralFileUrl(existingSubmission.imageActivity)}"
+                  target="_blank"
+                  class="btn btn-outline-dark fw-bold rounded-pill">
+                  <i class="bi bi-image"></i> View Image
+               </a>`
+                        : ''}
+
+        ${existingSubmission.videoActivity
+                        ? `<a href="${getCentralFileUrl(existingSubmission.videoActivity)}"
+                  target="_blank"
+                  class="btn btn-outline-dark fw-bold rounded-pill">
+                  <i class="bi bi-camera-video"></i> View Video
+               </a>`
+                        : ''}
+                             </div>
                     </div>
-                    <small class="text-muted d-block mt-2">If your image or video does not open, upload it again with Re-upload.</small>
-                </div>
-            `);
-
-            if ($('#IsReupload').val() !== 'true') $('#uploadFormContainer').addClass('d-none');
-        }
-
-        function startReupload() {
-            $('#IsReupload').val('true');
-            $('#reuploadBanner').removeClass('d-none');
-            if (existingSubmission && !$('#ActivityComment').val().trim()) {
-                $('#ActivityComment').val(existingSubmission.shortDescription || '');
+                `);
             }
-            $('#uploadFormContainer').removeClass('d-none');
-            $('#uploadFormContainer')[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-
-        function cancelReupload() {
-            $('#IsReupload').val('false');
-            $('#reuploadBanner').addClass('d-none');
-            $('#uploadFormContainer').addClass('d-none');
         }
         $('#ActivityComment').on('input', function () {
     if ($(this).val().trim()) {
@@ -728,10 +696,6 @@ $('#commentError').addClass('d-none').text('');
                 success: function(res) {
                   alert(res.message || 'Activity submitted successfully.');
             if (res.success) {
-                $('#frmSubmitActivity')[0].reset();
-                $('#videoSubmissionType').trigger('change');
-                $('#IsReupload').val('false');
-                $('#reuploadBanner').addClass('d-none');
                 loadPageData();
             }// Reloads to show success message
                 },
