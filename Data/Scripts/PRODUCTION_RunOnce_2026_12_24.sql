@@ -5,10 +5,9 @@
 --   Part 0  hf_view_users with admin rows ("UserType" / "AdminId")
 --           - skipped if the view already has the "UserType" column
 --   Part 1  Family PBL Excel report: admin panel accounts can download
---   Part 2  hf_pbl_reupload (Project Evaluation marks old re-uploads)
---   Part 3  HEM Sampark: read before quiz + daily feedback
---   Part 4  Value certificate: new / old pattern setting
---   Part 5  Hide the Congratulations and Inventory menus (moved to their
+--   Part 2  HEM Sampark: read before quiz + daily feedback
+--   Part 3  Value certificate: new / old pattern setting
+--   Part 4  Hide the Congratulations and Inventory menus (moved to their
 --           own portals) - only IsActive = false, nothing deleted
 --
 -- Safe to run again: every part checks first. No table is dropped or
@@ -237,50 +236,7 @@ ALTER FUNCTION public.hf_sp_getaffiliatewiseindividualproject(integer, character
 COMMIT;
 
 -- =====================================================================
--- Part 2: hf_pbl_reupload
--- (from RunOnce_PblReupload_2026_12_17.sql)
--- =====================================================================
--- =============================================================================
--- HEM Virtues - run once (17 Dec 2026)
--- PBL re-upload: schools (Group PBL) and students (Individual / Family PBL) can
--- upload their work again after files were lost on the server. Each re-upload
--- is written here, and Project Evaluation highlights the record until it is
--- evaluated again.
---
--- Safe to run more than once. Only creates a NEW table and indexes.
--- Nothing is dropped, truncated or deleted, and no existing row is changed.
--- Re-upload works without this script; only the highlight needs it.
--- =============================================================================
-
-BEGIN;
-
-CREATE TABLE IF NOT EXISTS public.hf_pbl_reupload (
-    id             bigserial PRIMARY KEY,
-    project_type   varchar(30)  NOT NULL,   -- group-pbl, individual-projects, family-projects
-    project_id     integer      NOT NULL,   -- creativityactivitessubmission2021.submissionid /
-                                            -- hf_tbl_uploadindividualproject.id / hf_uploadanubhuti.id
-    institute_id   integer,
-    student_id     integer,
-    reuploaded_by  integer,                 -- users.userid / institute id of the uploader
-    old_file       text,                    -- file (or image) link before the re-upload
-    new_file       text,
-    old_video      text,                    -- Group PBL only
-    new_video      text,
-    reuploaded_on  timestamp    NOT NULL DEFAULT (now() AT TIME ZONE 'Asia/Kolkata')
-);
-
-CREATE INDEX IF NOT EXISTS ix_hf_pbl_reupload_project
-    ON public.hf_pbl_reupload (project_type, project_id, reuploaded_on DESC);
-
-COMMIT;
-
--- Check: should return 1
-SELECT count(*) AS hf_pbl_reupload_exists
-FROM information_schema.tables
-WHERE table_schema = 'public' AND table_name = 'hf_pbl_reupload';
-
--- =====================================================================
--- Part 3: HEM Sampark read + daily feedback
+-- Part 2: HEM Sampark read + daily feedback
 -- (from RunOnce_HemSampark_ReadFeedback_2026_12_19.sql)
 -- =====================================================================
 -- =====================================================================
@@ -331,7 +287,7 @@ SELECT 'hemsampark_feedback',
        CASE WHEN to_regclass('public.hemsampark_feedback') IS NOT NULL THEN 'OK' ELSE 'MISSING' END;
 
 -- =====================================================================
--- Part 4: Value certificate pattern
+-- Part 3: Value certificate pattern
 -- (from RunOnce_CertificatePattern_2026_12_22.sql)
 -- =====================================================================
 BEGIN;
@@ -356,7 +312,7 @@ SELECT 'hf_certificate_pattern' AS check_item,
 COMMIT;
 
 -- =====================================================================
--- Part 5: hide the moved Congratulations / Inventory menus
+-- Part 4: hide the moved Congratulations / Inventory menus
 -- (from Optional_HideMovedMenus_2026_12_22.sql)
 -- =====================================================================
 BEGIN;
@@ -391,7 +347,6 @@ SELECT 'hf_view_users has UserType' AS item,
        CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='hf_view_users' AND column_name='UserType') THEN 'OK' ELSE 'MISSING' END AS status
 UNION ALL SELECT 'report function (3 parameters)',
        CASE WHEN EXISTS (SELECT 1 FROM pg_proc WHERE proname='hf_sp_getaffiliatewiseindividualproject' AND pronargs=3) THEN 'OK' ELSE 'MISSING' END
-UNION ALL SELECT 'hf_pbl_reupload', CASE WHEN to_regclass('public.hf_pbl_reupload') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
 UNION ALL SELECT 'hemsampark_read', CASE WHEN to_regclass('public.hemsampark_read') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
 UNION ALL SELECT 'hemsampark_feedback', CASE WHEN to_regclass('public.hemsampark_feedback') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
 UNION ALL SELECT 'hf_certificate_pattern', CASE WHEN to_regclass('public.hf_certificate_pattern') IS NOT NULL THEN 'OK' ELSE 'MISSING' END;

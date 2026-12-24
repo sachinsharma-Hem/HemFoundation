@@ -761,10 +761,6 @@
     .col-filter-select { width: 100%; min-width: 120px; padding: 4px 6px; font-size: 0.75rem; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; font-weight: normal; text-transform: none; }
     .hist-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .hist-filters .form-select, .hist-filters .form-control { width: auto; min-width: 140px; font-size: 0.8rem; }
-    /* Re-uploaded PBL work waiting for a new evaluation */
-    tr.pe-reupload-row > td { background: #fff7e0 !important; }
-    tr.pe-reupload-row > td:first-child { box-shadow: inset 4px 0 0 #f59e0b; }
-    .pe-reupload-badge { display: inline-block; font-size: 11px; font-weight: 700; color: #92400e; background: #fde68a; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 </style>
 
 <div class="container-fluid py-4">
@@ -902,7 +898,6 @@
                     <option value="">All projects</option>
                     <option value="pending">Not evaluated yet</option>
                     <option value="evaluated">Evaluated</option>
-                    <option value="reuploaded">Re-uploaded – evaluate again</option>
                 </select>
                 <span class="record-badge" id="record-count">Total: 0</span>
 
@@ -1142,7 +1137,7 @@
             const qsType = qs.get("type");
             if (["family-projects", "individual-projects", "group-pbl"].includes(qsType)) {
                 const qsStatus = qs.get("status");
-                window.evoShowPending(qsType, ["evaluated", "pending", "reuploaded"].includes(qsStatus) ? qsStatus : "");
+                window.evoShowPending(qsType, ["evaluated", "pending"].includes(qsStatus) ? qsStatus : "");
             }
 
             document.querySelectorAll(".eval-card").forEach(card => {
@@ -1375,14 +1370,13 @@
                 let statusBadge = item.isEvaluated
                     ? `<span class="status-badge ${statusClass}"><span class="status-dot"></span>${item.evaluatedColor} (${item.evaluatedMarks})</span>`
                     : `<span class="status-badge pending"><span class="status-dot"></span>Pending</span>`;
-                statusBadge += reuploadBadge(item);
 
                 let projectTitleText = JSON.stringify(item.title || item.courseName || "");
                 let mediaData = JSON.stringify(item.fileLink || item.videoActivity || item.imageActivity || "");
 
                 let rowHtml = "";
                 if (currentType === 'group-pbl') {
-                    rowHtml = `<tr${reuploadRowAttr(item)}>
+                    rowHtml = `<tr>
                                 <td>${(currentPage - 1) * pageSize + index + 1}</td>
                                 <td>${item.schoolName || ''}</td>
                                 <td>${item.standard || ''}</td>
@@ -1394,7 +1388,7 @@
                                 <td><button class="btn btn-sm btn-primary" onclick='openModal(${item.id}, ${mediaData}, ${item.studentId || 0}, ${item.instituteId || 0}, ${JSON.stringify(item.courseName || "")}, ${projectTitleText})'>Evaluate</button></td>
                             </tr>`;
                 } else {
-                    rowHtml = `<tr${reuploadRowAttr(item)}>
+                    rowHtml = `<tr>
                                 <td>${(currentPage - 1) * pageSize + index + 1}</td>
                                 <td>${item.schoolName || ''}</td>
                                 <td>${item.standard || ''}</td>
@@ -1413,20 +1407,6 @@
         // ==========================
         // SORTING & COLUMN FILTERING
         // ==========================
-        // Re-uploaded work (school / student sent the files again): highlighted until evaluated again.
-        function reuploadRowAttr(item) {
-            if (item.needsReEvaluation) return ' class="pe-reupload-row" title="Re-uploaded on ' + (item.reuploadedOn || '') + ' - please evaluate again"';
-            return '';
-        }
-
-        function reuploadBadge(item) {
-            if (item.needsReEvaluation)
-                return `<div class="pe-reupload-badge mt-1"><i class="bi bi-arrow-repeat"></i> Re-uploaded ${item.reuploadedOn || ''} · evaluate again</div>`;
-            if (item.isReuploaded)
-                return `<div class="small text-muted mt-1"><i class="bi bi-arrow-repeat"></i> Re-uploaded ${item.reuploadedOn || ''} · evaluated again</div>`;
-            return '';
-        }
-
         function sortColumns(columnIndex) {
             if (currentSortColumn === columnIndex) {
                 sortAscending = !sortAscending;
@@ -1558,12 +1538,11 @@
                             let statusBadge = item.isEvaluated
                                 ? `<span class="status-badge ${statusClass}"><span class="status-dot"></span>${item.evaluatedColor} (${item.evaluatedMarks})</span>`
                                 : `<span class="status-badge pending"><span class="status-dot"></span>Pending</span>`;
-                statusBadge += reuploadBadge(item);
 
                             let projectTitleText = JSON.stringify(item.title || item.courseName || "");
                             let mediaData = JSON.stringify(item.fileLink || item.videoActivity || item.imageActivity || "");
                              if (currentType === 'group-pbl') {
-                                  let rowHtml = `<tr${reuploadRowAttr(item)}>
+                                  let rowHtml = `<tr>
                                         <td>${srNoOffset + index + 1}</td>
                                         <td>${item.schoolName}</td>
                                          <td>${item.standard}</td>
@@ -1579,7 +1558,7 @@
                              }
                              else
                              {
-                                  let rowHtml = `<tr${reuploadRowAttr(item)}>
+                                  let rowHtml = `<tr>
                                         <td>${srNoOffset + index + 1}</td>
                                         <td>${item.schoolName}</td>
                                          <td>${item.standard}</td>
@@ -1610,15 +1589,15 @@
             fetchProjects();
         }
 
-        // Status column dropdown: Pending / Re-uploaded / each evaluation colour in this list (server-side, all pages).
+        // Status column dropdown: Pending / each evaluation colour in this list (server-side, all pages).
         let statusColorFilter = "";
         let statusColorOptions = [];
 
         function statusFilterSelectHtml() {
             const evalStatus = document.getElementById("evalStatusFilter").value;
             const current = statusColorFilter ? "c:" + statusColorFilter.toLowerCase()
-                : (evalStatus === "pending" || evalStatus === "reuploaded" || evalStatus === "evaluated") ? evalStatus : "";
-            const opts = [["", "All status"], ["pending", "Pending"], ["evaluated", "Evaluated (any colour)"], ["reuploaded", "Re-uploaded"]]
+                : (evalStatus === "pending" || evalStatus === "evaluated") ? evalStatus : "";
+            const opts = [["", "All status"], ["pending", "Pending"], ["evaluated", "Evaluated (any colour)"]]
                 .concat(statusColorOptions.map(c => ["c:" + c.toLowerCase(), c]));
             return `<select class="col-filter-select" aria-label="Filter status" onchange="onStatusColumnFilter(this.value)">` +
                 opts.map(o => `<option value="${o[0]}"${o[0] === current ? " selected" : ""}>${o[1]}</option>`).join("") +
@@ -2040,8 +2019,6 @@
                             
                             let refMedia = item.evaluationFileUrl ? getFileUrl(item.evaluationFileUrl) : "";
                             let statusText = item.isEvaluated ? `${item.evaluatedColor} (${item.evaluatedMarks})` : "Pending";
-                            if (item.needsReEvaluation) statusText += ` - Re-uploaded ${item.reuploadedOn || ''}, evaluate again`;
-                            else if (item.isReuploaded) statusText += ` - Re-uploaded ${item.reuploadedOn || ''}`;
 
                             let mediaUrls = [];
                             if (currentType === 'group-pbl') {
