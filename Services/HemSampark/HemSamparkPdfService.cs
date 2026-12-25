@@ -184,8 +184,23 @@ namespace HemFoundation.Services.HemSampark
                 _logger.LogDebug(ex, "HEM Sampark: Chromium lookup failed");
             }
 
+            // Windows server: Chrome or Edge installed on the machine.
+            foreach (var p in new[]
+            {
+                @"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                @"C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+            })
+            {
+                if (OperatingSystem.IsWindows() && File.Exists(p)) return p;
+            }
+
             return null; // let PuppeteerSharp use its default location
         }
+
+        /// <summary>The browser the PDF will use (for the admin's diagnostics).</summary>
+        public string BrowserInfo => ResolveChromiumPath() ?? "(PuppeteerSharp default - not found)";
 
         /// <summary>
         /// Generates a new PDF for the entry and returns the stored file name.
@@ -740,13 +755,21 @@ namespace HemFoundation.Services.HemSampark
 
             string filePath = Path.Combine(StorageRoot, fileName);
 
-            var launchOptions = new LaunchOptions { Headless = true };
+            // Fail in about a minute instead of hanging the admin's request.
+            var launchOptions = new LaunchOptions
+            {
+                Headless = true,
+                Timeout = 60_000,
+                ProtocolTimeout = 90_000
+            };
 
             var chromium = ResolveChromiumPath();
             if (chromium != null) launchOptions.ExecutablePath = chromium;
 
             if (_config.GetValue<bool>("HemSampark:ChromiumNoSandbox"))
-                launchOptions.Args = new[] { "--no-sandbox", "--disable-setuid-sandbox" };
+                launchOptions.Args = new[] { "--no-sandbox", "--disable-setuid-sandbox", "--disable-gpu", "--no-first-run" };
+            else
+                launchOptions.Args = new[] { "--disable-gpu", "--no-first-run" };
 
             await using var browser = await Puppeteer.LaunchAsync(launchOptions);
             await using var page = await browser.NewPageAsync();
