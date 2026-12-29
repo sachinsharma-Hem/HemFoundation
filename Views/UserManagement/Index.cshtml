@@ -199,6 +199,14 @@
             <!-- Action Buttons -->
             <div class="d-flex gap-2 flex-wrap">
                 <button type="button"
+                        class="btn btn-sm btn-outline-success rounded-2"
+                        id="btnExportUsers"
+                        onclick="exportUsersExcel()"
+                        title="Ticked users, or every user matching the filters when none is ticked">
+                    <i class="bi bi-file-earmark-excel me-1"></i>
+                    <span id="btnExportUsersText">Export Excel (all filtered)</span>
+                </button>
+                <button type="button"
                         class="btn btn-sm btn-outline-secondary rounded-2"
                         onclick="resetFilters()">
                     <i class="bi bi-arrow-counterclockwise me-1"></i>
@@ -224,6 +232,13 @@
                 <span id="selectedUsersText">0 users selected</span>
             </small>
 
+            <div class="d-flex gap-2 flex-wrap">
+            <button type="button"
+                    class="btn btn-sm btn-success rounded-2"
+                    onclick="exportUsersExcel()">
+                <i class="bi bi-file-earmark-excel me-1"></i>
+                Export Selected
+            </button>
             <button type="button"
                     class="btn btn-sm btn-danger rounded-2"
                     id="btnDeleteSelected"
@@ -232,6 +247,7 @@
                 <i class="bi bi-trash3-fill me-1"></i>
                 Delete Selected
             </button>
+            </div>
 
         </div>
 
@@ -674,6 +690,43 @@
         let usersRequestId = 0;
         let usersStats = { total: 0, active: 0, inactive: 0 };
         let searchTimer = null;
+
+        // Excel of the ticked users; with none ticked, every user matching the filters.
+        function exportUsersExcel() {
+            const ids = $('.user-checkbox:checked').map(function() { return $(this).val(); }).get();
+            const $btn = $('#btnExportUsers');
+            if ($btn.data('busy')) return;
+            $btn.data('busy', true).prop('disabled', true);
+            const oldText = $('#btnExportUsersText').text();
+            $('#btnExportUsersText').text('Preparing...');
+
+            fetch('/api/usermanagement/export', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(Object.assign({ ids: ids }, currentFilters()))
+            }).then(async function(res) {
+                if (!res.ok) {
+                    let msg = 'Export failed.';
+                    try { msg = (await res.json()).message || msg; } catch (e) { }
+                    throw new Error(msg);
+                }
+                const blob = await res.blob();
+                const cd = res.headers.get('Content-Disposition') || '';
+                const m = /filename="?([^";]+)"?/i.exec(cd);
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = m ? m[1] : 'Users.xlsx';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(function() { URL.revokeObjectURL(a.href); }, 2000);
+            }).catch(function(err) {
+                alert(err.message || 'Export failed.');
+            }).finally(function() {
+                $btn.data('busy', false).prop('disabled', false);
+                $('#btnExportUsersText').text(oldText);
+            });
+        }
 
         function currentFilters() {
             return {
@@ -1294,6 +1347,7 @@
             }
 
             $('#selectedUsersText').text(`${selectedCount} user${selectedCount !== 1 ? 's' : ''} selected`);
+            $('#btnExportUsersText').text(selectedCount > 0 ? `Export Excel (${selectedCount} selected)` : 'Export Excel (all filtered)');
 
             if (selectedCount > 0) {
                 btn.html(`<i class="bi bi-trash3-fill me-1"></i>Delete Selected (${selectedCount})`);

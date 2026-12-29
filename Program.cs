@@ -201,6 +201,8 @@ builder.Services.AddControllersWithViews()
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHostedService<AttendanceBackgroundWorker>();
+builder.Services.AddScoped<HemFoundation.Services.AttendanceMail.AttendanceMailService>();
+builder.Services.AddHostedService<HemFoundation.Services.AttendanceMail.AttendanceMailWorker>();
 builder.Services.AddTransient<SMSManager>();
 builder.Services.AddScoped<IGroupProjectService, GroupProjectService>();
 builder.Services.AddScoped<IFileStorageService,

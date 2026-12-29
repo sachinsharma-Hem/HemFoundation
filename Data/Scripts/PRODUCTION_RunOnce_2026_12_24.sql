@@ -10,6 +10,7 @@
 --   Part 4  Hide the Congratulations and Inventory menus (moved to their
 --           own portals) - only IsActive = false, nothing deleted
 --   Part 5  Database Manager audit log (hf_dbmanager_audit)
+--   Part 6  Attendance Mail Trigger schedules (hf_attendance_mail_schedule)
 --
 -- Safe to run again: every part checks first. No table is dropped or
 -- truncated and no rows are deleted. (Part 0 replaces only the VIEW
@@ -374,6 +375,43 @@ SELECT 'hf_dbmanager_audit' AS check_item,
 COMMIT;
 
 -- =====================================================================
+-- Part 6: Attendance Mail Trigger
+-- (from RunOnce_AttendanceMail_2026_12_29.sql)
+-- =====================================================================
+-- Affiliate Attendance -> Attendance Mail Trigger: saved mail schedules.
+-- Run once. Safe to run again. Nothing existing is changed or deleted.
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.hf_attendance_mail_schedule (
+    id                      bigserial PRIMARY KEY,
+    name                    varchar(150) NOT NULL,
+    recipient_affiliate_id  bigint,
+    recipient_name          varchar(150),
+    emails                  text         NOT NULL,
+    affiliate_ids           text         NOT NULL DEFAULT '',   -- comma separated; empty = all affiliates
+    frequency               varchar(20)  NOT NULL DEFAULT 'Weekly',
+    week_start_day          integer      NOT NULL DEFAULT 1,    -- 0 = Sunday ... 6 = Saturday
+    send_hour               integer      NOT NULL DEFAULT 9,    -- IST
+    include_performance     boolean      NOT NULL DEFAULT false,
+    is_active               boolean      NOT NULL DEFAULT true,
+    is_deleted              boolean      NOT NULL DEFAULT false,
+    last_period_key         varchar(40),
+    last_sent_on            timestamp,
+    last_status             varchar(200),
+    last_error              text,
+    created_by              bigint,
+    created_on              timestamp    NOT NULL DEFAULT now(),
+    updated_by              bigint,
+    updated_on              timestamp
+);
+
+SELECT 'hf_attendance_mail_schedule' AS check_item,
+       CASE WHEN to_regclass('public.hf_attendance_mail_schedule') IS NOT NULL THEN 'OK' ELSE 'MISSING' END AS status;
+
+COMMIT;
+
+-- =====================================================================
 -- Checks: every row should say OK
 -- =====================================================================
 SELECT 'hf_view_users has UserType' AS item,
@@ -383,4 +421,5 @@ UNION ALL SELECT 'report function (3 parameters)',
 UNION ALL SELECT 'hemsampark_read', CASE WHEN to_regclass('public.hemsampark_read') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
 UNION ALL SELECT 'hemsampark_feedback', CASE WHEN to_regclass('public.hemsampark_feedback') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
 UNION ALL SELECT 'hf_certificate_pattern', CASE WHEN to_regclass('public.hf_certificate_pattern') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
-UNION ALL SELECT 'hf_dbmanager_audit', CASE WHEN to_regclass('public.hf_dbmanager_audit') IS NOT NULL THEN 'OK' ELSE 'MISSING' END;
+UNION ALL SELECT 'hf_dbmanager_audit', CASE WHEN to_regclass('public.hf_dbmanager_audit') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
+UNION ALL SELECT 'hf_attendance_mail_schedule', CASE WHEN to_regclass('public.hf_attendance_mail_schedule') IS NOT NULL THEN 'OK' ELSE 'MISSING' END;

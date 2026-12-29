@@ -48,7 +48,7 @@ namespace HemFoundation.Controllers
         // Password is intentionally retained as requested.
         // =========================================================
 
-        private const string BaseSql = @"
+        internal const string BaseSql = @"
             SELECT
                 ""Afiiliate_ID""::bigint AS ""AffiliateId"",
                 COALESCE(""Name"", '')::text AS ""Name"",
