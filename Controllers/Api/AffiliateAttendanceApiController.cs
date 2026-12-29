@@ -505,6 +505,7 @@ namespace HemFoundation.Controllers.Api
             var list = await _context.View_HF_Affiliate
                 .AsNoTracking()
                 .Where(x => x.SchoolCount >= 5)
+                .Where(x => _context.ActiveUserIds().Contains(x.InstituteID))   // inactive affiliates are not listed
                 .Select(x => new
                 {
                     AffiliateId = (long)x.InstituteID,
@@ -1157,6 +1158,7 @@ namespace HemFoundation.Controllers.Api
 
             var list = await _context.Users.AsNoTracking()
                 .Where(u => intIds.Contains(u.UserID))
+                .Where(u => _context.ActiveUserIds().Contains(u.UserID))   // inactive affiliates are not listed
                 .Select(u => new
                 {
                     userID = u.UserID,
