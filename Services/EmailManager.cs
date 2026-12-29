@@ -72,6 +72,34 @@ namespace HemFoundation.Services
                 throw new Exception(ex.Message);
             }
         }
+        /// <summary>
+        /// Sends one HTML mail with files made in memory (e.g. Excel reports).
+        /// "to" may hold several addresses separated by commas.
+        /// </summary>
+        public static void SendEmailWithFiles(string to, string subject, string body,
+                                              IEnumerable<(string FileName, byte[] Content)> files)
+        {
+            using var mail = new MailMessage();
+            using var smtpServer = new SmtpClient(host);
+            mail.From = new MailAddress(mailFrom);
+            foreach (var address in to.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                mail.To.Add(address);
+            smtpServer.Port = int.Parse(port);
+            smtpServer.Credentials = new NetworkCredential(userName, password);
+            smtpServer.EnableSsl = bool.Parse(enableSsl);
+
+            foreach (var file in files ?? Enumerable.Empty<(string, byte[])>())
+            {
+                if (file.Content == null || file.Content.Length == 0) continue;
+                mail.Attachments.Add(new Attachment(new MemoryStream(file.Content), file.FileName));
+            }
+
+            mail.Subject = subject;
+            mail.Body = body;
+            mail.IsBodyHtml = true;
+            smtpServer.Send(mail);
+        }
+
         public static void StudentEmailOTPVerification(string emailid, string username, string otp)
         {
             try

@@ -661,7 +661,7 @@
      CONSOLIDATED DASHBOARD JAVASCRIPT
      ============================================================= -->
 <script>
-    const affiliateId = '@affiliateId';
+    var affiliateId = '@affiliateId';
 
     //console.log("Affiliate ID from Session:", affiliateId);
 </script>
@@ -1352,7 +1352,7 @@
         }
 
          window.loadModalDataPaged=function() {
-              const affiliateId = '@affiliateId';
+              var affiliateId = '@affiliateId';
             let pageSize = parseInt($('#modalPageSize').val()) || 100;
             let searchTerm = $('#modalTableSearch').val().trim();
 
@@ -1753,7 +1753,7 @@
     reportTitle,
     $button
 ) {
-    const affiliateId = '@affiliateId';
+    var affiliateId = '@affiliateId';
     const token = getAuthToken();
 
     // Validate Affiliate/User ID
@@ -1888,7 +1888,7 @@
             return;
         }
 
-       const affiliateId = '@affiliateId';
+       var affiliateId = '@affiliateId';
 
         if (!affiliateId || affiliateId === "0") {
 
@@ -2018,7 +2018,7 @@
             return;
         }
 
-       const affiliateId = '@affiliateId';
+       var affiliateId = '@affiliateId';
 
         if (!affiliateId || affiliateId === "0") {
 

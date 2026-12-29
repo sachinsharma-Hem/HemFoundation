@@ -272,6 +272,42 @@ namespace HemFoundation.Controllers
         }
 
         /// <summary>Creates a fresh PDF file for the entry; the old draft file is removed.</summary>
+        /// <summary>
+        /// Logs a PDF failure to the logger and to the Error Logs page (error_logs),
+        /// and returns a short reason for the admin.
+        /// </summary>
+        private async Task<string> LogPdfFailureAsync(Exception ex, int entryId)
+        {
+            _logger.LogError(ex, "HEM Sampark: PDF generation failed for {Id}", entryId);
+            var root = ex.GetBaseException();
+            string reason = (root.Message ?? ex.Message ?? "unknown error").Split('\n')[0].Trim();
+            if (reason.Length > 220) reason = reason[..220] + "...";
+            try
+            {
+                _context.ChangeTracker.Clear();
+                _context.ErrorLogs.Add(new HemFoundation.Models.ErrorLog
+                {
+                    RequestId = HttpContext.TraceIdentifier,
+                    RequestPath = Truncate("HEM Sampark PDF (publication " + entryId + ") " + Request.Path, 250),
+                    HttpMethod = Request.Method,
+                    Message = Truncate(reason, 500),
+                    ExceptionType = Truncate(root.GetType().FullName, 250),
+                    StackTrace = ex.ToString(),
+                    InnerException = "Browser: " + _pdf.BrowserInfo,
+                    UserIdentifier = Truncate(User.Identity?.Name ?? "Admin", 100),
+                    CreatedAtUtc = DateTime.UtcNow
+                });
+                await _context.SaveChangesAsync();
+            }
+            catch (Exception logEx)
+            {
+                _logger.LogWarning(logEx, "HEM Sampark: could not write the PDF error to error_logs");
+            }
+            return reason;
+
+            static string? Truncate(string? s, int max) => s == null ? null : (s.Length <= max ? s : s[..max]);
+        }
+
         private async Task GeneratePdfAsync(DailySamparkEntry entry)
         {
             var master = await _context.mastersettings.AsNoTracking()
@@ -896,8 +932,8 @@ namespace HemFoundation.Controllers
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "HEM Sampark: PDF generation failed for {Id}", entry.Id);
-                    pdfError = "Saved, but the PDF could not be generated. Use Regenerate PDF to retry.";
+                    pdfError = "Saved, but the PDF could not be generated. Use Regenerate PDF to retry. Reason: "
+                               + await LogPdfFailureAsync(ex, entry.Id);
                 }
             }
 
@@ -1008,8 +1044,7 @@ namespace HemFoundation.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "HEM Sampark: PDF generation failed for {Id}", id);
-                return Fail(500, "The PDF could not be generated. Please try again.");
+                return Fail(500, "The PDF could not be generated. Reason: " + await LogPdfFailureAsync(ex, id));
             }
 
             return Ok(new

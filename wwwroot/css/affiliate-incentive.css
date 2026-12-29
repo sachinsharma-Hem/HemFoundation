@@ -159,6 +159,10 @@
     .afi-field { flex: 1 1 46%; min-width: 0; }
     .afi-field.is-wide { flex: 1 1 100%; }
     .afi-panel { padding: 14px; }
+    .afi-panel-head { flex-wrap: wrap; }
+    .afi-panel-head .afi-filters { width: 100%; }
+    /* Hero card on its own row, then 3 cards: the last one takes the full row */
+    .afi-summary:not(.afi-cols-5) > .afi-stat:nth-child(4):last-child { grid-column: 1 / -1; }
 }
 
 @media (max-width: 575.98px) {

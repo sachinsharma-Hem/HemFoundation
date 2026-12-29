@@ -1,0 +1,319 @@
+@* Attendance Mail Trigger: saved schedules that e-mail the attendance report (and optionally
+   the affiliate performance report) as Excel. API: /api/attendance-mail *@
+<style>
+    .amt-card .amt-row { border: 1px solid #eef0f4; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
+    .amt-card .amt-row.paused { background: #f8f9fb; opacity: .85; }
+    .amt-card .amt-meta { font-size: .78rem; color: #6b7280; }
+    .amt-card .amt-chip { display: inline-block; font-size: .72rem; background: #eef4ff; color: #1d4ed8; border-radius: 999px; padding: 2px 8px; margin: 2px 4px 2px 0; }
+    #amtModal .amt-aff-list { max-height: 230px; overflow: auto; border: 1px solid #e5e7eb; border-radius: 10px; padding: 6px 10px; }
+    #amtModal .amt-aff-list label { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: .86rem; cursor: pointer; }
+</style>
+
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4 amt-card" id="amtCard">
+    <div class="card-body p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h6 class="fw-bold mb-0"><i class="bi bi-envelope-paper text-primary me-2"></i>Attendance Mail Trigger</h6>
+                <div class="text-muted small">Send the attendance report (and, if you want, the performance report) as Excel by email: weekly, monthly or quarterly.</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold" onclick="amtOpen()">
+                <i class="bi bi-plus-lg me-1"></i> New schedule
+            </button>
+        </div>
+        <div id="amtList"><div class="text-muted small">Loading…</div></div>
+    </div>
+</div>
+
+<div class="modal fade" id="amtModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <form class="modal-content" id="amtForm" novalidate>
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="amtModalTitle">New attendance mail</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="amtId" value="0" />
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Send to (affiliate)</label>
+                        <select id="amtRecipient" class="form-select form-select-sm">
+                            <option value="">Other / type the email</option>
+                        </select>
+                        <div class="form-text">Choosing an affiliate fills in their email.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Email id(s) <span class="text-danger">*</span></label>
+                        <input type="text" id="amtEmails" class="form-control form-control-sm" maxlength="1000"
+                               placeholder="name@example.com, other@example.com" />
+                        <div class="form-text">Separate more than one email with a comma.</div>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="d-flex justify-content-between align-items-end mb-1">
+                            <label class="form-label small fw-semibold mb-0">Affiliates in the report</label>
+                            <span class="small text-muted" id="amtAffCount">All affiliates</span>
+                        </div>
+                        <input type="search" id="amtAffSearch" class="form-control form-control-sm mb-2" placeholder="Search affiliate…" />
+                        <div class="amt-aff-list" id="amtAffList"></div>
+                        <div class="d-flex gap-3 mt-1 small">
+                            <a href="#" onclick="amtSelectAll(true); return false;">Select all shown</a>
+                            <a href="#" onclick="amtSelectAll(false); return false;">Clear</a>
+                            <span class="text-muted">Nothing ticked = all affiliates.</span>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Frequency <span class="text-danger">*</span></label>
+                        <select id="amtFrequency" class="form-select form-select-sm">
+                            <option value="Weekly">Weekly</option>
+                            <option value="Monthly">Monthly</option>
+                            <option value="Quarterly">Quarterly</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4" id="amtWeekWrap">
+                        <label class="form-label small fw-semibold">Week starts on</label>
+                        <select id="amtWeekStart" class="form-select form-select-sm">
+                            <option value="1">Monday</option>
+                            <option value="2">Tuesday</option>
+                            <option value="3">Wednesday</option>
+                            <option value="4">Thursday</option>
+                            <option value="5">Friday</option>
+                            <option value="6">Saturday</option>
+                            <option value="0">Sunday</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Send at (IST)</label>
+                        <select id="amtHour" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-12">
+                        <div class="alert alert-light border small mb-0 py-2" id="amtWhen"></div>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="amtAttendance" checked disabled />
+                            <label class="form-check-label small" for="amtAttendance">Attendance report (Excel: summary + detailed logs)</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="amtPerformance" />
+                            <label class="form-check-label small" for="amtPerformance">Also send the affiliate performance report (Excel)</label>
+                        </div>
+                    </div>
+
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold">Name (optional)</label>
+                        <input type="text" id="amtName" class="form-control form-control-sm" maxlength="150" placeholder="e.g. Weekly report to Yatendra" />
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" id="amtActive" checked />
+                            <label class="form-check-label small" for="amtActive">Active</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="alert alert-danger small mt-3 mb-0 d-none" id="amtError"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm px-4" id="amtSave"><i class="bi bi-check2 me-1"></i>Save schedule</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    var amtAffiliates = [];
+    var amtSchedules = [];
+    var amtDays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+    function amtEsc(v) {
+        return String(v == null ? "" : v).replace(/[&<>"']/g, function(c) {
+            return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+    }
+    function amtHourText(h) {
+        var ap = h < 12 ? "AM" : "PM"; var x = h % 12 || 12;
+        return x + ":00 " + ap;
+    }
+    function amtMsg(xhr, fallback) {
+        return (xhr && xhr.responseJSON && xhr.responseJSON.message) || fallback;
+    }
+
+    function amtLoadAffiliates() {
+        return $.get("/api/attendance-mail/affiliates").done(function(res) {
+            amtAffiliates = res.data || [];
+            var $r = $("#amtRecipient").empty().append('<option value="">Other / type the email</option>');
+            amtAffiliates.forEach(function(a) {
+                $r.append(`<option value="${a.affiliateId}">${amtEsc(a.affiliateName)}${a.email ? " (" + amtEsc(a.email) + ")" : " (no email)"}</option>`);
+            });
+            amtRenderAffList();
+        });
+    }
+
+    function amtRenderAffList(selected) {
+        var sel = selected || $("#amtAffList input:checked").map(function() { return +this.value; }).get();
+        var term = ($("#amtAffSearch").val() || "").toLowerCase();
+        var html = amtAffiliates.filter(function(a) { return a.inAttendance; }).map(function(a) {
+            var hide = term && a.affiliateName.toLowerCase().indexOf(term) === -1;
+            return `<label style="${hide ? "display:none" : ""}"><input type="checkbox" class="form-check-input m-0" value="${a.affiliateId}" ${sel.indexOf(a.affiliateId) !== -1 ? "checked" : ""}> ${amtEsc(a.affiliateName)}</label>`;
+        }).join("");
+        $("#amtAffList").html(html || '<div class="text-muted small">No affiliates found.</div>');
+        amtCount();
+    }
+    function amtCount() {
+        var n = $("#amtAffList input:checked").length;
+        $("#amtAffCount").text(n ? n + " selected" : "All affiliates");
+    }
+    function amtSelectAll(on) {
+        $("#amtAffList label:visible input").prop("checked", on);
+        amtCount();
+    }
+
+    function amtWhenText() {
+        var f = $("#amtFrequency").val(), h = amtHourText(+$("#amtHour").val());
+        $("#amtWeekWrap").toggle(f === "Weekly");
+        var d = amtDays[+$("#amtWeekStart").val()];
+        var t = f === "Weekly"
+            ? `Every <b>${d}</b> at <b>${h}</b>, with the previous week (${amtDays[(+$("#amtWeekStart").val() + 7) % 7]} to ${amtDays[(+$("#amtWeekStart").val() + 6) % 7]}).`
+            : f === "Monthly"
+                ? `On the <b>1st of every month</b> at <b>${h}</b>, with the previous month.`
+                : `On <b>1 Jan, 1 Apr, 1 Jul and 1 Oct</b> at <b>${h}</b>, with the previous quarter.`;
+        $("#amtWhen").html('<i class="bi bi-clock me-1"></i>' + t + " The first mail goes at the next such time; use “Send now” to send one straight away.");
+    }
+
+    function amtLoad() {
+        $.get("/api/attendance-mail/schedules").done(function(res) {
+            if (res.missingTable) {
+                $("#amtList").html(`<div class="alert alert-warning small mb-0">${amtEsc(res.message)}</div>`);
+                return;
+            }
+            amtSchedules = res.data || [];
+            if (!amtSchedules.length) {
+                $("#amtList").html('<div class="text-muted small">No schedules yet. Click “New schedule” to add one.</div>');
+                return;
+            }
+            $("#amtList").html(amtSchedules.map(function(s) {
+                var when = s.frequency === "Weekly" ? `Weekly · week starts ${amtDays[s.weekStartDay]}` : s.frequency;
+                var affs = s.affiliateNames.length
+                    ? s.affiliateNames.slice(0, 6).map(function(n) { return `<span class="amt-chip">${amtEsc(n)}</span>`; }).join("") +
+                      (s.affiliateNames.length > 6 ? `<span class="amt-chip">+${s.affiliateNames.length - 6} more</span>` : "")
+                    : '<span class="amt-chip">All affiliates</span>';
+                var failed = s.lastStatus && s.lastStatus.indexOf("Failed") === 0;
+                return `
+                <div class="amt-row ${s.isActive ? "" : "paused"}">
+                    <div class="d-flex flex-wrap justify-content-between gap-2">
+                        <div style="min-width:0">
+                            <div class="fw-semibold">${amtEsc(s.name)}
+                                ${s.isActive ? '<span class="badge bg-success-subtle text-success ms-1">Active</span>' : '<span class="badge bg-secondary-subtle text-secondary ms-1">Paused</span>'}
+                                ${s.includePerformance ? '<span class="badge bg-info-subtle text-info ms-1">+ Performance</span>' : ""}
+                            </div>
+                            <div class="amt-meta"><i class="bi bi-envelope me-1"></i>${amtEsc(s.emails)}</div>
+                            <div class="amt-meta"><i class="bi bi-arrow-repeat me-1"></i>${when} · ${amtHourText(s.sendHour)} IST
+                                ${s.nextSendAt ? ` · next: <b>${amtEsc(s.nextSendAt)}</b>` : ""}</div>
+                            <div class="mt-1">${affs}</div>
+                            ${s.lastStatus ? `<div class="amt-meta mt-1 ${failed ? "text-danger" : ""}">Last: ${amtEsc(s.lastStatus)}${s.lastSentOn ? " · " + amtEsc(s.lastSentOn) : ""}${failed && s.lastError ? " – " + amtEsc(s.lastError) : ""}</div>` : ""}
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 align-items-start">
+                            <button class="btn btn-sm btn-outline-primary" onclick="amtSendNow(${s.id}, this)" title="Send the last full period now"><i class="bi bi-send me-1"></i>Send now</button>
+                            <a class="btn btn-sm btn-outline-success" href="/api/attendance-mail/${s.id}/preview" title="Download the attendance Excel that would be sent"><i class="bi bi-download"></i></a>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="amtOpen(${s.id})" title="Edit"><i class="bi bi-pencil"></i></button>
+                            <button class="btn btn-sm btn-outline-${s.isActive ? "warning" : "success"}" onclick="amtToggle(${s.id})" title="${s.isActive ? "Pause" : "Turn on"}"><i class="bi bi-${s.isActive ? "pause" : "play"}-fill"></i></button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="amtDelete(${s.id})" title="Remove"><i class="bi bi-trash"></i></button>
+                        </div>
+                    </div>
+                </div>`;
+            }).join(""));
+        }).fail(function(xhr) {
+            $("#amtList").html(`<div class="text-danger small">${amtEsc(amtMsg(xhr, "Could not load the schedules."))}</div>`);
+        });
+    }
+
+    function amtOpen(id) {
+        var s = amtSchedules.find(function(x) { return x.id === id; });
+        $("#amtError").addClass("d-none");
+        $("#amtModalTitle").text(s ? "Edit attendance mail" : "New attendance mail");
+        $("#amtId").val(s ? s.id : 0);
+        $("#amtRecipient").val(s && s.recipientAffiliateId ? String(s.recipientAffiliateId) : "");
+        $("#amtEmails").val(s ? s.emails : "");
+        $("#amtFrequency").val(s ? s.frequency : "Weekly");
+        $("#amtWeekStart").val(s ? String(s.weekStartDay) : "1");
+        $("#amtHour").val(s ? String(s.sendHour) : "9");
+        $("#amtPerformance").prop("checked", s ? s.includePerformance : false);
+        $("#amtName").val(s ? s.name : "");
+        $("#amtActive").prop("checked", s ? s.isActive : true);
+        $("#amtAffSearch").val("");
+        amtRenderAffList(s ? s.affiliateIds : []);
+        amtWhenText();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("amtModal")).show();
+    }
+
+    function amtSendNow(id, btn) {
+        if (!confirm("Send the report for the last full period to these emails now?")) return;
+        var $b = $(btn).prop("disabled", true).html('<span class="spinner-border spinner-border-sm me-1"></span>Sending…');
+        $.post(`/api/attendance-mail/${id}/send-now`)
+            .done(function(res) { alert(res.message); })
+            .fail(function(xhr) { alert(amtMsg(xhr, "The mail could not be sent.")); })
+            .always(function() { amtLoad(); });
+    }
+    function amtToggle(id) {
+        $.post(`/api/attendance-mail/${id}/toggle`).always(amtLoad);
+    }
+    function amtDelete(id) {
+        if (!confirm("Remove this schedule? No more mails will be sent for it.")) return;
+        $.post(`/api/attendance-mail/${id}/delete`).always(amtLoad);
+    }
+
+    // jQuery is loaded at the end of the layout, so start once the page has loaded.
+    document.addEventListener("DOMContentLoaded", function() {
+        var $h = $("#amtHour");
+        for (var h = 0; h < 24; h++) $h.append(`<option value="${h}">${amtHourText(h)}</option>`);
+        $h.val("9");
+
+        $("#amtRecipient").on("change", function() {
+            var a = amtAffiliates.find(function(x) { return String(x.affiliateId) === this.value; }, this);
+            if (a && a.email) $("#amtEmails").val(a.email);
+            else if (a) { $("#amtEmails").val(""); $("#amtEmails").attr("placeholder", "This affiliate has no email: type one"); }
+        });
+        $("#amtAffSearch").on("input", function() { amtRenderAffList(); });
+        $("#amtAffList").on("change", "input", amtCount);
+        $("#amtFrequency, #amtWeekStart, #amtHour").on("change", amtWhenText);
+
+        $("#amtForm").on("submit", function(e) {
+            e.preventDefault();
+            var $btn = $("#amtSave");
+            if ($btn.prop("disabled")) return;
+            var emails = ($("#amtEmails").val() || "").trim();
+            if (!emails) { $("#amtError").text("Please enter at least one email id.").removeClass("d-none"); return; }
+
+            $btn.prop("disabled", true).html('<span class="spinner-border spinner-border-sm me-1"></span>Saving…');
+            $.ajax({
+                url: "/api/attendance-mail/save",
+                type: "POST",
+                contentType: "application/json",
+                data: JSON.stringify({
+                    id: +$("#amtId").val() || 0,
+                    name: $("#amtName").val(),
+                    recipientAffiliateId: +$("#amtRecipient").val() || null,
+                    recipientName: $("#amtRecipient option:selected").val() ? $("#amtRecipient option:selected").text().replace(/\s\(.*\)$/, "") : "",
+                    emails: emails,
+                    affiliateIds: $("#amtAffList input:checked").map(function() { return +this.value; }).get(),
+                    frequency: $("#amtFrequency").val(),
+                    weekStartDay: +$("#amtWeekStart").val(),
+                    sendHour: +$("#amtHour").val(),
+                    includePerformance: $("#amtPerformance").is(":checked"),
+                    isActive: $("#amtActive").is(":checked")
+                })
+            }).done(function() {
+                bootstrap.Modal.getOrCreateInstance(document.getElementById("amtModal")).hide();
+                amtLoad();
+            }).fail(function(xhr) {
+                $("#amtError").text(amtMsg(xhr, "Could not save the schedule.")).removeClass("d-none");
+            }).always(function() {
+                $btn.prop("disabled", false).html('<i class="bi bi-check2 me-1"></i>Save schedule');
+            });
+        });
+
+        amtLoadAffiliates().always(amtLoad);
+    });
+</script>

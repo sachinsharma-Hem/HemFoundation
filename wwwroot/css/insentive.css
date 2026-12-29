@@ -532,3 +532,29 @@
         align-items: stretch;
     }
 }
+
+/* Phone and tablet: keep the report panels inside their card and the text readable */
+.report-panel { min-width: 0; }
+@media (max-width: 1024px) {
+    .main-chart-grid, .report-content-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767.98px) {
+    .dashboard-card.monthly-report { padding: 14px; }
+    .report-panel { padding: 12px; }
+    .panel-header { gap: 10px; align-items: flex-start; }
+    .panel-header strong { font-size: 14px; }
+    .panel-header span { font-size: 11px; }
+    .calculation-item { font-size: 13px; gap: 10px; }
+    .calculation-item small { font-size: 11px; }
+    .calculation-item > :last-child { flex: 0 0 auto; text-align: right; }
+    .calculation-total strong { font-size: 17px; }
+    .history-chart { height: 240px; }
+    .history-chart canvas { max-width: 100% !important; }
+    .comparison-money { flex-wrap: wrap; gap: 8px; }
+    .month-selector { flex-wrap: wrap; gap: 6px; }
+    .month-selector select { flex: 1 1 160px; min-width: 0; font-size: 13px; }
+    .total-info span, .card-label, .report-label, .donut-center span { font-size: 11px; }
+    .growth-badge, .kpi-change, .card-header p { font-size: 11px; }
+    .kpi-title { font-size: 12px; }
+    .kpi-bottom { font-size: 11px; }
+}

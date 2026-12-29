@@ -205,6 +205,16 @@
                         <i class="bi bi-code-square"></i> SQL Console
                     </button>
 
+                    <button class="db-menu" data-section="activity" onclick="openSection('activity')">
+                        <i class="bi bi-activity"></i> Live Activity
+                    </button>
+
+                    <button class="db-menu" data-section="audit" onclick="openSection('audit')">
+                        <i class="bi bi-journal-text"></i> Audit Log
+                    </button>
+
+                    <div class="small text-muted px-2 mt-3" id="dbAccessNote"></div>
+
                 </div>
 
             </div>
@@ -1015,6 +1025,7 @@
             loadOverview();
             loadDatabaseInfo();
             loadSqlHistoryFromStorage();
+            loadAccess();
 
             document.addEventListener("keydown", function(e) {
                 if (e.key === "Escape" && document.getElementById("dbManagerRoot").classList.contains("sql-fullscreen-active")) {
@@ -1132,6 +1143,19 @@
                     $("#sectionHeaderRow").hide();
                     loadSqlConsole();
                     break;
+
+                case "activity":
+                    $("#sectionTitle").text("Live Activity");
+                    $("#sectionDescription").text("Queries running on this database right now. Refreshes every 5 seconds.");
+                    loadActivity();
+                    break;
+
+                case "audit":
+                    $("#objectSearchContainer").removeClass("d-none");
+                    $("#sectionTitle").text("Audit Log");
+                    $("#sectionDescription").text("Every change made from the SQL console: who, when, what and how many rows.");
+                    loadAudit();
+                    break;
             }
         }
 
@@ -1148,6 +1172,8 @@
                 case "triggers": loadTriggers(); break;
                 case "indexes": loadIndexes(); break;
                 case "sql": break; // console keeps its own state
+                case "activity": loadActivity(); break;
+                case "audit": loadAudit(); break;
             }
         }
 
@@ -2033,6 +2059,9 @@
             if (/^UPDATE\b/i.test(trimmed) && !/\bWHERE\b/i.test(trimmed)) {
                 return "UPDATE without a WHERE clause will modify every row in the table.";
             }
+            if (/^ALTER\b[\s\S]*\bDROP\b/i.test(trimmed)) {
+                return "ALTER ... DROP removes a column, constraint or other part of a table.";
+            }
             return null;
         }
 
@@ -2048,6 +2077,7 @@
             }
 
             pendingSql = sql;
+            pendingConfirmed = false;
 
             const reason = isDestructiveSql(sql);
 
@@ -2065,6 +2095,7 @@
             const modalEl = document.getElementById("sqlConfirmModal");
             const modal = bootstrap.Modal.getInstance(modalEl);
             if (modal) modal.hide();
+            pendingConfirmed = true;
             runPendingSql();
         }
 
@@ -2083,7 +2114,7 @@
                 url: "/api/dbmanager/execute",
                 type: "POST",
                 contentType: "application/json",
-                data: JSON.stringify({ sql: sqlThatRan }),
+                data: JSON.stringify({ sql: sqlThatRan, confirm: pendingConfirmed === true }),
 
                 success: function(res) {
 
@@ -2129,6 +2160,16 @@
                         message = "Your session has expired. Please log in again.";
                     }
 
+                    // The server found a destructive statement the browser check missed: ask first.
+                    if (xhr.responseJSON && xhr.responseJSON.needsConfirm) {
+                        sqlRunning = false;
+                        $("#sqlRunBtn").prop("disabled", false).html('<i class="bi bi-play-fill me-1"></i>Execute');
+                        setSqlStatus("Please confirm this statement.", "error");
+                        $("#sqlConfirmReason").text(message);
+                        new bootstrap.Modal(document.getElementById("sqlConfirmModal")).show();
+                        return;
+                    }
+
                     setSqlStatus(`✕ SQL execution failed — ${elapsed} ms`, "error");
                     appendTerminalEntry(sqlThatRan, buildErrorEntryHtml(message, elapsed));
 
@@ -2143,6 +2184,101 @@
                     sqlRunning = false;
                     $("#sqlRunBtn").prop("disabled", false).html('<i class="bi bi-play-fill me-1"></i>Execute');
                 }
+            });
+        }
+
+        // ============================================================
+        // ACCESS, LIVE ACTIVITY, AUDIT LOG
+        // ============================================================
+
+        let pendingConfirmed = false;
+        let dbCanWrite = false;
+        let activityTimer = null;
+
+        function loadAccess() {
+            $.get("/api/dbmanager/access").done(function(res) {
+                dbCanWrite = !!res.canWrite;
+                $("#dbAccessNote").html(
+                    `<i class="bi bi-person-badge me-1"></i>${escapeHtml(res.who || "")}<br>` +
+                    (dbCanWrite
+                        ? '<span class="badge bg-success-subtle text-success mt-1">Can change data</span>'
+                        : '<span class="badge bg-secondary-subtle text-secondary mt-1">Read only (SELECT)</span>'));
+            }).fail(function(xhr) {
+                if (xhr.status === 401)
+                    $("#dbAccessNote").html('<span class="text-danger">Only admin panel accounts can use the database manager.</span>');
+            });
+        }
+
+        function loadActivity() {
+            clearTimeout(activityTimer);
+            if (currentSection !== "activity") return;
+            if (!$("#activityTable").length) showLoading();
+
+            apiGet("/api/dbmanager/activity", function(res) {
+                if (currentSection !== "activity") return;
+                const sm = res.summary || {};
+                let html = `
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <span class="badge bg-light text-dark border p-2"><i class="bi bi-hdd me-1"></i>Database size: <b>${escapeHtml(sm.database_size || "-")}</b></span>
+                        <span class="badge bg-light text-dark border p-2"><i class="bi bi-plug me-1"></i>Connections: <b>${formatNumber(sm.connections)}</b> / ${formatNumber(sm.max_connections)}</span>
+                        <span class="badge bg-light text-dark border p-2"><i class="bi bi-arrow-repeat me-1"></i>Updated ${new Date().toLocaleTimeString()}</span>
+                    </div>`;
+                if (!res.data.length) {
+                    html += '<div class="text-muted small">No other connections right now.</div>';
+                } else {
+                    html += `<div class="table-responsive"><table class="table db-table table-hover align-middle small" id="activityTable">
+                        <thead class="table-light"><tr><th>PID</th><th>State</th><th>Running</th><th>App / client</th><th>Query</th><th class="text-end"></th></tr></thead><tbody>`;
+                    res.data.forEach(function(r) {
+                        const active = r.state === "active";
+                        const secs = Number(r.running_seconds || 0);
+                        const slow = active && secs >= 30;
+                        html += `<tr class="${slow ? "table-warning" : ""}">
+                            <td class="fw-semibold">${r.pid}</td>
+                            <td><span class="badge ${active ? "bg-success" : "bg-secondary-subtle text-secondary"}">${escapeHtml(r.state || "-")}</span>
+                                ${r.wait_event ? `<div class="text-muted" style="font-size:.7rem">${escapeHtml(r.wait_event_type || "")}: ${escapeHtml(r.wait_event)}</div>` : ""}</td>
+                            <td>${active ? secs.toFixed(1) + " s" : "-"}</td>
+                            <td>${escapeHtml(r.application_name || "")}<div class="text-muted" style="font-size:.7rem">${escapeHtml(r.client || "")}</div></td>
+                            <td><code class="small text-wrap" style="white-space:pre-wrap;word-break:break-word">${escapeHtml(r.query || "")}</code></td>
+                            <td class="text-end">${active && dbCanWrite
+                                ? `<button class="btn btn-sm btn-outline-danger" onclick="cancelQuery(${r.pid})"><i class="bi bi-stop-circle me-1"></i>Stop</button>` : ""}</td>
+                        </tr>`;
+                    });
+                    html += "</tbody></table></div>";
+                }
+                $("#contentArea").html(html);
+                activityTimer = setTimeout(loadActivity, 5000);
+            });
+        }
+
+        function cancelQuery(pid) {
+            if (!confirm("Stop query " + pid + "? It will be cancelled and its changes rolled back.")) return;
+            $.post("/api/dbmanager/activity/" + pid + "/cancel")
+                .done(function(res) { showToast(res.message || "Done"); loadActivity(); })
+                .fail(function(xhr) { showToast((xhr.responseJSON && xhr.responseJSON.message) || "Could not stop the query."); });
+        }
+
+        function loadAudit() {
+            showLoading();
+            const q = encodeURIComponent($("#objectSearchInput").val() || "");
+            apiGet("/api/dbmanager/audit?take=300&search=" + q, function(res) {
+                if (res.missingTable) { showEmpty("bi-journal-x", res.message); return; }
+                if (!res.data.length) { showEmpty("bi-journal-text", "No changes recorded yet."); return; }
+                let html = `<div class="table-responsive"><table class="table db-table table-hover align-middle small">
+                    <thead class="table-light"><tr><th>When</th><th>Who</th><th>Command</th><th>Rows</th><th>Result</th><th>SQL</th></tr></thead><tbody>`;
+                res.data.forEach(function(r) {
+                    html += `<tr>
+                        <td class="text-nowrap">${escapeHtml(r.executed_at || "")}</td>
+                        <td>${escapeHtml(r.admin_name || "")}</td>
+                        <td><span class="badge bg-info-subtle text-info">${escapeHtml(r.command || "")}</span></td>
+                        <td>${formatNumber(r.affected_rows)}</td>
+                        <td>${r.success ? '<span class="badge bg-success-subtle text-success">OK</span>'
+                                        : `<span class="badge bg-danger-subtle text-danger" title="${escapeHtml(r.error || "")}">Failed</span>`}</td>
+                        <td><code class="small" style="white-space:pre-wrap;word-break:break-word">${escapeHtml((r.sql_text || "").slice(0, 400))}</code>
+                            <button class="btn btn-link btn-sm p-0 ms-1" title="Copy SQL" onclick='copyToClipboard(${JSON.stringify(r.sql_text || "")})'><i class="bi bi-clipboard"></i></button></td>
+                    </tr>`;
+                });
+                html += "</tbody></table></div>";
+                $("#contentArea").html(html);
             });
         }
 
@@ -2242,6 +2378,10 @@
                             <span class="sql-terminal-meta">Rows returned: <strong>${res.rowCount}</strong> &middot; ${elapsed} ms</span>
                         </div>
                     `;
+
+            if (res.truncated) {
+                html += `<div class="alert alert-warning small py-2 mx-3 mb-2"><i class="bi bi-exclamation-triangle me-1"></i>Showing the first ${formatNumber(res.maxRows)} rows only. Add LIMIT / WHERE to see the rest.</div>`;
+            }
 
             if (rows.length) {
                 html += renderDataGrid(columns, rows, "sql-" + Date.now());

@@ -398,6 +398,17 @@
 
         $('#frmUpdate').on('submit', async function(e) {
             e.preventDefault();
+            var $form = $(this);
+            if ($form.data('busy')) return;
+            setBusy($form, true, 'Updating...');
+            try {
+                await updateProgress();
+            } finally {
+                setBusy($form, false);
+            }
+        });
+
+        async function updateProgress() {
 
             let lat = '', lng = '';
             try {
@@ -430,7 +441,7 @@
                 return;
             }
 
-            $.ajax({
+            await $.ajax({
                 url: '/api/volunteer-plan/update-progress',
                 type: 'POST',
                 data: formData,
@@ -448,8 +459,8 @@
                 error: function(xhr) {
                     Swal.fire({ icon: 'error', title: 'Error', text: xhr.responseJSON?.message || "Error updating progress.", confirmButtonColor: '#dc3545' });
                 }
-            });
-        });
+            }).catch(function() { /* shown above */ });
+        }
 
         function openPlanModal() {
             $('#frmPlan')[0].reset();
@@ -475,8 +486,32 @@
             }
         }
 
+        // Save buttons: busy while saving, so a double click sends only one request.
+        function setBusy($form, busy, text) {
+            var $btn = $form.find('button[type=submit]');
+            if (busy) {
+                $form.data('busy', true);
+                $btn.data('label', $btn.html()).prop('disabled', true)
+                    .html('<span class="spinner-border spinner-border-sm me-2"></span>' + (text || 'Saving...'));
+            } else {
+                $form.data('busy', false);
+                $btn.prop('disabled', false).html($btn.data('label') || $btn.html());
+            }
+        }
+
         $('#frmPlan').on('submit', async function(e) {
             e.preventDefault();
+            var $form = $(this);
+            if ($form.data('busy')) return;
+            setBusy($form, true);
+            try {
+                await savePlan();
+            } finally {
+                setBusy($form, false);
+            }
+        });
+
+        async function savePlan() {
 
             let isOther = $('#chkOtherActivity').is(':checked');
             let pincodeVal = $('#txtPincode').val().trim();
@@ -515,7 +550,7 @@
                 PlanLongitude: lng ? lng.toString() : ""
             };
 
-            $.ajax({
+            await $.ajax({
                 url: '/api/volunteer-plan/save',
                 type: 'POST',
                 contentType: 'application/json',
@@ -524,12 +559,15 @@
                     if (res.success) {
                         $('#planModal').modal('hide');
                         loadPlans();
-                        Swal.fire({ icon: 'success', title: 'Success', text: 'Visit plan scheduled successfully!', timer: 1500, showConfirmButton: false });
+                        Swal.fire({ icon: 'success', title: 'Success', text: res.duplicate ? res.message : 'Visit plan scheduled successfully!', timer: 1500, showConfirmButton: false });
                     } else {
                         Swal.fire({ icon: 'error', title: 'Error', text: res.message, confirmButtonColor: '#dc3545' });
                     }
+                },
+                error: function(xhr) {
+                    Swal.fire({ icon: 'error', title: 'Error', text: xhr.responseJSON?.message || 'Error while saving visit plan.', confirmButtonColor: '#dc3545' });
                 }
-            });
-        });
+            }).catch(function() { /* shown above */ });
+        }
     </script>
 }

@@ -829,7 +829,7 @@ namespace HemFoundation.Controllers.Api
         // ============================================================
         // AFFILIATE - DAY STATUS HELPERS (shared by my-summary and my-attendance)
         // ============================================================
-        private sealed class LeaveSpan
+        internal sealed class LeaveSpan
         {
             public long Id { get; set; }
             public DateTime FromDate { get; set; }
@@ -840,7 +840,7 @@ namespace HemFoundation.Controllers.Api
             public DateTime CreatedDate { get; set; }
         }
 
-        private sealed class DayCounts
+        internal sealed class DayCounts
         {
             public int ElapsedDays, Present, Leave, PendingLeave, Absent, Upcoming, UpcomingLeave;
             public List<object> Days { get; } = new();
@@ -848,7 +848,7 @@ namespace HemFoundation.Controllers.Api
 
         // Present = any punch that day. Approved leave counts only on days without a punch.
         // Today is not "Absent" until it is over; days after today are "Upcoming", never absent.
-        private static DayCounts CountDays(DateTime start, DateTime end, DateTime today, HashSet<DateTime> presentDates, List<LeaveSpan> leaves, bool withDays)
+        internal static DayCounts CountDays(DateTime start, DateTime end, DateTime today, HashSet<DateTime> presentDates, List<LeaveSpan> leaves, bool withDays)
         {
             var c = new DayCounts();
             for (var d = start; d <= end; d = d.AddDays(1))

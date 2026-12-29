@@ -48,41 +48,7 @@ namespace HemFoundation.Controllers.Api
                 page = Math.Max(1, page);
                 pageSize = Math.Clamp(pageSize, 10, 200);
 
-                // "isactive" is boolean on some databases and bit(1) on others. A bit column
-                // cannot be used directly as a WHERE condition, so the status filter compares
-                // its text form ('1' / 'true'), which works for both types.
-                var query = status == "active"
-                    ? _context.HfViewUsers.FromSqlRaw("SELECT * FROM public.hf_view_users WHERE isactive::text IN ('1', 'true')")
-                    : status == "inactive"
-                        ? _context.HfViewUsers.FromSqlRaw("SELECT * FROM public.hf_view_users WHERE isactive IS NULL OR isactive::text NOT IN ('1', 'true')")
-                        : _context.HfViewUsers.AsQueryable();
-                query = query.AsNoTracking();
-
-                if (!string.IsNullOrWhiteSpace(role))
-                {
-                    // UserRoles is a comma separated list; match a whole role name.
-                    string r = role.Trim();
-                    query = query.Where(u => u.UserRoles != null &&
-                        ("," + u.UserRoles.Replace(", ", ",") + ",").Contains("," + r + ","));
-                }
-
-                var today = DateTime.Today;
-                if (date == "today") query = query.Where(u => u.createddate >= today);
-                else if (date == "7days") query = query.Where(u => u.createddate >= today.AddDays(-6));
-                else if (date == "30days") query = query.Where(u => u.createddate >= today.AddDays(-29));
-
-                if (!string.IsNullOrWhiteSpace(search))
-                {
-                    string pattern = "%" + search.Trim()
-                        .Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
-
-                    query = query.Where(u =>
-                        EF.Functions.ILike((u.firstname ?? "") + " " + (u.lastname ?? ""), pattern, "\\") ||
-                        EF.Functions.ILike(u.username ?? "", pattern, "\\") ||
-                        EF.Functions.ILike(u.mobileno ?? "", pattern, "\\") ||
-                        EF.Functions.ILike(u.emailid ?? "", pattern, "\\") ||
-                        ("usr-" + u.userid.ToString()).Contains(search.Trim().ToLower()));
-                }
+                var query = FilteredUsers(role, status, date, search);
 
                 // Grouping (instead of WHERE isactive) also works when the column is bit(1).
                 var statusCounts = await query
@@ -173,6 +139,138 @@ namespace HemFoundation.Controllers.Api
                     error = ex.InnerException?.Message ?? ex.Message
                 });
             }
+        }
+
+        // Same filters as the user list (role, status, registered date, search).
+        private IQueryable<HfViewUser> FilteredUsers(string? role, string? status, string? date, string? search)
+        {
+                // "isactive" is boolean on some databases and bit(1) on others. A bit column
+                // cannot be used directly as a WHERE condition, so the status filter compares
+                // its text form ('1' / 'true'), which works for both types.
+                var query = status == "active"
+                    ? _context.HfViewUsers.FromSqlRaw("SELECT * FROM public.hf_view_users WHERE isactive::text IN ('1', 'true')")
+                    : status == "inactive"
+                        ? _context.HfViewUsers.FromSqlRaw("SELECT * FROM public.hf_view_users WHERE isactive IS NULL OR isactive::text NOT IN ('1', 'true')")
+                        : _context.HfViewUsers.AsQueryable();
+                query = query.AsNoTracking();
+
+                if (!string.IsNullOrWhiteSpace(role))
+                {
+                    // UserRoles is a comma separated list; match a whole role name.
+                    string r = role.Trim();
+                    query = query.Where(u => u.UserRoles != null &&
+                        ("," + u.UserRoles.Replace(", ", ",") + ",").Contains("," + r + ","));
+                }
+
+                var today = DateTime.Today;
+                if (date == "today") query = query.Where(u => u.createddate >= today);
+                else if (date == "7days") query = query.Where(u => u.createddate >= today.AddDays(-6));
+                else if (date == "30days") query = query.Where(u => u.createddate >= today.AddDays(-29));
+
+                if (!string.IsNullOrWhiteSpace(search))
+                {
+                    string pattern = "%" + search.Trim()
+                        .Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+
+                    query = query.Where(u =>
+                        EF.Functions.ILike((u.firstname ?? "") + " " + (u.lastname ?? ""), pattern, "\\") ||
+                        EF.Functions.ILike(u.username ?? "", pattern, "\\") ||
+                        EF.Functions.ILike(u.mobileno ?? "", pattern, "\\") ||
+                        EF.Functions.ILike(u.emailid ?? "", pattern, "\\") ||
+                        ("usr-" + u.userid.ToString()).Contains(search.Trim().ToLower()));
+                }
+
+            return query;
+        }
+
+        // =====================================================================
+        // Excel of the users ticked in the list. With nothing ticked: every user
+        // that matches the current filters. Admin panel accounts only.
+        // =====================================================================
+        public class UserExportRequest
+        {
+            public List<string>? Ids { get; set; }
+            public string? Role { get; set; }
+            public string? Status { get; set; }
+            public string? Date { get; set; }
+            public string? Search { get; set; }
+        }
+
+        [HttpPost("export")]
+        public async Task<IActionResult> ExportUsers([FromBody] UserExportRequest request)
+        {
+            if (!long.TryParse(HttpContext.Session.GetString("AdminId"), out long adminId) || adminId <= 0)
+                return Unauthorized(new { success = false, message = "Admin login required." });
+
+            request ??= new UserExportRequest();
+            var query = FilteredUsers(request.Role, request.Status, request.Date, request.Search);
+
+            var ids = (request.Ids ?? new()).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList();
+            if (ids.Count > 0)
+            {
+                var numericIds = ids.Select(x => long.TryParse(x, out var n) ? n : -1L).Where(n => n > 0).ToList();
+                query = query.Where(u => (u.aspnetuserid != null && ids.Contains(u.aspnetuserid)) ||
+                                         (u.aspnetuserid == null && numericIds.Contains(u.userid)));
+            }
+
+            var rows = await query
+                .OrderByDescending(x => x.createddate)
+                .ThenByDescending(x => x.userid)
+                .Take(100000)
+                .Select(u => new
+                {
+                    u.userid,
+                    u.username,
+                    Name = ((u.firstname ?? "") + " " + (u.lastname ?? "")).Trim(),
+                    u.emailid,
+                    u.mobileno,
+                    u.UserRoles,
+                    u.addressline1,
+                    u.pincode,
+                    u.createddate,
+                    u.isactive
+                })
+                .ToListAsync();
+
+            using var wb = new ClosedXML.Excel.XLWorkbook();
+            var ws = wb.Worksheets.Add("Users");
+            string[] headers = { "S.No.", "User Code", "Username", "Name", "Email", "Mobile", "Role", "Address", "PIN", "Registered", "Status" };
+            for (int c = 0; c < headers.Length; c++) ws.Cell(1, c + 1).Value = headers[c];
+
+            int r = 2;
+            foreach (var u in rows)
+            {
+                ws.Cell(r, 1).Value = r - 1;
+                ws.Cell(r, 2).Value = "USR-" + u.userid;
+                ws.Cell(r, 3).Value = u.username ?? "";
+                ws.Cell(r, 4).Value = u.Name;
+                ws.Cell(r, 5).Value = u.emailid ?? "";
+                ws.Cell(r, 6).SetValue(u.mobileno ?? "");
+                ws.Cell(r, 7).Value = string.IsNullOrWhiteSpace(u.UserRoles) ? "User" : u.UserRoles;
+                ws.Cell(r, 8).Value = u.addressline1 ?? "";
+                ws.Cell(r, 9).SetValue(u.pincode ?? "");
+                if (u.createddate.HasValue)
+                {
+                    ws.Cell(r, 10).Value = u.createddate.Value;
+                    ws.Cell(r, 10).Style.DateFormat.Format = "dd-MMM-yyyy hh:mm AM/PM";
+                }
+                ws.Cell(r, 11).Value = u.isactive ? "Active" : "Inactive";
+                r++;
+            }
+
+            var header = ws.Range(1, 1, 1, headers.Length);
+            header.Style.Font.Bold = true;
+            header.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.FromHtml("#E8F0FE");
+            ws.SheetView.FreezeRows(1);
+            if (rows.Count > 0) ws.Range(1, 1, r - 1, headers.Length).SetAutoFilter();
+            ws.Columns().AdjustToContents(1, Math.Min(r, 500));
+            foreach (var col in ws.ColumnsUsed()) if (col.Width > 60) col.Width = 60;
+
+            using var ms = new MemoryStream();
+            wb.SaveAs(ms);
+            return File(ms.ToArray(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"Users_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
         }
 
         public class RoleCountRow

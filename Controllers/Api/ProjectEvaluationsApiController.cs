@@ -376,15 +376,6 @@ namespace HemFoundation.Controllers.Api
                     .OrderBy(c => c)
                     .ToList();
 
-                // Re-uploads (hf_pbl_reupload): highlighted until evaluated after the latest re-upload.
-                var reuploads = await HemFoundation.Services.Pbl.PblReuploadLog.LatestAsync(_context.Database.GetDbConnection(), projectType);
-                (bool Is, string On, bool Needs) Reup(int id, ProjectEvaluation? ev)
-                {
-                    if (!reuploads.TryGetValue(id, out var r)) return (false, "", false);
-                    bool needs = ev == null || ev.EvaluatedDate < r.LastOn;
-                    return (true, r.LastOn.ToString("dd MMM yyyy, hh:mm tt"), needs);
-                }
-
                 if (projectType == "family-projects")
                 {
                     var rawData = await _context.Set<HfUploadAnubhuti>().AsNoTracking().Where(x => x != null).ToListAsync();
@@ -452,10 +443,7 @@ namespace HemFoundation.Controllers.Api
                             CreatedDate = f.IsCreatedDate?.ToString("yyyy-MM-dd") ?? "",
                             EvaluatedColor = eval?.StatusColor ?? "",
                             EvaluatedMarks = eval?.Marks ?? 0,
-                            IsEvaluated = eval != null,
-                            IsReuploaded = Reup(f.Id, eval).Is,
-                            ReuploadedOn = Reup(f.Id, eval).On,
-                            NeedsReEvaluation = Reup(f.Id, eval).Needs
+                            IsEvaluated = eval != null
                         };
                     }).AsQueryable();
 
@@ -464,10 +452,9 @@ namespace HemFoundation.Controllers.Api
 
                     if (evalStatus == "pending") query = query.Where(x => !x.IsEvaluated);
                     else if (evalStatus == "evaluated") query = query.Where(x => x.IsEvaluated);
-                    else if (evalStatus == "reuploaded") query = query.Where(x => x.NeedsReEvaluation);
                     if (color.Length > 0) query = query.Where(x => x.IsEvaluated && (x.EvaluatedColor ?? "").Trim().ToLower() == color);
 
-                    query = query.OrderByDescending(x => x.NeedsReEvaluation).ThenBy(x => x.CourseName).ThenBy(x => x.Standard);
+                    query = query.OrderBy(x => x.CourseName).ThenBy(x => x.Standard);
                     var totalRecords = query.Count();
                     var data = query.Skip(skip).Take(pageSize).ToList();
                     return Ok(new { success = true, totalRecords, data, statusColors });
@@ -539,10 +526,7 @@ namespace HemFoundation.Controllers.Api
                             CreatedDate = ind.IsCreatedDate?.ToString("yyyy-MM-dd") ?? "",
                             EvaluatedColor = eval?.StatusColor ?? "",
                             EvaluatedMarks = eval?.Marks ?? 0,
-                            IsEvaluated = eval != null,
-                            IsReuploaded = Reup(ind.Id, eval).Is,
-                            ReuploadedOn = Reup(ind.Id, eval).On,
-                            NeedsReEvaluation = Reup(ind.Id, eval).Needs
+                            IsEvaluated = eval != null
                         };
                     }).AsQueryable();
 
@@ -551,10 +535,9 @@ namespace HemFoundation.Controllers.Api
 
                     if (evalStatus == "pending") query = query.Where(x => !x.IsEvaluated);
                     else if (evalStatus == "evaluated") query = query.Where(x => x.IsEvaluated);
-                    else if (evalStatus == "reuploaded") query = query.Where(x => x.NeedsReEvaluation);
                     if (color.Length > 0) query = query.Where(x => x.IsEvaluated && (x.EvaluatedColor ?? "").Trim().ToLower() == color);
 
-                    query = query.OrderByDescending(x => x.NeedsReEvaluation).ThenBy(x => x.CourseName).ThenBy(x => x.Standard);
+                    query = query.OrderBy(x => x.CourseName).ThenBy(x => x.Standard);
                     var totalRecords = query.Count();
                     var data = query.Skip(skip).Take(pageSize).ToList();
                     return Ok(new { success = true, totalRecords, data, statusColors });
@@ -607,10 +590,7 @@ namespace HemFoundation.Controllers.Api
                             CreatedDate = g.CreatedDate?.ToString("yyyy-MM-dd") ?? "",
                             EvaluatedColor = eval?.StatusColor ?? "",
                             EvaluatedMarks = eval?.Marks ?? 0,
-                            IsEvaluated = eval != null,
-                            IsReuploaded = Reup(g.SubmissionID, eval).Is,
-                            ReuploadedOn = Reup(g.SubmissionID, eval).On,
-                            NeedsReEvaluation = Reup(g.SubmissionID, eval).Needs
+                            IsEvaluated = eval != null
                         };
                     }).AsQueryable();
 
@@ -619,10 +599,9 @@ namespace HemFoundation.Controllers.Api
 
                     if (evalStatus == "pending") query = query.Where(x => !x.IsEvaluated);
                     else if (evalStatus == "evaluated") query = query.Where(x => x.IsEvaluated);
-                    else if (evalStatus == "reuploaded") query = query.Where(x => x.NeedsReEvaluation);
                     if (color.Length > 0) query = query.Where(x => x.IsEvaluated && (x.EvaluatedColor ?? "").Trim().ToLower() == color);
 
-                    query = query.OrderByDescending(x => x.NeedsReEvaluation).ThenBy(x => x.CourseName).ThenBy(x => x.Standard);
+                    query = query.OrderBy(x => x.CourseName).ThenBy(x => x.Standard);
                     var totalRecords = query.Count();
                     var data = query.Skip(skip).Take(pageSize).ToList();
                     return Ok(new { success = true, totalRecords, data, statusColors });
