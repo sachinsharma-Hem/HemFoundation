@@ -134,24 +134,25 @@
 
         renderCourses();
         renderRecent(j.recent || []);
-        renderIndividual(j.individualProjects || []);
+        renderUploads(j.familyProjects || [], 'pdFam', 'pdFamSub', 'family', 'bi-house-heart');
+        renderUploads(j.individualProjects || [], 'pdInd', 'pdIndSub', 'individual', 'bi-file-earmark-richtext');
     }
 
-    // ------------------------------------------------------------ individual projects
-    function renderIndividual(list) {
+    // ------------------------------------------------------------ family and individual projects
+    function renderUploads(list, listId, subId, kind, icon) {
         var done = list.filter(function (x) { return x.evaluated; }).length;
-        $('pdIndSub').textContent = list.length ? list.length + ' uploaded · ' + done + ' checked by teacher' : '';
+        $(subId).textContent = list.length ? list.length + ' uploaded · ' + done + ' checked by teacher' : '';
         if (!list.length) {
-            $('pdInd').innerHTML = '<div class="pd-none"><i class="bi bi-cloud-arrow-up"></i> No individual project uploaded yet. Your child can upload one from the course page.</div>';
+            $(listId).innerHTML = '<div class="pd-none"><i class="bi bi-cloud-arrow-up"></i> No ' + kind + ' project uploaded yet. Your child can upload one from the course page.</div>';
             return;
         }
-        $('pdInd').innerHTML = list.map(function (x) {
+        $(listId).innerHTML = list.map(function (x) {
             var course = [x.mainCourse, x.courseName && x.courseName !== x.mainCourse ? x.courseName : ''].filter(Boolean).join(' · ');
             var evalHtml = x.evaluated
                 ? '<span class="pd-status is-done"><i class="bi bi-check2-circle"></i> Checked · ' + esc(x.marks) + ' marks</span>'
                 : '<span class="pd-status is-prog"><i class="bi bi-hourglass-split"></i> Waiting for review</span>';
             return '<article class="pd-ind-row">' +
-                '<span class="pd-ind-ic"><i class="bi bi-file-earmark-richtext"></i></span>' +
+                '<span class="pd-ind-ic"><i class="bi ' + icon + '"></i></span>' +
                 '<div class="pd-ind-main"><b>' + esc(x.title) + '</b>' +
                 '<small>' + esc(course || 'Value course') + (x.uploadedOn ? ' · uploaded ' + esc(date(x.uploadedOn)) : '') + '</small>' +
                 (x.remarks ? '<small class="pd-ind-rem"><i class="bi bi-chat-left-quote"></i> ' + esc(x.remarks) + '</small>' : '') +

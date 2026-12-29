@@ -154,6 +154,9 @@ namespace HemFoundation.Services.Parent
             public List<IndividualProjectRow> IndividualProjectList { get; set; } = new();
             public int IndividualProjects => IndividualProjectList.Count;
             public int IndividualEvaluated => IndividualProjectList.Count(x => x.Evaluated);
+            /// <summary>Family projects (Anubhuti) the child uploaded, from hf_uploadanubhuti.</summary>
+            public List<IndividualProjectRow> FamilyProjectList { get; set; } = new();
+            public int FamilyEvaluated => FamilyProjectList.Count(x => x.Evaluated);
             public int TotalCourses => Courses.Count;
             public int CoursesDone => Courses.Count(c => c.Status == "Completed");
             public int CoursesInProgress => Courses.Count(c => c.Status == "In progress");
@@ -163,7 +166,8 @@ namespace HemFoundation.Services.Parent
             public decimal MarksGained => Courses.Sum(c => c.Marks);
             public int Mcq => Courses.Sum(c => c.Mcq);
             public int Practical => Courses.Sum(c => c.Practical);
-            public int FamilyProjects => Courses.Sum(c => c.FamilyProject);
+            // Uploads count even when the activity log has no "Family PBL" row for this class.
+            public int FamilyProjects => Math.Max(Courses.Sum(c => c.FamilyProject), FamilyProjectList.Count);
             public int GroupProjects => Courses.Sum(c => c.GroupProject);
             public int Surveys => Courses.Sum(c => c.Survey);
             public int? ClassRank { get; set; }
@@ -431,6 +435,65 @@ namespace HemFoundation.Services.Parent
                 _logger.LogWarning(ex, "Parent: individual projects not available");
             }
 
+            // Family projects (Anubhuti) uploaded by the child: hf_uploadanubhuti.iscreatedby = student.
+            // Before, only "Family PBL" rows of the activity log for the current class were counted, so an
+            // uploaded family project often did not show.
+            var family = new List<IndividualProjectRow>();
+            try
+            {
+                family = (await c.QueryAsync<IndividualProjectRow>(@"
+                    SELECT f.id AS Id,
+                           coalesce(nullif(btrim(f.title), ''), nullif(btrim(f.coursename), ''), 'Family project') AS Title,
+                           btrim(f.coursename) AS CourseName, s.maincoursename AS MainCourse,
+                           f.iscreateddate AS UploadedOn, f.status AS Status, f.filename AS FileName, f.filelink AS FileLink
+                    FROM hf_uploadanubhuti f
+                    LEFT JOIN LATERAL (
+                        SELECT v.maincoursename FROM view_wj_syllabus v
+                        WHERE v.maincoursename IS NOT NULL
+                          AND (lower(btrim(v.maincoursename)) = lower(btrim(f.coursename))
+                               OR lower(btrim(v.coursename)) = lower(btrim(f.coursename))
+                               OR v.courseid = f.courseid)
+                        ORDER BY (lower(btrim(v.maincoursename)) = lower(btrim(f.coursename))) DESC,
+                                 (lower(btrim(v.coursename)) = lower(btrim(f.coursename))) DESC
+                        LIMIT 1
+                    ) s ON true
+                    WHERE f.iscreatedby = @studentId
+                    ORDER BY f.iscreateddate DESC NULLS LAST, f.id DESC", new { studentId })).ToList();
+
+                if (family.Count > 0)
+                {
+                    try
+                    {
+                        var evals = await c.QueryAsync<(int ProjectId, int Marks, string? Color, string? Remarks)>(@"
+                            SELECT DISTINCT ON (""ProjectID"") ""ProjectID"", ""Marks"", ""StatusColor"", ""Description""
+                            FROM ""ProjectEvaluations""
+                            WHERE ""ProjectType"" = 'family-projects' AND ""ProjectID"" = ANY(@ids)
+                            ORDER BY ""ProjectID"", ""EvaluationID"" DESC", new { ids = family.Select(x => x.Id).ToArray() });
+                        var byId = evals.ToDictionary(e => e.ProjectId);
+                        foreach (var x in family)
+                            if (byId.TryGetValue(x.Id, out var e)) { x.Marks = e.Marks; x.EvalColor = e.Color; x.Remarks = e.Remarks; }
+                    }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Parent: family project evaluations not available"); }
+                }
+
+                var uploadsPerCourse = new Dictionary<CourseRow, int>();
+                foreach (var x in family)
+                {
+                    x.FileLink = FileUrl(x.FileLink);
+                    if (string.IsNullOrEmpty(x.MainCourse) && x.CourseName != null && courseOf.TryGetValue(x.CourseName, out var m)) x.MainCourse = m;
+                    var row = (x.MainCourse == null ? null : courses.FirstOrDefault(r => r.CourseName.Equals(x.MainCourse, StringComparison.OrdinalIgnoreCase)))
+                              ?? (x.CourseName == null ? null : courses.FirstOrDefault(r => r.CourseName.Equals(x.CourseName, StringComparison.OrdinalIgnoreCase)));
+                    if (row != null) uploadsPerCourse[row] = uploadsPerCourse.GetValueOrDefault(row) + 1;
+                }
+                // The log and the uploads describe the same projects: take the larger count, never add them.
+                foreach (var kv in uploadsPerCourse)
+                    kv.Key.FamilyProject = Math.Max(kv.Key.FamilyProject, kv.Value);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Parent: family projects not available");
+            }
+
             foreach (var name in certs)
                 if (courseOf.TryGetValue(name, out var main))
                 {
@@ -444,6 +507,7 @@ namespace HemFoundation.Services.Parent
                 Courses = courses.OrderBy(x => x.Status == "Not started").ThenBy(x => x.CourseName).ToList(),
                 Recent = recent,
                 IndividualProjectList = individual,
+                FamilyProjectList = family,
                 Certificates = certs.Count
             };
 

@@ -31,6 +31,7 @@ namespace HemFoundation.Controllers.Api
         {
             var list = await _context.View_HF_Affiliate
                 .AsNoTracking()
+                .Where(x => _context.ActiveUserIds().Contains(x.InstituteID))   // inactive affiliates are not listed
                 //.Where(x => x.SchoolCount >= 5)   
                 .Select(x => new
                 {

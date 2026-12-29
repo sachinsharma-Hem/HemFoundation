@@ -153,6 +153,7 @@ namespace HemFoundation.Services.AttendanceMail
         {
             var affiliates = await _context.View_HF_Affiliate.AsNoTracking()
                 .Where(x => x.InstituteID > 0)
+                .Where(x => _context.ActiveUserIds().Contains(x.InstituteID))   // inactive affiliates are not listed
                 .Select(x => new { Id = (long)x.InstituteID, x.FirstName, x.LastName, x.SchoolCount })
                 .ToListAsync();
 

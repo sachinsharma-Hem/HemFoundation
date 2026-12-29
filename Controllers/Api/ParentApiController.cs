@@ -80,7 +80,7 @@ namespace HemFoundation.Controllers.Api
                 summary = new
                 {
                     d.TotalCourses, d.CoursesDone, d.CoursesInProgress, d.CoursesNotStarted, d.Certificates,
-                    d.TotalMarks, d.MarksGained, d.Mcq, d.Practical, d.FamilyProjects, d.IndividualProjects, d.IndividualEvaluated, d.GroupProjects, d.Surveys,
+                    d.TotalMarks, d.MarksGained, d.Mcq, d.Practical, d.FamilyProjects, d.FamilyEvaluated, d.IndividualProjects, d.IndividualEvaluated, d.GroupProjects, d.Surveys,
                     d.ClassRank, d.ClassSize, d.GeneratedAt
                 },
                 courses = d.Courses.Select(x => new
@@ -91,6 +91,11 @@ namespace HemFoundation.Controllers.Api
                 }),
                 recent = d.Recent,
                 individualProjects = d.IndividualProjectList.Select(x => new
+                {
+                    x.Id, x.Title, x.CourseName, x.MainCourse, x.UploadedOn, x.Status, x.FileName, x.FileLink,
+                    x.Evaluated, x.Marks, x.EvalColor, x.Remarks
+                }),
+                familyProjects = d.FamilyProjectList.Select(x => new
                 {
                     x.Id, x.Title, x.CourseName, x.MainCourse, x.UploadedOn, x.Status, x.FileName, x.FileLink,
                     x.Evaluated, x.Marks, x.EvalColor, x.Remarks
