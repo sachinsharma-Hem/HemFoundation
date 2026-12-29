@@ -95,10 +95,13 @@ namespace HemFoundation.Controllers.Api
 
         private NpgsqlConnection CreateConnection()
         {
+            // The configured connection string. Not GetDbConnection().ConnectionString:
+            // once EF has opened its connection (the admin check does), Npgsql drops the
+            // password from that string and a new connection fails with "No password has
+            // been provided".
             var connectionString =
-                _context.Database
-                    .GetDbConnection()
-                    .ConnectionString;
+                _context.Database.GetConnectionString()
+                ?? _context.Database.GetDbConnection().ConnectionString;
 
             return new NpgsqlConnection(connectionString);
         }
@@ -477,11 +480,12 @@ namespace HemFoundation.Controllers.Api
                         sql,
                         cmd =>
                         {
-                            cmd.Parameters.AddWithValue(
-                                "@schema",
-                                (object?)schema ??
-                                DBNull.Value
-                            );
+                            // typed as text: a bare NULL parameter cannot be used in "@schema IS NULL"
+                            cmd.Parameters.Add(
+                                new NpgsqlParameter("@schema", NpgsqlTypes.NpgsqlDbType.Text)
+                                {
+                                    Value = string.IsNullOrWhiteSpace(schema) ? DBNull.Value : schema
+                                });
                         }
                     );
 
@@ -550,11 +554,12 @@ namespace HemFoundation.Controllers.Api
                         sql,
                         cmd =>
                         {
-                            cmd.Parameters.AddWithValue(
-                                "@schema",
-                                (object?)schema ??
-                                DBNull.Value
-                            );
+                            // typed as text: a bare NULL parameter cannot be used in "@schema IS NULL"
+                            cmd.Parameters.Add(
+                                new NpgsqlParameter("@schema", NpgsqlTypes.NpgsqlDbType.Text)
+                                {
+                                    Value = string.IsNullOrWhiteSpace(schema) ? DBNull.Value : schema
+                                });
                         }
                     );
 
@@ -632,11 +637,12 @@ namespace HemFoundation.Controllers.Api
                         sql,
                         cmd =>
                         {
-                            cmd.Parameters.AddWithValue(
-                                "@schema",
-                                (object?)schema ??
-                                DBNull.Value
-                            );
+                            // typed as text: a bare NULL parameter cannot be used in "@schema IS NULL"
+                            cmd.Parameters.Add(
+                                new NpgsqlParameter("@schema", NpgsqlTypes.NpgsqlDbType.Text)
+                                {
+                                    Value = string.IsNullOrWhiteSpace(schema) ? DBNull.Value : schema
+                                });
                         }
                     );
 
@@ -712,11 +718,12 @@ namespace HemFoundation.Controllers.Api
                         sql,
                         cmd =>
                         {
-                            cmd.Parameters.AddWithValue(
-                                "@schema",
-                                (object?)schema ??
-                                DBNull.Value
-                            );
+                            // typed as text: a bare NULL parameter cannot be used in "@schema IS NULL"
+                            cmd.Parameters.Add(
+                                new NpgsqlParameter("@schema", NpgsqlTypes.NpgsqlDbType.Text)
+                                {
+                                    Value = string.IsNullOrWhiteSpace(schema) ? DBNull.Value : schema
+                                });
                         }
                     );
 
@@ -790,11 +797,12 @@ namespace HemFoundation.Controllers.Api
                         sql,
                         cmd =>
                         {
-                            cmd.Parameters.AddWithValue(
-                                "@schema",
-                                (object?)schema ??
-                                DBNull.Value
-                            );
+                            // typed as text: a bare NULL parameter cannot be used in "@schema IS NULL"
+                            cmd.Parameters.Add(
+                                new NpgsqlParameter("@schema", NpgsqlTypes.NpgsqlDbType.Text)
+                                {
+                                    Value = string.IsNullOrWhiteSpace(schema) ? DBNull.Value : schema
+                                });
                         }
                     );
 
@@ -878,11 +886,12 @@ namespace HemFoundation.Controllers.Api
                         sql,
                         cmd =>
                         {
-                            cmd.Parameters.AddWithValue(
-                                "@schema",
-                                (object?)schema ??
-                                DBNull.Value
-                            );
+                            // typed as text: a bare NULL parameter cannot be used in "@schema IS NULL"
+                            cmd.Parameters.Add(
+                                new NpgsqlParameter("@schema", NpgsqlTypes.NpgsqlDbType.Text)
+                                {
+                                    Value = string.IsNullOrWhiteSpace(schema) ? DBNull.Value : schema
+                                });
                         }
                     );
 

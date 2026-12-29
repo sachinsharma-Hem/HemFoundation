@@ -201,10 +201,10 @@
                 <button type="button"
                         class="btn btn-sm btn-outline-success rounded-2"
                         id="btnExportUsers"
-                        onclick="exportUsersExcel()"
-                        title="Ticked users, or every user matching the filters when none is ticked">
+                        onclick="exportUsersExcel('all')"
+                        title="Every user matching the filters above, from all pages">
                     <i class="bi bi-file-earmark-excel me-1"></i>
-                    <span id="btnExportUsersText">Export Excel (all filtered)</span>
+                    <span id="btnExportUsersText">Export all</span>
                 </button>
                 <button type="button"
                         class="btn btn-sm btn-outline-secondary rounded-2"
@@ -230,14 +230,23 @@
             <small class="text-muted">
                 <i class="bi bi-check2-square me-1"></i>
                 <span id="selectedUsersText">0 users selected</span>
+                <span class="ms-1">(ticks are kept when you change page)</span>
             </small>
 
             <div class="d-flex gap-2 flex-wrap">
             <button type="button"
+                    class="btn btn-sm btn-outline-secondary rounded-2"
+                    onclick="clearUserSelection()">
+                <i class="bi bi-x-lg me-1"></i>
+                Clear selection
+            </button>
+            <button type="button"
                     class="btn btn-sm btn-success rounded-2"
-                    onclick="exportUsersExcel()">
+                    id="btnExportSelected"
+                    onclick="exportUsersExcel('selected')"
+                    title="Ticked users from every page">
                 <i class="bi bi-file-earmark-excel me-1"></i>
-                Export Selected
+                <span id="btnExportSelectedText">Export Selected</span>
             </button>
             <button type="button"
                     class="btn btn-sm btn-danger rounded-2"
@@ -634,6 +643,8 @@
 
         let allMasterUsers = [];
         let filteredMasterUsers = [];
+        // Ticked users, kept while moving between pages (identity ids).
+        const umSelected = new Set();
         let currentPage = 1;
         const pageSize = 50;
         let availableRoles = [];
@@ -692,13 +703,19 @@
         let searchTimer = null;
 
         // Excel of the ticked users; with none ticked, every user matching the filters.
-        function exportUsersExcel() {
-            const ids = $('.user-checkbox:checked').map(function() { return $(this).val(); }).get();
-            const $btn = $('#btnExportUsers');
+        // mode "all": every user matching the filters (all pages). mode "selected": the ticked users, from any page.
+        function exportUsersExcel(mode) {
+            syncPageSelection();
+            const ids = mode === 'selected' ? Array.from(umSelected) : [];
+            if (mode === 'selected' && ids.length === 0) { alert('Please tick at least one user.'); return; }
+            if (mode !== 'selected' && (usersStats.total || 0) > 100000 &&
+                !confirm('Only the first 100,000 of ' + usersStats.total.toLocaleString() + ' users go in one file. Choose a role or another filter to export the rest. Continue?')) return;
+            const $btn = mode === 'selected' ? $('#btnExportSelected') : $('#btnExportUsers');
+            const $txt = mode === 'selected' ? $('#btnExportSelectedText') : $('#btnExportUsersText');
             if ($btn.data('busy')) return;
             $btn.data('busy', true).prop('disabled', true);
-            const oldText = $('#btnExportUsersText').text();
-            $('#btnExportUsersText').text('Preparing...');
+            const oldText = $txt.text();
+            $txt.text('Preparing...');
 
             fetch('/api/usermanagement/export', {
                 method: 'POST',
@@ -724,7 +741,7 @@
                 alert(err.message || 'Export failed.');
             }).finally(function() {
                 $btn.data('busy', false).prop('disabled', false);
-                $('#btnExportUsersText').text(oldText);
+                $txt.text(oldText);
             });
         }
 
@@ -773,7 +790,6 @@
                     renderRoleDistribution(res.roleCounts || {});
                     renderMasterTable();
                     updateDeleteButtonState();
-                    $('#selectAllUsers').prop('checked', false);
 
                 })
                 .fail(function(xhr) {
@@ -835,7 +851,7 @@
 
         function updateStatistics() {
 
-            const selected = $('.user-checkbox:checked').length;
+            const selected = umSelected.size;
 
             $('#statTotalUsers').text(usersStats.total);
             $('#statActiveUsers').text(usersStats.active);
@@ -1032,6 +1048,7 @@
                             <input type="checkbox"
                                    class="form-check-input user-checkbox shadow-none"
                                    value="${escapeHtml(u.identityId || '')}"
+                                   ${umSelected.has(String(u.identityId || '')) ? 'checked' : ''}
                                    onchange="updateDeleteButtonState()">
 
                         </td>
@@ -1332,9 +1349,25 @@
         // SELECTION & BATCH ACTIONS
         // =========================================================
 
+        // Copies the ticks of the rows on this page into umSelected.
+        function syncPageSelection() {
+            $('.user-checkbox').each(function() {
+                const id = String($(this).val() || '');
+                if (!id) return;
+                if (this.checked) umSelected.add(id); else umSelected.delete(id);
+            });
+        }
+
+        function clearUserSelection() {
+            umSelected.clear();
+            $('.user-checkbox').prop('checked', false);
+            updateDeleteButtonState();
+        }
+
         function updateDeleteButtonState() {
 
-            const selectedCount = $('.user-checkbox:checked').length;
+            syncPageSelection();
+            const selectedCount = umSelected.size;
             const batchBar = $('#batchActionsBar');
             const btn = $('#btnDeleteSelected');
 
@@ -1347,7 +1380,8 @@
             }
 
             $('#selectedUsersText').text(`${selectedCount} user${selectedCount !== 1 ? 's' : ''} selected`);
-            $('#btnExportUsersText').text(selectedCount > 0 ? `Export Excel (${selectedCount} selected)` : 'Export Excel (all filtered)');
+            $('#btnExportUsersText').text(`Export all (${(usersStats.total || 0).toLocaleString()})`);
+            $('#btnExportSelectedText').text(`Export Selected (${selectedCount})`);
 
             if (selectedCount > 0) {
                 btn.html(`<i class="bi bi-trash3-fill me-1"></i>Delete Selected (${selectedCount})`);
@@ -1357,7 +1391,7 @@
 
             // Update select all state
             const totalCheckboxes = $('.user-checkbox').length;
-            $('#selectAllUsers').prop('checked', totalCheckboxes > 0 && selectedCount === totalCheckboxes);
+            $('#selectAllUsers').prop('checked', totalCheckboxes > 0 && $('.user-checkbox:checked').length === totalCheckboxes);
 
             // Update statistics
             updateStatistics();
@@ -1444,10 +1478,8 @@
 
         function deleteSelectedUsers() {
 
-            const selectedIds = $('.user-checkbox:checked')
-                .map(function() { return $(this).val(); })
-                .get()
-                .filter(x => x && String(x).trim() !== '');
+            syncPageSelection();
+            const selectedIds = Array.from(umSelected).filter(x => x && String(x).trim() !== '');
 
             if (selectedIds.length === 0) {
                 showUserMessage('warning', 'No Users Selected', 'Please select at least one user.');
@@ -1489,6 +1521,7 @@
                         if (res.success) {
                             showUserMessage('success', 'Users Deactivated', res.message || `${selectedIds.length} user(s) deactivated successfully.`);
                             $('#selectAllUsers').prop('checked', false);
+                            umSelected.clear();
                             loadMasterUsers();
                         } else {
                             showUserMessage('error', 'Deactivation Failed', res.message || 'Unable to deactivate selected users.');
