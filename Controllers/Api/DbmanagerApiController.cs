@@ -28,13 +28,63 @@ namespace HemFoundation.Controllers.Api
         // AUTH CHECK
         // =========================================================
 
-        private bool IsAdminLoggedIn()
-        {
-            var isLoggedIn =
-                HttpContext.Session.GetString("IsAdminLoggedIn");
+        // Only admin panel accounts (Admins table, session "AdminId") may use the
+        // database manager. The "IsAdminLoggedIn" session flag alone is not enough:
+        // it is set for every portal login (school, teacher, student, affiliate...).
+        // Changing data (anything but SELECT / WITH / EXPLAIN / SHOW) needs a Super
+        // Admin or an account with the "Admin" role.
+        private sealed record DbAccess(long AdminId, string Who, bool CanWrite);
 
-            return !string.IsNullOrEmpty(isLoggedIn) &&
-                   isLoggedIn == "true";
+        private DbAccess? _access;
+        private bool _accessLoaded;
+
+        private async Task<DbAccess?> GetAccessAsync()
+        {
+            if (_accessLoaded) return _access;
+            _accessLoaded = true;
+
+            if (!long.TryParse(HttpContext.Session.GetString("AdminId"), out long adminId) || adminId <= 0)
+                return null;
+
+            var admin = await _context.Admins.AsNoTracking()
+                .Where(a => a.Id == adminId && a.IsActive && !a.IsDeleted)
+                .Select(a => new { a.IsSuperAdmin, a.Email, a.FirstName, a.LastName })
+                .FirstOrDefaultAsync();
+            if (admin == null) return null;
+
+            string? role = null;
+            try
+            {
+                await using var conn = CreateConnection();
+                await conn.OpenAsync();
+                await using var cmd = new NpgsqlCommand(@"SELECT ""RoleName"" FROM public.""Admins"" WHERE ""Id"" = @id", conn);
+                cmd.Parameters.AddWithValue("id", adminId);
+                role = (await cmd.ExecuteScalarAsync()) as string;
+            }
+            catch
+            {
+                // older database without the RoleName column: the account is "Admin"
+            }
+
+            bool canWrite = admin.IsSuperAdmin || string.IsNullOrWhiteSpace(role) ||
+                            role.Trim().Equals("Admin", StringComparison.OrdinalIgnoreCase);
+            string who = !string.IsNullOrWhiteSpace(admin.Email) ? admin.Email!
+                       : $"{admin.FirstName} {admin.LastName}".Trim();
+
+            _access = new DbAccess(adminId, who, canWrite);
+            return _access;
+        }
+
+        private async Task<bool> IsAdminLoggedInAsync() => await GetAccessAsync() != null;
+
+        /// <summary>Who is using the manager and whether they may change data.</summary>
+        [HttpGet("access")]
+        public async Task<IActionResult> GetAccess()
+        {
+            var access = await GetAccessAsync();
+            if (access == null)
+                return Unauthorized(new { success = false, message = "Admin login required." });
+            return Ok(new { success = true, who = access.Who, canWrite = access.CanWrite, maxRows = MaxResultRows });
         }
 
 
@@ -61,7 +111,7 @@ namespace HemFoundation.Controllers.Api
         [HttpGet("database-info")]
         public async Task<IActionResult> GetDatabaseInfo()
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
             {
                 return Unauthorized(new
                 {
@@ -164,7 +214,7 @@ namespace HemFoundation.Controllers.Api
         [HttpGet("overview")]
         public async Task<IActionResult> GetOverview()
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
             {
                 return Unauthorized(new
                 {
@@ -310,7 +360,7 @@ namespace HemFoundation.Controllers.Api
         [HttpGet("schemas")]
         public async Task<IActionResult> GetSchemas()
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
                 return Unauthorized();
 
             try
@@ -388,7 +438,7 @@ namespace HemFoundation.Controllers.Api
         public async Task<IActionResult> GetTables(
             [FromQuery] string? schema = null)
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
                 return Unauthorized();
 
             try
@@ -466,7 +516,7 @@ namespace HemFoundation.Controllers.Api
         public async Task<IActionResult> GetViews(
             [FromQuery] string? schema = null)
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
                 return Unauthorized();
 
             try
@@ -539,7 +589,7 @@ namespace HemFoundation.Controllers.Api
         public async Task<IActionResult> GetFunctions(
             [FromQuery] string? schema = null)
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
                 return Unauthorized();
 
             try
@@ -621,7 +671,7 @@ namespace HemFoundation.Controllers.Api
         public async Task<IActionResult> GetProcedures(
             [FromQuery] string? schema = null)
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
                 return Unauthorized();
 
             try
@@ -701,7 +751,7 @@ namespace HemFoundation.Controllers.Api
         public async Task<IActionResult> GetTriggers(
             [FromQuery] string? schema = null)
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
                 return Unauthorized();
 
             try
@@ -779,7 +829,7 @@ namespace HemFoundation.Controllers.Api
         public async Task<IActionResult> GetIndexes(
             [FromQuery] string? schema = null)
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
                 return Unauthorized();
 
             try
@@ -868,7 +918,7 @@ namespace HemFoundation.Controllers.Api
             [FromQuery] string schema,
             [FromQuery] string table)
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
                 return Unauthorized();
 
             if (!IsValidIdentifier(schema) ||
@@ -961,7 +1011,7 @@ namespace HemFoundation.Controllers.Api
             [FromQuery] string schema,
             [FromQuery] string table)
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
                 return Unauthorized();
 
             if (!IsValidIdentifier(schema) ||
@@ -1108,7 +1158,7 @@ namespace HemFoundation.Controllers.Api
             [FromQuery] int pageSize = 50,
             [FromQuery] string? search = null)
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
                 return Unauthorized();
 
             if (!IsValidIdentifier(schema) ||
@@ -1400,7 +1450,7 @@ namespace HemFoundation.Controllers.Api
             [FromQuery] string schema,
             [FromQuery] string name)
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
                 return Unauthorized();
 
             if (!IsValidIdentifier(schema) ||
@@ -1609,7 +1659,7 @@ namespace HemFoundation.Controllers.Api
         public async Task<IActionResult> ExecuteSql(
             [FromBody] SqlRequest request)
         {
-            if (!IsAdminLoggedIn())
+            if (!await IsAdminLoggedInAsync())
             {
                 return Unauthorized(new
                 {
@@ -1634,6 +1684,37 @@ namespace HemFoundation.Controllers.Api
 
             var sql = request.Sql.Trim();
 
+            var access = (await GetAccessAsync())!;
+
+            bool readOnlyStatement = Regex.IsMatch(
+                sql, @"^(SELECT|WITH|EXPLAIN|SHOW|VALUES|TABLE)\b", RegexOptions.IgnoreCase);
+
+            if (!readOnlyStatement)
+            {
+                if (!access.CanWrite)
+                {
+                    return StatusCode(403, new
+                    {
+                        success = false,
+                        type = "error",
+                        message = "Your role can only run SELECT queries. Ask a Super Admin to change data."
+                    });
+                }
+
+                var danger = DestructiveReason(sql);
+                if (danger != null && !request.Confirm)
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        type = "error",
+                        needsConfirm = true,
+                        message = danger + " Please confirm before running it."
+                    });
+                }
+            }
+
+            bool isWrite = false;
 
             try
             {
@@ -1665,14 +1746,24 @@ namespace HemFoundation.Controllers.Api
 
                 if (isSelectLike)
                 {
+                    // Read-only transaction: a SELECT that calls a function which
+                    // changes data, or a WITH ... DELETE, cannot change anything here.
+                    await using var readOnlyTx = await connection.BeginTransactionAsync();
+                    await using (var setReadOnly = new NpgsqlCommand("SET TRANSACTION READ ONLY", connection, readOnlyTx))
+                    {
+                        await setReadOnly.ExecuteNonQueryAsync();
+                    }
+
                     await using var selectCommand =
-                        new NpgsqlCommand(sql, connection)
+                        new NpgsqlCommand(sql, connection, readOnlyTx)
                         {
                             CommandTimeout = 120
                         };
 
-                    var (columns, rows) =
-                        await ReadAllAsync(selectCommand);
+                    var (columns, rows, truncated) =
+                        await ReadAllAsync(selectCommand, MaxResultRows);
+
+                    await readOnlyTx.RollbackAsync();
 
                     stopwatch.Stop();
 
@@ -1681,10 +1772,14 @@ namespace HemFoundation.Controllers.Api
                         success = true,
                         type = "result",
                         command,
-                        message = $"{command} executed successfully.",
+                        message = truncated
+                            ? $"{command} executed successfully. Showing the first {MaxResultRows:N0} rows; add LIMIT / WHERE for the rest."
+                            : $"{command} executed successfully.",
                         columns,
                         data = rows,
                         rowCount = rows.Count,
+                        truncated,
+                        maxRows = MaxResultRows,
                         executionTimeMs = stopwatch.ElapsedMilliseconds,
 
                         // kept for compatibility with older frontend builds
@@ -1703,10 +1798,14 @@ namespace HemFoundation.Controllers.Api
                         CommandTimeout = 120
                     };
 
+                isWrite = true;
+
                 var affectedRows =
                     await execCommand.ExecuteNonQueryAsync();
 
                 stopwatch.Stop();
+
+                await AuditAsync(access, sql, command, affectedRows, true, null, stopwatch.ElapsedMilliseconds);
 
 
                 // Work out which kind of object this touched (view,
@@ -1778,8 +1877,8 @@ namespace HemFoundation.Controllers.Api
                                     CommandTimeout = 30
                                 };
 
-                            var (vColumns, vRows) =
-                                await ReadAllAsync(verifyCommand);
+                            var (vColumns, vRows, _) =
+                                await ReadAllAsync(verifyCommand, MaxResultRows);
 
                             verification = new
                             {
@@ -1823,6 +1922,9 @@ namespace HemFoundation.Controllers.Api
                     "Database SQL execution failed."
                 );
 
+                if (isWrite || !readOnlyStatement)
+                    await AuditAsync(access, sql, Regex.Match(sql, @"^(\w+)").Value.ToUpperInvariant(), 0, false, ex.Message, stopwatch.ElapsedMilliseconds);
+
 
                 return StatusCode(500, new
                 {
@@ -1843,9 +1945,10 @@ namespace HemFoundation.Controllers.Api
         // =========================================================
 
         private static async Task<
-            (List<string> Columns, List<Dictionary<string, object?>> Rows)
-        > ReadAllAsync(NpgsqlCommand command)
+            (List<string> Columns, List<Dictionary<string, object?>> Rows, bool Truncated)
+        > ReadAllAsync(NpgsqlCommand command, int maxRows)
         {
+            bool truncated = false;
             var columns = new List<string>();
 
             var rows =
@@ -1864,6 +1967,12 @@ namespace HemFoundation.Controllers.Api
 
             while (await reader.ReadAsync())
             {
+                if (rows.Count >= maxRows)
+                {
+                    truncated = true;
+                    break;
+                }
+
                 var row =
                     new Dictionary<string, object?>(
                         StringComparer.OrdinalIgnoreCase
@@ -1881,7 +1990,7 @@ namespace HemFoundation.Controllers.Api
             }
 
 
-            return (columns, rows);
+            return (columns, rows, truncated);
         }
 
 
@@ -2057,6 +2166,167 @@ namespace HemFoundation.Controllers.Api
 
 
         // =========================================================
+        // SAFETY, AUDIT, LIVE ACTIVITY
+        // =========================================================
+
+        /// <summary>Most rows a query result sends to the browser.</summary>
+        private const int MaxResultRows = 5000;
+
+        /// <summary>Why a statement needs the admin's confirmation, or null.</summary>
+        private static string? DestructiveReason(string sql)
+        {
+            foreach (var part in sql.Split(';'))
+            {
+                var st = part.Trim();
+                if (st.Length == 0) continue;
+                if (Regex.IsMatch(st, @"^(DROP|TRUNCATE)\b", RegexOptions.IgnoreCase))
+                    return "DROP / TRUNCATE permanently removes objects or data.";
+                if (Regex.IsMatch(st, @"^DELETE\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(st, @"\bWHERE\b", RegexOptions.IgnoreCase))
+                    return "DELETE without WHERE removes every row of the table.";
+                if (Regex.IsMatch(st, @"^UPDATE\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(st, @"\bWHERE\b", RegexOptions.IgnoreCase))
+                    return "UPDATE without WHERE changes every row of the table.";
+                if (Regex.IsMatch(st, @"^ALTER\b.*\bDROP\b", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+                    return "ALTER ... DROP removes a column, constraint or other part of a table.";
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Writes a row to public.hf_dbmanager_audit (Data/Scripts/RunOnce_DbManagerAudit_2026_12_29.sql).
+        /// Never fails the request: without the table only the app log has it.
+        /// </summary>
+        private async Task AuditAsync(DbAccess access, string sql, string command, int affectedRows,
+                                      bool success, string? error, long durationMs)
+        {
+            _logger.LogInformation("DB manager: {Who} ran {Command} ({Rows} rows, success {Success})",
+                access.Who, command, affectedRows, success);
+            try
+            {
+                await using var conn = CreateConnection();
+                await conn.OpenAsync();
+                await using var cmd = new NpgsqlCommand(@"
+                    INSERT INTO public.hf_dbmanager_audit
+                        (admin_id, admin_name, command, sql_text, affected_rows, success, error, duration_ms, ip_address)
+                    VALUES (@aid, @who, @cmd, @sql, @rows, @ok, @err, @ms, @ip)", conn);
+                cmd.Parameters.AddWithValue("aid", access.AdminId);
+                cmd.Parameters.AddWithValue("who", access.Who);
+                cmd.Parameters.AddWithValue("cmd", command.Length > 60 ? command[..60] : command);
+                cmd.Parameters.AddWithValue("sql", sql.Length > 20000 ? sql[..20000] : sql);
+                cmd.Parameters.AddWithValue("rows", affectedRows);
+                cmd.Parameters.AddWithValue("ok", success);
+                cmd.Parameters.AddWithValue("err", (object?)error ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("ms", (int)Math.Min(durationMs, int.MaxValue));
+                cmd.Parameters.AddWithValue("ip", (object?)HttpContext.Connection.RemoteIpAddress?.ToString() ?? DBNull.Value);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            catch (PostgresException ex) when (ex.SqlState == "42P01")
+            {
+                // audit table not created yet
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "DB manager: audit row not written");
+            }
+        }
+
+        /// <summary>Changes made through the SQL console (newest first).</summary>
+        [HttpGet("audit")]
+        public async Task<IActionResult> GetAudit([FromQuery] string? search = null, [FromQuery] int take = 200)
+        {
+            if (!await IsAdminLoggedInAsync())
+                return Unauthorized(new { success = false, message = "Admin login required." });
+
+            take = Math.Clamp(take, 1, 1000);
+            try
+            {
+                await using var conn = CreateConnection();
+                await conn.OpenAsync();
+                await using var cmd = new NpgsqlCommand(@"
+                    SELECT id, to_char(executed_at, 'YYYY-MM-DD HH24:MI:SS') AS executed_at, admin_name, command,
+                           sql_text, affected_rows, success, error, duration_ms
+                    FROM public.hf_dbmanager_audit
+                    WHERE @q = '' OR sql_text ILIKE '%' || @q || '%' OR admin_name ILIKE '%' || @q || '%'
+                          OR command ILIKE '%' || @q || '%'
+                    ORDER BY id DESC
+                    LIMIT @take", conn);
+                cmd.Parameters.AddWithValue("q", (search ?? "").Trim());
+                cmd.Parameters.AddWithValue("take", take);
+                var (columns, rows, _) = await ReadAllAsync(cmd, take);
+                return Ok(new { success = true, columns, data = rows });
+            }
+            catch (PostgresException ex) when (ex.SqlState == "42P01")
+            {
+                return Ok(new
+                {
+                    success = true,
+                    missingTable = true,
+                    data = Array.Empty<object>(),
+                    message = "Run Data/Scripts/RunOnce_DbManagerAudit_2026_12_29.sql to keep a history of changes."
+                });
+            }
+        }
+
+        /// <summary>Queries running on this database right now.</summary>
+        [HttpGet("activity")]
+        public async Task<IActionResult> GetActivity()
+        {
+            if (!await IsAdminLoggedInAsync())
+                return Unauthorized(new { success = false, message = "Admin login required." });
+
+            await using var conn = CreateConnection();
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(@"
+                SELECT pid,
+                       usename AS user_name,
+                       application_name,
+                       client_addr::text AS client,
+                       state,
+                       wait_event_type,
+                       wait_event,
+                       to_char(query_start, 'YYYY-MM-DD HH24:MI:SS') AS started,
+                       ROUND(EXTRACT(EPOCH FROM (now() - query_start))::numeric, 1) AS running_seconds,
+                       LEFT(query, 600) AS query
+                FROM pg_stat_activity
+                WHERE datname = current_database()
+                  AND pid <> pg_backend_pid()
+                  AND backend_type = 'client backend'
+                ORDER BY (state = 'active') DESC, query_start NULLS LAST", conn);
+            var (columns, rows, _) = await ReadAllAsync(cmd, 500);
+
+            await using var sizeCmd = new NpgsqlCommand(@"
+                SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size,
+                       (SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()) AS connections,
+                       (SELECT setting::int FROM pg_settings WHERE name = 'max_connections') AS max_connections", conn);
+            var (_, summary, _) = await ReadAllAsync(sizeCmd, 1);
+
+            return Ok(new { success = true, columns, data = rows, summary = summary.FirstOrDefault() });
+        }
+
+        /// <summary>Stops one running query on this database (pg_cancel_backend).</summary>
+        [HttpPost("activity/{pid:int}/cancel")]
+        public async Task<IActionResult> CancelQuery(int pid)
+        {
+            var access = await GetAccessAsync();
+            if (access == null)
+                return Unauthorized(new { success = false, message = "Admin login required." });
+            if (!access.CanWrite)
+                return StatusCode(403, new { success = false, message = "Only a Super Admin or Admin can stop queries." });
+
+            await using var conn = CreateConnection();
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(@"
+                SELECT pg_cancel_backend(pid) FROM pg_stat_activity
+                WHERE pid = @pid AND datname = current_database() AND pid <> pg_backend_pid()", conn);
+            cmd.Parameters.AddWithValue("pid", pid);
+            var result = await cmd.ExecuteScalarAsync();
+            bool ok = result is bool b && b;
+
+            await AuditAsync(access, $"SELECT pg_cancel_backend({pid});", "CANCEL", 0, ok, ok ? null : "query not found or already finished", 0);
+            return Ok(new { success = ok, message = ok ? "The query was asked to stop." : "That query is not running any more." });
+        }
+
+
+        // =========================================================
         // HELPER - IDENTIFIER VALIDATION
         // =========================================================
 
@@ -2106,5 +2376,8 @@ namespace HemFoundation.Controllers.Api
     public class SqlRequest
     {
         public string Sql { get; set; } = string.Empty;
+
+        /// <summary>The admin confirmed a destructive statement (DROP, TRUNCATE, DELETE/UPDATE without WHERE...).</summary>
+        public bool Confirm { get; set; }
     }
 }

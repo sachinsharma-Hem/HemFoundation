@@ -9,6 +9,7 @@
 --   Part 3  Value certificate: new / old pattern setting
 --   Part 4  Hide the Congratulations and Inventory menus (moved to their
 --           own portals) - only IsActive = false, nothing deleted
+--   Part 5  Database Manager audit log (hf_dbmanager_audit)
 --
 -- Safe to run again: every part checks first. No table is dropped or
 -- truncated and no rows are deleted. (Part 0 replaces only the VIEW
@@ -341,6 +342,38 @@ WHERE lower(coalesce("RouteUrl", '')) LIKE '/congratulations%'
 COMMIT;
 
 -- =====================================================================
+-- Part 5: Database Manager audit log
+-- (from RunOnce_DbManagerAudit_2026_12_29.sql)
+-- =====================================================================
+-- Database Manager (admin): history of every change made from the SQL console.
+-- Run once. Safe to run again. Nothing existing is changed or deleted.
+-- Without this table the console still works; changes are only in the app log.
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.hf_dbmanager_audit (
+    id             bigserial PRIMARY KEY,
+    executed_at    timestamp    NOT NULL DEFAULT now(),
+    admin_id       bigint,
+    admin_name     varchar(200),
+    command        varchar(60),
+    sql_text       text         NOT NULL,
+    affected_rows  integer      NOT NULL DEFAULT 0,
+    success        boolean      NOT NULL DEFAULT true,
+    error          text,
+    duration_ms    integer,
+    ip_address     varchar(64)
+);
+
+CREATE INDEX IF NOT EXISTS ix_hf_dbmanager_audit_executed_at
+    ON public.hf_dbmanager_audit (executed_at DESC);
+
+SELECT 'hf_dbmanager_audit' AS check_item,
+       CASE WHEN to_regclass('public.hf_dbmanager_audit') IS NOT NULL THEN 'OK' ELSE 'MISSING' END AS status;
+
+COMMIT;
+
+-- =====================================================================
 -- Checks: every row should say OK
 -- =====================================================================
 SELECT 'hf_view_users has UserType' AS item,
@@ -349,4 +382,5 @@ UNION ALL SELECT 'report function (3 parameters)',
        CASE WHEN EXISTS (SELECT 1 FROM pg_proc WHERE proname='hf_sp_getaffiliatewiseindividualproject' AND pronargs=3) THEN 'OK' ELSE 'MISSING' END
 UNION ALL SELECT 'hemsampark_read', CASE WHEN to_regclass('public.hemsampark_read') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
 UNION ALL SELECT 'hemsampark_feedback', CASE WHEN to_regclass('public.hemsampark_feedback') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
-UNION ALL SELECT 'hf_certificate_pattern', CASE WHEN to_regclass('public.hf_certificate_pattern') IS NOT NULL THEN 'OK' ELSE 'MISSING' END;
+UNION ALL SELECT 'hf_certificate_pattern', CASE WHEN to_regclass('public.hf_certificate_pattern') IS NOT NULL THEN 'OK' ELSE 'MISSING' END
+UNION ALL SELECT 'hf_dbmanager_audit', CASE WHEN to_regclass('public.hf_dbmanager_audit') IS NOT NULL THEN 'OK' ELSE 'MISSING' END;
