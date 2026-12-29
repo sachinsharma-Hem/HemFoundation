@@ -399,7 +399,7 @@
         var q = $('rcSearch').value.trim().toLowerCase();
         var list = rcStudents.filter(function (s) { return !q || (s.name || '').toLowerCase().indexOf(q) >= 0 || String(s.rollNo || '').toLowerCase() === q; });
         $('rcList').innerHTML = list.length ? list.map(function (s) {
-            return '<a class="acad-student" href="/Academic/Scorecard/' + s.studentId + Q + '" target="_blank" rel="noopener">' +
+            return '<a class="acad-student" href="/Learn/PrintStudentScorecard?id=' + s.studentId + Q + '" target="_blank" rel="noopener">' +
                 '<span class="acad-avatar">' + esc((s.name || '?').split(/\s+/).map(function (w) { return w[0]; }).slice(0, 2).join('').toUpperCase()) + '</span>' +
                 '<span class="grow"><b>' + esc(s.name || 'Student ' + s.studentId) + '</b><small>Roll ' + esc(s.rollNo || '—') + (s.division ? ' · Div ' + esc(s.division) : '') + '</small></span>' +
                 '<span class="go"><i class="bi bi-file-earmark-text"></i> Report card</span></a>';

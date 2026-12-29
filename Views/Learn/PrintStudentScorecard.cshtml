@@ -1,316 +1,1247 @@
 ﻿@model HemFoundation.DTOs.PrintableScorecardViewModel
 @{
     Layout = null;
-    string url = (ViewBag.DefaultURL as string) ?? string.Empty;
+
+    string previousUrl = (ViewBag.PreviousURL as string) ?? string.Empty;
+    string defaultUrl = (ViewBag.DefaultURL as string) ?? Url.Action("Index", "Home") ?? "/";
+    string initialReturnUrl = !string.IsNullOrWhiteSpace(previousUrl) ? previousUrl : defaultUrl;
+
+    string studentName = string.IsNullOrWhiteSpace(Model?.StudentName) ? "—" : Model.StudentName.Trim();
+    string standard = string.IsNullOrWhiteSpace(Model?.Standard) ? "—" : Model.Standard.Trim();
+    string academicYear = string.IsNullOrWhiteSpace(Model?.AcademicYear) ? "—" : Model.AcademicYear.Trim();
+    string instituteName = string.IsNullOrWhiteSpace(Model?.InstituteName) ? "—" : Model.InstituteName.Trim();
+
+    var valueScores = Model?.ValueScores ?? new List<HemFoundation.DTOs.ValueCourseScoreLine>();
+    var academicScores = Model?.AcademicScores ?? new List<HemFoundation.DTOs.AcademicScoreLine>();
+
+    bool hasSchoolLogo = !string.IsNullOrWhiteSpace(Model?.SchoolLogoUrl) && Model.SchoolLogoUrl.Trim() != "-";
+    string initials = string.IsNullOrWhiteSpace(Model?.InstituteName)
+        ? "HF"
+        : string.Concat(Model.InstituteName
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2)
+            .Select(w => char.ToUpperInvariant(w[0])));
+    if (string.IsNullOrEmpty(initials))
+    {
+        initials = "HF";
+    }
+
+    decimal? valuePct = valueScores.Count == 0
+        ? null
+        : Math.Round(valueScores.Sum(v => v.GrandTotal) * 100m / (valueScores.Count * 100m), 1);
+
+    decimal totalAcademicMax = academicScores.Sum(a => a.MaxMarks);
+    decimal totalAcademicObtained = academicScores.Sum(a => a.MarksObtained);
+    decimal? academicPct = totalAcademicMax <= 0
+        ? null
+        : Math.Round(totalAcademicObtained * 100m / totalAcademicMax, 1);
+
+    int passedCount = academicScores.Count(a => string.Equals(a.Status?.Trim(), "Pass", StringComparison.OrdinalIgnoreCase));
+    string logoAssetUrl = Url.Content("~/images/logo/logo.png");
+    string Fmt(decimal val) => val.ToString("0.##");
 }
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Holistic Statement of Marks - @Model.StudentName</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Holistic Statement of Marks - @studentName</title>
 
-    <!-- Add this before the </body> tag -->
-    <!-- Add this before the </body> tag -->
-    @*<link href="~/Content/bootstrap-5.1.3-dist/bootstrap-5.1.3-dist/css/bootstrap.min.css" rel="stylesheet" />*@
-    <link href="~/Boostrap/bootstrap.min.css" rel="stylesheet" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
+
     <style>
-            body {
-                background-color: #FFF;
-                font-family: 'Arial', sans-serif;
-                color: #333;
+        :root {
+            --purple: #4B2E83;
+            --purple-mid: #6A41B5;
+            --pink: #E51E86;
+            --blue: #00A8E8;
+            --ink: #1E1B38;
+            --muted: #64607D;
+            --line: #E3DDF0;
+            --soft: #F6F3FC;
+            --soft-card: #FAF8FE;
+            --ok: #138A4B;
+            --ok-bg: #E3F5EA;
+            --warn: #B45309;
+            --warn-bg: #FEF3DB;
+            --bad: #C62D4A;
+            --bad-bg: #FEECEE;
+            --slate: #475569;
+            --slate-bg: #EEF2F6;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: #ECE8F5;
+            color: var(--ink);
+            font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            font-size: 13px;
+            line-height: 1.45;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* --- Sticky Screen Toolbar --- */
+        .toolbar {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            background: rgba(236, 232, 245, 0.92);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(75, 46, 131, 0.12);
+            padding: 12px 16px;
+        }
+
+        .toolbar-inner {
+            max-width: 210mm;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .toolbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .a4-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--purple);
+            background: #FFFFFF;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            padding: 6px 12px;
+        }
+
+        .btn-action {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            border-radius: 999px;
+            padding: 9px 18px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+            min-height: 40px;
+            white-space: nowrap;
+        }
+
+        .btn-return {
+            background: #FFFFFF;
+            color: var(--ink);
+            border-color: var(--line);
+            box-shadow: 0 2px 8px rgba(30, 27, 56, 0.06);
+        }
+
+        .btn-return:hover {
+            background: var(--soft);
+            border-color: var(--purple-mid);
+            color: var(--purple);
+            transform: translateY(-1px);
+        }
+
+        .btn-print {
+            background: linear-gradient(135deg, var(--purple) 0%, var(--purple-mid) 100%);
+            color: #FFFFFF;
+            box-shadow: 0 6px 16px rgba(75, 46, 131, 0.28);
+        }
+
+        .btn-print:hover {
+            background: linear-gradient(135deg, #5a389b 0%, #784dc7 100%);
+            transform: translateY(-1px);
+            box-shadow: 0 8px 20px rgba(75, 46, 131, 0.35);
+        }
+
+        /* --- A4 Paper Sheet --- */
+        .page-stage {
+            padding: 20px 12px 40px;
+        }
+
+        .scorecard-sheet {
+            width: 210mm;
+            min-height: 297mm;
+            margin: 0 auto;
+            background: #FFFFFF;
+            padding: 12mm 13mm 11mm;
+            position: relative;
+            border-radius: 10px;
+            border: 1px solid var(--line);
+            box-shadow: 0 18px 46px rgba(30, 27, 56, 0.14), 0 2px 10px rgba(75, 46, 131, 0.07);
+            overflow: hidden;
+        }
+
+        /* Subtle Centered Watermark */
+        .scorecard-sheet::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-image: url('@logoAssetUrl');
+            background-repeat: no-repeat;
+            background-position: center 56%;
+            background-size: 62%;
+            opacity: 0.045;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .scorecard-sheet > * {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Top Decorative Brand Ribbon */
+        .top-ribbon {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 6px;
+            background: linear-gradient(90deg, var(--purple) 0%, var(--purple-mid) 45%, var(--pink) 78%, var(--blue) 100%);
+            z-index: 2;
+        }
+
+        /* --- Header --- */
+        .sheet-header {
+            display: grid;
+            grid-template-columns: 96px 1fr 96px;
+            align-items: center;
+            gap: 14px;
+            padding-top: 4px;
+            padding-bottom: 14px;
+            border-bottom: 2px solid var(--purple);
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+        }
+
+        .brand-logo {
+            max-height: 54px;
+            max-width: 96px;
+            width: auto;
+            object-fit: contain;
+        }
+
+        .header-center {
+            text-align: center;
+        }
+
+        .org-kicker {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            color: var(--pink);
+            margin-bottom: 2px;
+        }
+
+        .header-center h1 {
+            margin: 0;
+            font-size: 21px;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            color: var(--purple);
+            line-height: 1.15;
+        }
+
+        .doc-subtitle {
+            margin: 3px 0 0;
+            font-size: 11.5px;
+            font-weight: 500;
+            color: var(--muted);
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+        }
+
+        .school-logo {
+            width: 56px;
+            height: 56px;
+            border-radius: 12px;
+            object-fit: cover;
+            border: 1.5px solid var(--line);
+            background: #FFFFFF;
+            padding: 2px;
+        }
+
+        .school-monogram {
+            width: 56px;
+            height: 56px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--soft) 0%, #EBE3FA 100%);
+            border: 1.5px solid var(--line);
+            color: var(--purple);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+        }
+
+        /* --- Metadata Panel --- */
+        .meta-card {
+            margin-top: 14px;
+            padding: 12px 14px;
+            background: var(--soft-card);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px 14px;
+        }
+
+        .meta-item {
+            min-width: 0;
+        }
+
+        .meta-span-2 {
+            grid-column: span 2;
+        }
+
+        .meta-span-4 {
+            grid-column: 1 / -1;
+            padding-top: 8px;
+            border-top: 1px dashed var(--line);
+        }
+
+        .meta-label {
+            display: block;
+            font-size: 9.5px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            color: var(--muted);
+            margin-bottom: 2px;
+        }
+
+        .meta-value {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--ink);
+            overflow-wrap: anywhere;
+        }
+
+        /* --- Summary KPI Strip --- */
+        .kpi-grid {
+            margin-top: 10px;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .kpi-card {
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 9px 12px;
+            background: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .kpi-info span {
+            display: block;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--ink);
+        }
+
+        .kpi-info small {
+            display: block;
+            font-size: 10px;
+            color: var(--muted);
+        }
+
+        .kpi-metric {
+            font-size: 16.5px;
+            font-weight: 700;
+            color: var(--purple);
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .completion-banner {
+            text-align: center;
+            margin: 12px 0 4px;
+            font-size: 11.5px;
+            font-weight: 500;
+            color: var(--muted);
+        }
+
+        /* --- Section Headings --- */
+        .section-heading {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 14px 0 8px;
+            padding: 7px 11px;
+            background: var(--soft);
+            border-left: 4px solid var(--purple);
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--purple);
+        }
+
+        .section-heading i {
+            font-size: 14px;
+            color: var(--pink);
+        }
+
+        /* --- Tables --- */
+        .table-wrap {
+            width: 100%;
+        }
+
+        .score-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            background: transparent;
+        }
+
+        .score-table thead th {
+            background: var(--purple);
+            color: #FFFFFF;
+            font-weight: 600;
+            font-size: 11px;
+            padding: 7.5px 9px;
+            text-align: center;
+            border: 1px solid var(--purple);
+            white-space: nowrap;
+        }
+
+        .score-table thead th:first-child {
+            text-align: left;
+            border-top-left-radius: 6px;
+        }
+
+        .score-table thead th:last-child {
+            border-top-right-radius: 6px;
+        }
+
+        .score-table tbody td {
+            padding: 7px 9px;
+            text-align: center;
+            vertical-align: middle;
+            border-bottom: 1px solid var(--line);
+            font-variant-numeric: tabular-nums;
+            background: transparent;
+        }
+
+        .score-table tbody tr:nth-child(even) td {
+            background: rgba(246, 243, 252, 0.45);
+        }
+
+        .score-table tbody td.primary-cell {
+            text-align: left;
+            font-weight: 600;
+            color: var(--ink);
+            white-space: normal;
+        }
+
+        .score-table tbody td.empty-cell {
+            text-align: center;
+            color: var(--muted);
+            padding: 14px 10px;
+            font-style: italic;
+        }
+
+        .total-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 700;
+            color: var(--purple);
+        }
+
+        .mini-meter {
+            display: inline-block;
+            width: 48px;
+            height: 6px;
+            background: #EAE4F6;
+            border-radius: 999px;
+            overflow: hidden;
+            vertical-align: middle;
+        }
+
+        .mini-meter-fill {
+            display: block;
+            height: 100%;
+            background: linear-gradient(90deg, var(--purple-mid), var(--pink));
+            border-radius: 999px;
+        }
+
+        .status-pill {
+            display: inline-block;
+            padding: 2.5px 9px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        .status-pass {
+            background: var(--ok-bg);
+            color: var(--ok);
+        }
+
+        .status-needs {
+            background: var(--warn-bg);
+            color: var(--warn);
+        }
+
+        .status-absent {
+            background: var(--slate-bg);
+            color: var(--slate);
+        }
+
+        .status-remedial {
+            background: var(--bad-bg);
+            color: var(--bad);
+        }
+
+        /* --- Signatures & Footer --- */
+        .signatures-area {
+            margin-top: 34px;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 48px;
+            padding: 0 12px;
+        }
+
+        .signature-box {
+            text-align: center;
+            padding-top: 26px;
+        }
+
+        .signature-line {
+            border-top: 1.5px solid #595572;
+            padding-top: 6px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--muted);
+        }
+
+        .sheet-footer {
+            margin-top: 16px;
+            padding-top: 8px;
+            border-top: 1px dashed var(--line);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 10px;
+            color: var(--muted);
+        }
+
+        /* --- Tablet Responsive (Screen Only) --- */
+        @@media screen and (max-width: 840px) {
+            .page-stage {
+                padding: 14px 10px 28px;
             }
 
-            .scorecard-container {
-                border: 2px solid #333;
-                padding: 40px;
-                margin: 20px auto;
-                max-width: 1100px;
-                background-color: #FFF;
-                position: relative;
-                z-index: 1;
+            .scorecard-sheet {
+                width: 100%;
+                max-width: 210mm;
+                min-height: auto;
+                padding: 22px 18px 18px;
+                border-radius: 12px;
             }
 
-                /* --- WATERMARK BACKGROUND LAYER SETUP --- */
-                .scorecard-container::before {
-                    content: "";
-                    position: absolute;
-                    top: 0;
-                    left: 0;
-                    right: 0;
-                    bottom: 0;
-                    /* Pointing to your official HEM logo asset path */
-                    background-image: url('https://www.hemvirtues.com/images/logo/logo.png');
-                    background-repeat: no-repeat;
-                    background-position: center 55%;
-                    background-size: 450px; /* Size of the center background watermark */
-                    opacity: 0.05; /* Keeps thumbnail subtle so data remains legible */
-                    z-index: -1; /* Pushes the image strictly behind text and tables */
-                }
-
-            .scorecard-header {
-                border-bottom: 2px solid #1e3c72;
-                padding-bottom: 25px;
-                margin-bottom: 30px;
+            .sheet-header {
+                grid-template-columns: 76px 1fr 76px;
+                gap: 10px;
             }
 
-            .logo-left {
-                max-height: 80px;
-                float: none;
+            .brand-logo {
+                max-height: 44px;
+                max-width: 76px;
             }
 
-            .logo-right {
-                max-height: 80px;
-                float: none;
-                font-style: italic;
-                color: #999;
+            .school-logo,
+            .school-monogram {
+                width: 48px;
+                height: 48px;
+                font-size: 16px;
             }
 
-            .center-title {
+            .header-center h1 {
+                font-size: 18px;
+            }
+
+            .meta-card {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .meta-span-2 {
+                grid-column: span 2;
+            }
+
+            .meta-span-4 {
+                grid-column: 1 / -1;
+            }
+
+            .signatures-area {
+                gap: 28px;
+                padding: 0 4px;
+            }
+        }
+
+        /* --- Mobile Responsive (Screen Only) --- */
+        @@media screen and (max-width: 600px) {
+            .toolbar {
+                padding: 10px 12px;
+            }
+
+            .toolbar-inner {
+                justify-content: stretch;
+            }
+
+            .a4-pill {
+                display: none;
+            }
+
+            .toolbar-actions {
+                width: 100%;
+            }
+
+            .btn-action {
+                flex: 1 1 auto;
+                padding: 9px 14px;
+                font-size: 12.5px;
+            }
+
+            .page-stage {
+                padding: 10px 8px 24px;
+            }
+
+            .scorecard-sheet {
+                padding: 18px 14px 16px;
+            }
+
+            .scorecard-sheet::before {
+                background-size: 85%;
+            }
+
+            .sheet-header {
+                grid-template-columns: 1fr 1fr;
+                row-gap: 10px;
+                padding-bottom: 12px;
+            }
+
+            .header-left {
+                grid-column: 1;
+                grid-row: 1;
+            }
+
+            .header-right {
+                grid-column: 2;
+                grid-row: 1;
+            }
+
+            .header-center {
+                grid-column: 1 / -1;
+                grid-row: 2;
+            }
+
+            .header-center h1 {
+                font-size: 17px;
+            }
+
+            .doc-subtitle {
+                font-size: 11px;
+            }
+
+            .meta-card {
+                grid-template-columns: 1fr;
+                gap: 8px;
+                padding: 12px;
+            }
+
+            .meta-span-2,
+            .meta-span-4 {
+                grid-column: auto;
+            }
+
+            .meta-span-4 {
+                padding-top: 8px;
+            }
+
+            .kpi-grid {
+                grid-template-columns: 1fr;
+                gap: 8px;
+            }
+
+            /* Convert tables into clean mobile cards */
+            .score-table,
+            .score-table tbody,
+            .score-table tr,
+            .score-table td {
+                display: block;
+                width: 100%;
+            }
+
+            .score-table thead {
+                display: none;
+            }
+
+            .score-table tbody tr {
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                padding: 8px 12px;
+                margin-bottom: 10px;
+                background: #FFFFFF;
+                box-shadow: 0 2px 6px rgba(30, 27, 56, 0.04);
+            }
+
+            .score-table tbody tr:last-child {
+                margin-bottom: 0;
+            }
+
+            .score-table tbody tr:nth-child(even) td {
+                background: transparent;
+            }
+
+            .score-table tbody td {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 6px 0;
+                border-bottom: 1px dashed var(--line);
+                text-align: right;
+            }
+
+            .score-table tbody td:last-child {
+                border-bottom: 0;
+                padding-bottom: 2px;
+            }
+
+            .score-table tbody td::before {
+                content: attr(data-label);
+                font-size: 10.5px;
+                font-weight: 600;
+                text-transform: uppercase;
+                letter-spacing: 0.04em;
+                color: var(--muted);
+                text-align: left;
+                flex-shrink: 0;
+            }
+
+            .score-table tbody td.primary-cell {
+                display: block;
+                text-align: left;
+                padding: 4px 0 8px;
+                margin-bottom: 4px;
+                border-bottom: 1.5px solid var(--line);
+                font-size: 13px;
+                color: var(--purple);
+            }
+
+            .score-table tbody td.primary-cell::before {
+                display: block;
+                margin-bottom: 2px;
+                font-size: 9.5px;
+            }
+
+            .score-table tbody td.empty-cell {
+                display: block;
                 text-align: center;
-                margin-top: 10px;
+                border-bottom: 0;
+                padding: 12px 6px;
             }
 
-                .center-title h2 {
-                    margin: 0;
-                    font-weight: bold;
-                    color: #1e3c72;
-                    letter-spacing: 1px;
-                }
+            .score-table tbody td.empty-cell::before {
+                display: none;
+            }
 
-            .metadata-section {
-                margin: 25px 0;
+            .signatures-area {
+                grid-template-columns: 1fr;
+                gap: 18px;
+                margin-top: 22px;
+            }
+
+            .signature-box {
+                padding-top: 24px;
+            }
+
+            .sheet-footer {
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+                gap: 4px;
+            }
+        }
+
+        /* --- A4 Print Engine Configuration --- */
+        @@media print {
+            @@page {
+                size: A4 portrait;
+                margin: 0;
+            }
+
+            html, body {
+                width: 210mm;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #FFFFFF !important;
+                font-size: 11.5px;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
+            .no-print,
+            .toolbar {
+                display: none !important;
+            }
+
+            .page-stage {
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+
+            .scorecard-sheet {
+                width: 210mm !important;
+                min-height: 296mm !important;
+                max-width: none !important;
+                margin: 0 !important;
+                padding: 10mm 12mm 9mm !important;
+                border: none !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                overflow: visible !important;
+            }
+
+            .scorecard-sheet::before {
+                opacity: 0.045 !important;
+                background-size: 58% !important;
+            }
+
+            .sheet-header {
+                padding-top: 2px;
+                padding-bottom: 10px;
+                gap: 12px;
+            }
+
+            .brand-logo {
+                max-height: 46px;
+            }
+
+            .school-logo,
+            .school-monogram {
+                width: 48px;
+                height: 48px;
                 font-size: 15px;
-                line-height: 2;
-                text-align: center;
             }
 
-            .metadata-label {
-                font-weight: bold;
-                color: #555;
+            .header-center h1 {
+                font-size: 19px;
             }
 
-            .metadata-value {
-                border-bottom: 1px dashed #333;
-                padding: 0 15px;
-                font-weight: bold;
-                display: inline-block;
-                min-width: 200px;
+            .doc-subtitle {
+                font-size: 10.5px;
+            }
+
+            .meta-card {
+                margin-top: 10px;
+                padding: 9px 12px;
+                gap: 7px 12px;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            .meta-value {
+                font-size: 12px;
+            }
+
+            .kpi-grid {
+                margin-top: 8px;
+                gap: 8px;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            .kpi-card {
+                padding: 7px 10px;
+            }
+
+            .kpi-metric {
+                font-size: 14.5px;
+            }
+
+            .completion-banner {
+                margin: 9px 0 2px;
+                font-size: 11px;
             }
 
             .section-heading {
-                background-color: #f5f5f5;
-                padding: 8px 15px;
-                font-weight: bold;
-                color: #2a5298;
-                border-left: 5px solid #1e3c72;
-                margin-top: 25px;
-                margin-bottom: 15px;
-                text-transform: uppercase;
-                font-size: 14px;
+                margin: 10px 0 6px;
+                padding: 5.5px 10px;
+                font-size: 11px;
+                break-after: avoid;
+                page-break-after: avoid;
             }
 
-            .table-scorecard {
-                width: 100%;
-                margin-bottom: 20px;
-                background-color: transparent !important;
+            .score-table {
+                display: table !important;
+                font-size: 11px;
             }
 
-                .table-scorecard th {
-                    background-color: #1e3c72 !important;
-                    color: white !important;
-                    text-align: center;
-                    font-size: 13px;
-                    padding: 10px !important;
-                }
-
-                .table-scorecard td {
-                    text-align: center;
-                    vertical-align: middle !important;
-                    padding: 8px !important;
-                    font-size: 13px;
-                    background-color: transparent !important;
-                }
-
-                .table-scorecard .text-left-align {
-                    text-align: left;
-                    font-weight: bold;
-                }
-
-            /* --- CRITICAL NATIVE PRINT ENGINE CONFIGURATIONS --- */
-            @@media print {
-                body {
-                    background-color: #FFF;
-                    padding: 0;
-                    margin: 0;
-                }
-
-                .scorecard-container {
-                    border: none;
-                    padding: 0;
-                    margin: 0;
-                    max-width: 100%;
-                }
-
-                .no-print {
-                    display: none !important;
-                }
-                /* Forces Chrome/Edge/Safari to print the background watermark accurately */
-                .scorecard-container::before {
-                    -webkit-print-color-adjust: exact !important;
-                    print-color-adjust: exact !important;
-                }
-
-                .table-scorecard th {
-                    background-color: #1e3c72 !important;
-                    color: white !important;
-                    -webkit-print-color-adjust: exact;
-                    print-color-adjust: exact;
-                }
-
-                .section-heading {
-                    background-color: #f5f5f5 !important;
-                    -webkit-print-color-adjust: exact;
-                    print-color-adjust: exact;
-                }
+            .score-table thead {
+                display: table-header-group !important;
             }
+
+            .score-table tbody {
+                display: table-row-group !important;
+            }
+
+            .score-table tr {
+                display: table-row !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            .score-table th,
+            .score-table td {
+                display: table-cell !important;
+            }
+
+            .score-table thead th {
+                padding: 6px 8px;
+                font-size: 10.5px;
+            }
+
+            .score-table tbody td {
+                padding: 5.5px 8px;
+            }
+
+            .signatures-area {
+                margin-top: 26px;
+                gap: 44px;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            .signature-box {
+                padding-top: 22px;
+            }
+
+            .sheet-footer {
+                margin-top: 12px;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+        }
     </style>
 </head>
 <body>
+    <div class="toolbar no-print">
+        <div class="toolbar-inner">
+            <a id="btnReturn" href="@initialReturnUrl" class="btn-action btn-return" title="Return to previous page">
+                <i class="bi bi-arrow-left"></i>
+                <span>Return to Page</span>
+            </a>
 
-    <div class="container text-center no-print">
-
-        <button onclick="window.print();" class="btn btn-primary">
-            <span class="glyphicon glyphicon-print"></span> Print Statement of Marks
-        </button>
-        <a href=@url class="btn btn-primary">
-            Return to Page
-        </a>
+            <div class="toolbar-actions">
+                <span class="a4-pill">
+                    <i class="bi bi-file-earmark-check"></i> A4 Portrait Ready
+                </span>
+                <button type="button" onclick="window.print();" class="btn-action btn-print">
+                    <i class="bi bi-printer-fill"></i>
+                    <span>Print Statement of Marks</span>
+                </button>
+            </div>
+        </div>
     </div>
 
-    <div class="scorecard-container">
+    <div class="page-stage">
+        <main class="scorecard-sheet">
+            <div class="top-ribbon"></div>
 
-        <div class="scorecard-header row">
-            <div class="col-xs-3">
-                <img src="https://www.hemvirtues.com/images/logo/logo.png" class="logo-left" alt="Hema Foundation" />
-            </div>
-            <div class="col-xs-6 center-title">
-                <h2>HEM VIRTUES</h2>
-                <p class="text-muted">Academic Evaluation & Value Ledger Statement</p>
-            </div>
-            <div class="col-xs-3 text-right">
-                <div class="logo-right">[ School Logo Placeholder ]</div>
-            </div>
-        </div>
+            <header class="sheet-header">
+                <div class="header-left">
+                    <img src="@logoAssetUrl" class="brand-logo" alt="Hema Foundation" />
+                </div>
 
-        <div class="metadata-section">
-            <div>
-                <span class="metadata-label">Student Name:</span>
-                <span class="metadata-value">@Model.StudentName</span>
-            </div>
-            <div style="margin-top: 10px;">
-                <span class="metadata-label">Standard Scope:</span>
-                <span class="metadata-value">@Model.Standard</span>
+                <div class="header-center">
+                    <span class="org-kicker">Hema Foundation</span>
+                    <h1>HEM VIRTUES</h1>
+                    <p class="doc-subtitle">Holistic Statement of Marks · Academic Evaluation &amp; Value Ledger</p>
+                </div>
 
-                <span class="metadata-label" style="margin-left: 30px;">Academic Session:</span>
-                <span class="metadata-value">@Model.AcademicYear</span>
-            </div>
-            <div style="margin-top: 10px;">
-                <span class="metadata-label">Institutional Affiliation:</span>
-                <span class="metadata-value">@Model.InstituteName</span>
-            </div>
-        </div>
-
-        <p class="text-center" style="font-size: 14px; margin: 25px 0; font-weight: bold; color: #555;">
-            Has Successfully Completed the Value Courses & Scholastic Programs of Hem Virtues
-        </p>
-
-        <div class="section-heading">Part I: Value-Based Performance Ledger</div>
-        <table class="table table-bordered table-scorecard">
-            <thead>
-                <tr>
-                    <th>Main Course Name</th>
-                    <th>MCQ Marks</th>
-                    <th>Practical Marks</th>
-                    <th>PBL Marks</th>
-                    <th>Grand Total</th>
-                </tr>
-            </thead>
-            <tbody>
-                @if (Model.ValueScores.Count == 0)
-                {
-                    <tr><td colspan="5" class="text-muted">No value course parameters filed for this segment.</td></tr>
-                }
-                else
-                {
-                    foreach (var line in Model.ValueScores)
+                <div class="header-right">
+                    @if (hasSchoolLogo)
                     {
-                        <tr>
-                            <td class="text-left-align">@line.CourseName</td>
-                            <td>@line.McqMarks</td>
-                            <td>@line.PracticalMarks</td>
-                            <td>@line.PblMarks</td>
-                            <td><strong>@line.GrandTotal / 100</strong></td>
-                        </tr>
+                        <img src="@Model!.SchoolLogoUrl"
+                             class="school-logo"
+                             alt="@instituteName"
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                        <div class="school-monogram" style="display:none;" title="@instituteName">@initials</div>
                     }
-                }
-            </tbody>
-        </table>
-
-        <div class="section-heading">Part II: Scholastic Academic Progress Summary</div>
-        <table class="table table-bordered table-scorecard">
-            <thead>
-                <tr>
-                    <th>Subject Mapping Context Target</th>
-                    <th>Evaluation Term</th>
-                    <th>Max Bound</th>
-                    <th>Passing Barrier</th>
-                    <th>Marks Obtained</th>
-                    <th>Result Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                @if (Model.AcademicScores.Count == 0)
-                {
-                    <tr><td colspan="6" class="text-muted">No external published academic score lines mapped to this portfolio profile.</td></tr>
-                }
-                else
-                {
-                    foreach (var line in Model.AcademicScores)
+                    else
                     {
-                        <tr>
-                            <td class="text-left-align">@line.SubjectName</td>
-                            <td>@line.TermName</td>
-                            <td>@line.MaxMarks</td>
-                            <td>@line.PassingMarks</td>
-                            <td><strong>@line.MarksObtained</strong></td>
-                            <td>
-                                @if (line.Status == "Pass")
-                                {
-                                    <span class="text-success" style="font-weight:bold;">PASS</span>
-                                }
-                                else
-                                {
-
-                                    <span class="text-danger" style="font-weight:bold;">REMEDIAL</span>
-                                }
-                            </td>
-                        </tr>
+                        <div class="school-monogram" title="@instituteName">@initials</div>
                     }
-                }
-            </tbody>
-        </table>
+                </div>
+            </header>
 
-        <div class="row" style="margin-top: 70px; padding: 0 20px;">
-            <div class="col-xs-4 text-center">
-                <div style="border-top: 1px solid #333; padding-top: 5px; font-size: 12px; font-weight: bold; color: #555;">Class Teacher Signature</div>
-            </div>
-            <div class="col-xs-4 col-xs-offset-4 text-center">
-                <div style="border-top: 1px solid #333; padding-top: 5px; font-size: 12px; font-weight: bold; color: #555;">Institutional Principal Seal</div>
-            </div>
-        </div>
+            <section class="meta-card">
+                <div class="meta-item meta-span-2">
+                    <span class="meta-label">Student Name</span>
+                    <span class="meta-value">@studentName</span>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-label">Standard Scope</span>
+                    <span class="meta-value">@standard</span>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-label">Academic Session</span>
+                    <span class="meta-value">@academicYear</span>
+                </div>
+                <div class="meta-item meta-span-4">
+                    <span class="meta-label">Institutional Affiliation</span>
+                    <span class="meta-value">@instituteName</span>
+                </div>
+            </section>
 
+            <section class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-info">
+                        <span>Value Courses</span>
+                        <small>@valueScores.Count course@(valueScores.Count == 1 ? "" : "s") evaluated</small>
+                    </div>
+                    <div class="kpi-metric">@(valuePct.HasValue ? valuePct.Value.ToString("0.#") + "%" : "—")</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-info">
+                        <span>Scholastic Exams</span>
+                        <small>@academicScores.Count subject@(academicScores.Count == 1 ? "" : "s") recorded</small>
+                    </div>
+                    <div class="kpi-metric">@(academicPct.HasValue ? academicPct.Value.ToString("0.#") + "%" : "—")</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-info">
+                        <span>Subjects Passed</span>
+                        <small>@(academicScores.Count == 0 ? "Awaiting exam records" : passedCount + " of " + academicScores.Count + " cleared")</small>
+                    </div>
+                    <div class="kpi-metric">@(academicScores.Count == 0 ? "—" : passedCount + "/" + academicScores.Count)</div>
+                </div>
+            </section>
+
+            <p class="completion-banner">
+                Has Successfully Completed the Value Courses &amp; Scholastic Programs of HEM Virtues
+            </p>
+
+            <h2 class="section-heading">
+                <i class="bi bi-award-fill"></i>
+                <span>Part I: Value-Based Performance Ledger</span>
+            </h2>
+            <div class="table-wrap">
+                <table class="score-table">
+                    <thead>
+                        <tr>
+                            <th>Main Course Name</th>
+                            <th>MCQ Marks</th>
+                            <th>Practical Marks</th>
+                            <th>PBL Marks</th>
+                            <th>Grand Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (valueScores.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="5" class="empty-cell">No value course parameters filed for this segment.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var line in valueScores)
+                            {
+                                var meterPct = Math.Min(100, Math.Max(0, line.GrandTotal));
+                                <tr>
+                                    <td class="primary-cell" data-label="Main Course">@line.CourseName</td>
+                                    <td data-label="MCQ Marks">@line.McqMarks</td>
+                                    <td data-label="Practical Marks">@line.PracticalMarks</td>
+                                    <td data-label="PBL Marks">@line.PblMarks</td>
+                                    <td data-label="Grand Total">
+                                        <span class="total-chip">
+                                            <span>@line.GrandTotal / 100</span>
+                                            <span class="mini-meter"><span class="mini-meter-fill" style="width:@(meterPct)%"></span></span>
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <h2 class="section-heading">
+                <i class="bi bi-journal-check"></i>
+                <span>Part II: Scholastic Academic Progress Summary</span>
+            </h2>
+            <div class="table-wrap">
+                <table class="score-table">
+                    <thead>
+                        <tr>
+                            <th>Subject</th>
+                            <th>Evaluation Term</th>
+                            <th>Max Marks</th>
+                            <th>Passing Marks</th>
+                            <th>Marks Obtained</th>
+                            <th>Result Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (academicScores.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="6" class="empty-cell">No external published academic score lines mapped to this portfolio profile.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var line in academicScores)
+                            {
+                                string statusNorm = (line.Status ?? string.Empty).Trim();
+                                <tr>
+                                    <td class="primary-cell" data-label="Subject">@line.SubjectName</td>
+                                    <td data-label="Evaluation Term">@line.TermName</td>
+                                    <td data-label="Max Marks">@Fmt(line.MaxMarks)</td>
+                                    <td data-label="Passing Marks">@Fmt(line.PassingMarks)</td>
+                                    <td data-label="Marks Obtained"><strong>@(string.Equals(statusNorm, "Absent", StringComparison.OrdinalIgnoreCase) ? "AB" : Fmt(line.MarksObtained))</strong></td>
+                                    <td data-label="Result Status">
+                                        @if (string.Equals(statusNorm, "Pass", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <span class="status-pill status-pass">PASS</span>
+                                        }
+                                        else if (string.Equals(statusNorm, "Absent", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <span class="status-pill status-absent">ABSENT</span>
+                                        }
+                                        else if (string.Equals(statusNorm, "Needs Improvement", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <span class="status-pill status-needs">NEEDS IMPROVEMENT</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="status-pill status-remedial">REMEDIAL</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="signatures-area">
+                <div class="signature-box">
+                    <div class="signature-line">Class Teacher Signature</div>
+                </div>
+                <div class="signature-box">
+                    <div class="signature-line">Institutional Principal Seal</div>
+                </div>
+            </div>
+
+            <footer class="sheet-footer">
+                <span>HEM Virtues · Hema Foundation</span>
+                <span>Statement Generated on @DateTime.Now.ToString("dd MMM yyyy")</span>
+            </footer>
+        </main>
     </div>
 
-    <script src="~/Boostrap/jquery.min.js"></script>
-    <script src="~/Boostrap/bootstrap.min.js"></script>
+    <script>
+        (function () {
+            var btn = document.getElementById('btnReturn');
+            if (!btn) return;
+
+            var serverPreviousUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(previousUrl));
+            var fallbackUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(defaultUrl));
+            var storageKey = 'hf_scorecard_return:' + window.location.pathname + window.location.search;
+
+            function toLocalPreviousUrl(raw) {
+                if (!raw || typeof raw !== 'string') return '';
+                try {
+                    var parsed = new URL(raw, window.location.origin);
+                    if (parsed.origin !== window.location.origin) return '';
+                    if (/\/Learn\/PrintStudentScorecard/i.test(parsed.pathname)) return '';
+                    return parsed.pathname + parsed.search + parsed.hash;
+                } catch (e) {
+                    return '';
+                }
+            }
+
+            var referrerUrl = toLocalPreviousUrl(document.referrer);
+            var savedUrl = '';
+            try {
+                savedUrl = toLocalPreviousUrl(sessionStorage.getItem(storageKey));
+            } catch (e) { }
+
+            var resolvedPreviousUrl = referrerUrl || toLocalPreviousUrl(serverPreviousUrl) || savedUrl;
+            if (resolvedPreviousUrl) {
+                try {
+                    sessionStorage.setItem(storageKey, resolvedPreviousUrl);
+                } catch (e) { }
+            }
+
+            var targetUrl = resolvedPreviousUrl || fallbackUrl || '/';
+            btn.setAttribute('href', targetUrl);
+
+            btn.addEventListener('click', function (e) {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+
+                if (window.history.length > 1 && referrerUrl) {
+                    window.history.back();
+                    return;
+                }
+
+                window.location.href = targetUrl;
+            });
+        })();
+    </script>
 </body>
 </html>

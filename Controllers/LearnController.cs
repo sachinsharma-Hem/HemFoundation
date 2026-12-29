@@ -1269,8 +1269,10 @@ namespace HemFoundation.Controllers
             SELECT s.studentid, 
                    COALESCE(s.firstname, '') || ' ' || COALESCE(s.lastname, '') AS ""FullName"", 
                    s.institutename AS ""InstituteName"", 
-                   standard 
+                   s.standard,
+                   iu.photourl AS ""SchoolLogoUrl""
             FROM hf_view_studentsdetails s 
+            LEFT JOIN users iu ON iu.userid = s.instituteid
             WHERE s.studentID = @StudentID";
                 using (var cmd = new Npgsql.NpgsqlCommand(studentSql, conn))
                 {
@@ -1279,9 +1281,11 @@ namespace HemFoundation.Controllers
                     {
                         if (rdr.Read())
                         {
-                            model.StudentName = rdr["FullName"].ToString();
-                            model.InstituteName = rdr["InstituteName"].ToString();
-                            model.Standard = rdr["Standard"].ToString();
+                            model.StudentName = rdr["FullName"]?.ToString()?.Trim();
+                            model.InstituteName = rdr["InstituteName"]?.ToString()?.Trim();
+                            model.Standard = rdr["Standard"]?.ToString()?.Trim();
+                            var logoVal = rdr["SchoolLogoUrl"] != DBNull.Value ? rdr["SchoolLogoUrl"]?.ToString()?.Trim() : null;
+                            model.SchoolLogoUrl = (!string.IsNullOrWhiteSpace(logoVal) && logoVal != "-") ? logoVal : null;
                         }
                     }
                 }
@@ -1292,15 +1296,33 @@ namespace HemFoundation.Controllers
                     cmd.Parameters.AddWithValue("StudentID", targetStudentId);
                     using (var rdr = cmd.ExecuteReader())
                     {
+                        int passingMarksOrdinal = -1;
+                        for (int i = 0; i < rdr.FieldCount; i++)
+                        {
+                            if (string.Equals(rdr.GetName(i), "PassingMarks", StringComparison.OrdinalIgnoreCase))
+                            {
+                                passingMarksOrdinal = i;
+                                break;
+                            }
+                        }
+
                         while (rdr.Read())
                         {
+                            bool isAbsent = rdr["IsAbsent"] != DBNull.Value && Convert.ToBoolean(rdr["IsAbsent"]);
+                            decimal maxMarks = rdr["MaxMarks"] != DBNull.Value ? Convert.ToDecimal(rdr["MaxMarks"]) : 0m;
+                            decimal marksObtained = isAbsent ? 0m : (rdr["MarksObtained"] != DBNull.Value ? Convert.ToDecimal(rdr["MarksObtained"]) : 0m);
+                            decimal passingMarks = (passingMarksOrdinal >= 0 && !rdr.IsDBNull(passingMarksOrdinal))
+                                ? Convert.ToDecimal(rdr.GetValue(passingMarksOrdinal))
+                                : 0m;
+
                             model.AcademicScores.Add(new AcademicScoreLine
                             {
-                                SubjectName = rdr["SubjectName"].ToString(),
-                                TermName = rdr["TermName"].ToString(),
-                                MaxMarks = Convert.ToDecimal(rdr["MaxMarks"]),
-                                MarksObtained = Convert.ToBoolean(rdr["IsAbsent"]) ? 0 : Convert.ToDecimal(rdr["MarksObtained"]),
-                                Status = rdr["Status"].ToString()
+                                SubjectName = rdr["SubjectName"]?.ToString(),
+                                TermName = rdr["TermName"]?.ToString(),
+                                MaxMarks = maxMarks,
+                                PassingMarks = passingMarks,
+                                MarksObtained = marksObtained,
+                                Status = rdr["Status"]?.ToString()
                             });
                         }
                     }
@@ -1334,6 +1356,28 @@ namespace HemFoundation.Controllers
                     }
                 }
             }
+
+            // Resolve safe previous page URL from returnUrl query or same-host Referer header
+            string? returnUrl = Request.Query["returnUrl"].FirstOrDefault();
+            string referer = Request.Headers["Referer"].ToString();
+            string? previousUrl = null;
+
+            if (!string.IsNullOrWhiteSpace(returnUrl)
+                && Url.IsLocalUrl(returnUrl)
+                && !returnUrl.Contains("PrintStudentScorecard", StringComparison.OrdinalIgnoreCase))
+            {
+                previousUrl = returnUrl;
+            }
+            else if (!string.IsNullOrWhiteSpace(referer)
+                && Uri.TryCreate(referer, UriKind.Absolute, out var refUri)
+                && string.Equals(refUri.Host, Request.Host.Host, StringComparison.OrdinalIgnoreCase)
+                && !refUri.AbsolutePath.Contains("PrintStudentScorecard", StringComparison.OrdinalIgnoreCase)
+                && Url.IsLocalUrl(refUri.PathAndQuery))
+            {
+                previousUrl = refUri.PathAndQuery;
+            }
+
+            ViewBag.PreviousURL = previousUrl;
 
             // Provide DefaultURL from session to the view (fallback to Dashboard index)
             var sessionUrl = HttpContext.Session.GetString("DefaultURL");

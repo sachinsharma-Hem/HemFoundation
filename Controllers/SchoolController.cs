@@ -456,7 +456,7 @@ namespace HemFoundation.Controllers
                 projectexplanationstatus = projectexplanationstatus
             });
         }
-
+        [HttpGet]
         [HttpPost]
         public async Task<IActionResult> ExportSubmissionStatus()
         {
