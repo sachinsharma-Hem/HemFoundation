@@ -165,24 +165,9 @@ namespace HemFoundation.Services.HemSampark
             if (!string.IsNullOrWhiteSpace(fromEnv) && File.Exists(fromEnv))
                 return fromEnv;
 
-            // Program.cs downloads Chromium into {ContentRoot}/Chromium at startup.
-            try
-            {
-                var fetcher = new BrowserFetcher(new BrowserFetcherOptions
-                {
-                    Path = Path.Combine(_env.ContentRootPath, "Chromium")
-                });
-
-                var path = fetcher.GetInstalledBrowsers()
-                    .Select(b => b.GetExecutablePath())
-                    .FirstOrDefault(File.Exists);
-
-                if (path != null) return path;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "HEM Sampark: Chromium lookup failed");
-            }
+            // Downloaded by the app (App_Data\Chromium, or the older Chromium folder).
+            var downloaded = HemSamparkBrowser.FindDownloaded(_env.ContentRootPath);
+            if (downloaded != null) return downloaded;
 
             // Windows server: Chrome or Edge installed on the machine.
             foreach (var p in new[]
@@ -763,13 +748,37 @@ namespace HemFoundation.Services.HemSampark
                 ProtocolTimeout = 90_000
             };
 
-            var chromium = ResolveChromiumPath();
-            if (chromium != null) launchOptions.ExecutablePath = chromium;
+            var chromium = ResolveChromiumPath()
+                           ?? await HemSamparkBrowser.EnsureAsync(_env.ContentRootPath, _logger);
+            if (chromium == null)
+                throw new InvalidOperationException(
+                    "Chromium for PDFs is not ready yet (it is downloaded once into App_Data\\Chromium; the server needs internet for that). Try again in a few minutes.");
+            launchOptions.ExecutablePath = chromium;
 
-            if (_config.GetValue<bool>("HemSampark:ChromiumNoSandbox"))
-                launchOptions.Args = new[] { "--no-sandbox", "--disable-setuid-sandbox", "--disable-gpu", "--no-first-run" };
-            else
-                launchOptions.Args = new[] { "--disable-gpu", "--no-first-run" };
+            // IIS-friendly: no Chrome sandbox (needs a loaded user profile) and the
+            // browser profile in the app's own App_Data folder, so the app pool
+            // needs no extra permission or setting. The page has no JavaScript and
+            // no network access (see the request filter below).
+            var profileDir = Path.Combine(_env.ContentRootPath, "App_Data", "HemSampark", "browser-profile", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(profileDir);
+            launchOptions.UserDataDir = profileDir;
+            launchOptions.Args = new[]
+            {
+                "--no-sandbox", "--disable-setuid-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+                "--no-first-run", "--no-default-browser-check", "--disable-extensions"
+            };
+            try
+            {
+                return await RenderAsync(launchOptions, htmlContent, filePath, fileName);
+            }
+            finally
+            {
+                try { Directory.Delete(profileDir, true); } catch { /* browser may still hold a file */ }
+            }
+        }
+
+        private async Task<string> RenderAsync(LaunchOptions launchOptions, string htmlContent, string filePath, string fileName)
+        {
 
             await using var browser = await Puppeteer.LaunchAsync(launchOptions);
             await using var page = await browser.NewPageAsync();
@@ -913,7 +922,7 @@ namespace HemFoundation.Services.HemSampark
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "HEM Sampark: preview image failed for entry {Id}", entry.Id);
+                _logger.LogWarning(ex, "HEM Sampark: preview image failed for {File}", fileName);
             }
 
             return fileName;

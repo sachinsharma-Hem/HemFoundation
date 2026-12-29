@@ -275,27 +275,12 @@ using (var scope = app.Services.CreateScope())
 }
 
 
-var chromiumPath = Path.Combine(
+// HEM Sampark PDFs: get Chromium ready in the background (App_Data\Chromium).
+// Start-up does not wait for it, and a failed download does not stop the site.
+_ = Task.Run(() => HemFoundation.Services.HemSampark.HemSamparkBrowser.EnsureAsync(
     app.Environment.ContentRootPath,
-    "Chromium"
-);
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("HemSamparkBrowser")));
 
-if (!Directory.Exists(chromiumPath))
-{
-    Directory.CreateDirectory(chromiumPath);
-}
-
-var browserFetcher = new PuppeteerSharp.BrowserFetcher(
-    new PuppeteerSharp.BrowserFetcherOptions
-    {
-        Path = chromiumPath
-    });
-
-var installedBrowser = await browserFetcher.DownloadAsync();
-
-Console.WriteLine(
-    $"Chromium downloaded: {installedBrowser.GetExecutablePath()}"
-);
 RotativaConfiguration.Setup(
     app.Environment.WebRootPath,
     "Rotativa"
