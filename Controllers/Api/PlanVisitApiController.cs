@@ -55,20 +55,41 @@ namespace HemFoundation.Controllers.Api
         }
 
         // 2. Create New Visit
+        // One save at a time per affiliate, so a double click cannot add the visit twice.
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, SemaphoreSlim> _createLocks = new();
+
         [HttpPost("create")]
         public async Task<IActionResult> CreateVisit([FromBody] AffiliateVisitPlan model)
         {
             long affId = await GetCurrentAffiliateId();
             if (affId == 0) return Unauthorized();
 
-            model.AffiliateId = affId;
-            model.Status = "Pending";
-            model.CreatedDate = DateTime.UtcNow;
+            var gate = _createLocks.GetOrAdd(affId, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync();
+            try
+            {
+                // Same school at the same date and time already planned: do not add it again.
+                var when = new DateTime(model.ScheduleDate.Year, model.ScheduleDate.Month, model.ScheduleDate.Day,
+                                        model.ScheduleDate.Hour, model.ScheduleDate.Minute, 0, model.ScheduleDate.Kind);
+                bool duplicate = await _context.AffiliateVisitPlans.AsNoTracking().AnyAsync(v =>
+                    v.AffiliateId == affId && !v.IsDeleted && v.InstituteID == model.InstituteID &&
+                    v.ScheduleDate >= when && v.ScheduleDate < when.AddMinutes(1));
+                if (duplicate)
+                    return Ok(new { success = true, duplicate = true, message = "This visit is already scheduled." });
 
-            _context.AffiliateVisitPlans.Add(model);
-            await _context.SaveChangesAsync();
+                model.AffiliateId = affId;
+                model.Status = "Pending";
+                model.CreatedDate = DateTime.UtcNow;
 
-            return Ok(new { success = true, message = "Visit scheduled successfully!" });
+                _context.AffiliateVisitPlans.Add(model);
+                await _context.SaveChangesAsync();
+
+                return Ok(new { success = true, message = "Visit scheduled successfully!" });
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
 
         // 3. Get All Planned Visits

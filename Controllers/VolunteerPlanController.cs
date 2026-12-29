@@ -233,14 +233,35 @@ namespace HemFoundation.Controllers
             }
         }
 
+        // One save at a time per volunteer, so a double click cannot add the plan twice.
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, SemaphoreSlim> _saveLocks = new();
+
         [HttpPost("save")]
         public async Task<IActionResult> SavePlan([FromBody] VolunteerVisitPlan model)
         {
+            var volunteer = await GetCurrentVolunteerAsync();
+            if (volunteer == null)
+                return Unauthorized(new { success = false, message = "Unauthorized volunteer session." });
+
+            var gate = _saveLocks.GetOrAdd(volunteer.Id, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync();
             try
             {
-                var volunteer = await GetCurrentVolunteerAsync();
-                if (volunteer == null)
-                    return Unauthorized(new { success = false, message = "Unauthorized volunteer session." });
+                // Same school (or same other-activity place) at the same date and time
+                // already planned: do not add it again.
+                var when = new DateTime(model.ScheduleDate.Year, model.ScheduleDate.Month, model.ScheduleDate.Day,
+                                        model.ScheduleDate.Hour, model.ScheduleDate.Minute, 0);
+                string place = (model.SchoolName ?? "").Trim().ToLower();
+                bool duplicate = await _context.VolunteerVisitPlans.AsNoTracking().AnyAsync(p =>
+                    p.VolunteerId == volunteer.Id && !p.IsDeleted && p.IsActive &&
+                    p.ScheduleDate >= when && p.ScheduleDate < when.AddMinutes(1) &&
+                    p.IsOtherActivity == model.IsOtherActivity &&
+                    (model.IsOtherActivity
+                        ? (p.SchoolName ?? "").Trim().ToLower() == place
+                        : p.InstituteId == model.InstituteId));
+
+                if (duplicate)
+                    return Ok(new { success = true, duplicate = true, message = "This visit is already scheduled." });
 
                 model.VolunteerId = volunteer.Id;
                 model.CreatedDate = DateTime.Now;
@@ -263,6 +284,10 @@ namespace HemFoundation.Controllers
                     message = "Error while saving visit plan.",
                     error = exactError
                 });
+            }
+            finally
+            {
+                gate.Release();
             }
         }
 

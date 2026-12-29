@@ -263,7 +263,8 @@
     </div>
 </div>
 <script>
-    const affiliateId = @((Context.Session.GetInt32("UserID") ?? 0));
+    // var (not const): this partial is loaded again each time the card is opened.
+    var affiliateId = @((Context.Session.GetInt32("UserID") ?? 0));
     (function() {
         "use strict";
 
@@ -511,7 +512,7 @@
 
         window.loadModalDataPaged = function() {
 
-            const affiliateId = '@affiliateId';
+            var affiliateId = '@affiliateId';
 
             // Safely read page size.
             const pageSizeElement = $('#modalPageSize');
@@ -1051,7 +1052,7 @@
             reportTitle,
             $button
         ) {
-            const affiliateId = '@affiliateId';
+            var affiliateId = '@affiliateId';
             const token = getAuthToken();
 
             // Validate Affiliate/User ID
@@ -1186,7 +1187,7 @@
                 return;
             }
 
-            const affiliateId = '@affiliateId';
+            var affiliateId = '@affiliateId';
 
             if (!affiliateId || affiliateId === "0") {
 
@@ -1316,7 +1317,7 @@
                 return;
             }
 
-            const affiliateId = '@affiliateId';
+            var affiliateId = '@affiliateId';
 
             if (!affiliateId || affiliateId === "0") {
 

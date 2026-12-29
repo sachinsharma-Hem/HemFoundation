@@ -171,34 +171,35 @@ namespace HemFoundation.Controllers
                     .Where(s => s.InstituteID == instituteId)
                     .ToListAsync();
 
-                    int totalStudentsCount = allStudents.Count(s =>
-                        assignedStandards.Contains(s.Standard) ||
-                        assignedStandards.Contains(s.Standard + "-" + s.Division)
-                    );
+                    // The teacher's students: same school and one of the teacher's standards
+                    // ("6" or "6-A"). Active and certified are counted only among these
+                    // students, so they can never be more than the total.
+                    var myStudentIds = allStudents
+                        .Where(s => assignedStandards.Contains(s.Standard) ||
+                                    assignedStandards.Contains(s.Standard + "-" + s.Division))
+                        .Select(s => s.StudentId)
+                        .ToHashSet();
 
-                    var certifiedStudents = await _context.ValueCertifications
+                    int totalStudentsCount = myStudentIds.Count;
+
+                    var certifiedUserIds = await _context.ValueCertifications
                         .AsNoTracking()
                         .Where(vc => vc.InstituteID == instituteId)
+                        .Select(vc => vc.UserId)
+                        .Distinct()
                         .ToListAsync();
 
-                    int certifiedStudentsCount = certifiedStudents.Count(vc =>
-                        assignedStandards.Contains(vc.Standard) ||
-                        assignedStandards.Contains(vc.Standard + "-" + vc.Division)
-                    );
+                    int certifiedStudentsCount = certifiedUserIds.Count(myStudentIds.Contains);
 
-                    var studentLogs = await _context.StudentActivityLogs
+                    var activeIds = await _context.StudentActivityLogs
                         .AsNoTracking()
-                        .Where(log => log.InstituteID == instituteId)
-                        .ToListAsync();
-
-                    int activeStudentsCount = studentLogs
-                        .Where(log =>
-                            (log.ActivityType == null || !log.ActivityType.Equals("Survey", StringComparison.OrdinalIgnoreCase)) &&
-                            (!string.IsNullOrEmpty(log.Standard) && assignedStandards.Contains(log.Standard.Trim()))
-                        )
+                        .Where(log => log.InstituteID == instituteId &&
+                                      (log.ActivityType == null || log.ActivityType.ToLower() != "survey"))
                         .Select(log => log.StudentID)
                         .Distinct()
-                        .Count();
+                        .ToListAsync();
+
+                    int activeStudentsCount = activeIds.Count(myStudentIds.Contains);
 
                     ViewBag.ActiveStudentsCount = activeStudentsCount;
                     ViewBag.TeacherName = teacherDetails.FirstName + " " + teacherDetails.LastName;
